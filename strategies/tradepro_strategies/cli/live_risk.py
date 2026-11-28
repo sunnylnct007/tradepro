@@ -781,6 +781,100 @@ def _stress_for(exposure: dict, base: str, token: str | None, *, nav_usd: float 
                   cushion_min_gbp=rg.get("stress_cushion_min_gbp"), events=events, implied_moves=implied, hike_odds=hike, today=today)
 
 
+def _covered_calls_for(equity: list[dict], calls: list[dict], positions: list[dict], base: str, token: str | None) -> dict:
+    """Inputs for the covered-call manager from the golden store, the chain
+    route and settings-kv; the manager itself is pure (covered_calls.py)."""
+    from ..covered_calls import covered_calls
+    from ..events import window_for_contract
+    from ..income_spreads import _expiries, _kv_get
+    from ..quant_engine.options.manage import parse_occ
+
+    H = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        kv = _kv_get(base, token or "", "risk_guardrails") or {}
+        kv = kv.get("value", kv) if isinstance(kv, dict) else kv
+        if isinstance(kv, str):
+            kv = json.loads(kv)
+    except Exception:  # noqa: BLE001
+        kv = {}
+    syms = {str(e.get("symbol") or "").upper() for e in equity if (e.get("qty") or 0) > 0}
+    spots = _spots(syms) if syms else {}
+    basis: dict[str, float | None] = {}
+    for p in positions:
+        if not parse_occ(str(p.get("symbol") or "")):
+            basis[str(p.get("symbol") or "").upper()] = _f(p.get("costBasisPrice"))
+
+    def intraday_for(sym: str) -> dict | None:
+        try:
+            from ..daily_bars import load_bars
+            m5 = load_bars(sym, "5m", lookback_days=5)
+            if m5 is None or len(m5) < 3:
+                return None
+            et = m5.index.tz_convert("America/New_York")
+            sess = et[-1].date()
+            day = m5[[d == sess for d in et.date]]
+            d1 = load_bars(sym, "1d", lookback_days=10)
+            prior = [float(x) for t, x in zip(d1.index, d1["close"]) if str(t)[:10] < str(sess)] if d1 is not None else []
+            if len(day) < 2 or not prior:
+                return None
+            px, vol = day["close"].astype(float), day["volume"].astype(float) if "volume" in day else None
+            vwap = float((px * vol).sum() / vol.sum()) if vol is not None and float(vol.sum()) > 0 else float(px.mean())
+            last = float(px.iloc[-1])
+            return {"session": str(sess), "day_pct": round((last / prior[-1] - 1) * 100, 2), "vwap": round(vwap, 2),
+                    "above_vwap": bool(last > vwap), "as_of": day.index[-1].isoformat()}
+        except Exception:  # noqa: BLE001
+            return None
+
+    cfg = kv.get("covered_call") or {}
+    min_dte, max_dte = int(cfg.get("min_dte") or 25), int(cfg.get("max_dte") or 60)
+
+    def expiry_for(sym: str):
+        try:
+            exps = _expiries(base, token or "", sym)
+            today = date.today()
+            for e in sorted(exps):
+                dte = (date.fromisoformat(e) - today).days
+                if min_dte <= dte <= max_dte:
+                    w = window_for_contract(sym, e, api_base=base).to_dict()
+                    if not any(str(x.get("kind")) == "earnings" for x in (w.get("events") or [])):
+                        return e, w
+            for e in sorted(exps):
+                if min_dte <= (date.fromisoformat(e) - today).days <= max_dte:
+                    return e, window_for_contract(sym, e, api_base=base).to_dict()
+        except Exception:  # noqa: BLE001
+            pass
+        return None, None
+
+    _legs_cache: dict[tuple[str, str], list[dict]] = {}
+
+    def legs_for(sym: str, expiry: str) -> list[dict]:
+        key = (sym, expiry)
+        if key not in _legs_cache:
+            _legs_cache[key] = _fetch_legs(sym, expiry)
+        return _legs_cache[key]
+
+    def _fetch_legs(sym: str, expiry: str) -> list[dict]:
+        try:
+            r = requests.get(f"{base.rstrip('/')}/api/ibkr/chain/{sym}",
+                             params={"expiry": expiry.replace("-", ""), "right": "C", "maxStrikes": 40}, headers=H, timeout=(5, 90))
+            return [l for l in (r.json().get("legs") or []) if str(l.get("right", "")).upper().startswith("C")] if r.status_code == 200 else []
+        except Exception:  # noqa: BLE001
+            return []
+
+    def call_greeks(c: dict) -> dict | None:
+        try:
+            legs = legs_for(str(c.get("symbol")), str(c.get("expiry")))
+            for l in legs:
+                if float(l["strike"]) == float(c.get("strike")) and l.get("delta") is not None:
+                    return {"delta": float(l["delta"])}
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
+    return covered_calls(equity, calls, kv=kv, spots=spots, cost_basis=basis, intraday_for=intraday_for,
+                         legs_for=legs_for, expiry_for=expiry_for, call_greeks=call_greeks)
+
+
 def _env_float(name: str) -> float | None:
     v = (os.environ.get(name) or "").strip()
     try:
@@ -885,6 +979,13 @@ def main() -> int:
         art["artifact"]["stress"] = _stress_for(art["artifact"].get("exposure") or {}, base, token, nav_usd=a.nav_usd)
     except Exception as exc:  # noqa: BLE001
         art["artifact"]["stress"] = {"error": f"stress test not computed: {str(exc)[:160]}"}
+    # COVERED-CALL MANAGER (options review item 4): every share lot's cover,
+    # roll flags on the short calls, and a ~0.30Δ proposal into strength.
+    try:
+        art["artifact"]["covered_calls"] = _covered_calls_for(art["artifact"].get("equity") or [],
+                                                              art["artifact"].get("calls") or [], positions, base, token)
+    except Exception as exc:  # noqa: BLE001
+        art["artifact"]["covered_calls"] = {"error": f"covered calls not computed: {str(exc)[:160]}"}
     c = art["artifact"]["counts"]
     print(f"{c['short_puts']} short puts · {c['close']} CLOSE · {c['watch']} watch "
           f"· {c['hold']} hold · {c['unknown']} unknown")
@@ -906,6 +1007,14 @@ def main() -> int:
         for m in (pb.get("cash_calendar") or {}).get("months") or []:
             if m.get("status") == "SHORT":
                 print(f"            cash {m['month']}: assignment ${m['assignment_usd']:,.0f} vs free ${m['free_cash_usd']:,.0f} — SHORT by ${m['short_by_usd']:,.0f}; close ahead: {', '.join(m.get('propose_closing_ahead') or [])}")
+    cc = art["artifact"].get("covered_calls") or {}
+    if cc.get("error"):
+        print(f"  CALLS     {cc['error']}")
+    elif cc:
+        print(f"  CALLS     {cc.get('counts')} · rolls: " + (", ".join(f"{r['symbol']} {r['flag']}" for r in cc.get('rolls') or []) or "none"))
+        for pr in cc.get("proposals") or []:
+            if pr.get("status") in ("PROPOSE", "WAIT"):
+                print(f"            {pr['status']:7s} {pr.get('ticket')}")
     st = art["artifact"].get("stress") or {}
     if st.get("error"):
         print(f"  STRESS    {st['error']}")

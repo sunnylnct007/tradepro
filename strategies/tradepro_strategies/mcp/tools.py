@@ -416,6 +416,25 @@ def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
             "settings_source": (art.get("settings") or {}).get("source")}
 
 
+def covered_calls() -> dict:
+    """Covered-call manager (review item 4): every share lot's cover, roll
+    flags on the short calls (roll up/out at Δ≥0.5 or within 5% of the strike,
+    roll down at 50% captured), and a ~0.30Δ proposal into strength on the
+    next monthly that clears events, with the strike shown against cost
+    basis and the premium per month against the floor. Read-only."""
+    try:
+        d = _get("/api/today-setups/live-book-risk/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("covered_calls", str(e))
+    art = d.get("artifact") or {}
+    cc = art.get("covered_calls")
+    if not cc:
+        return _err("covered_calls", "the latest live-risk artifact carries no covered_calls block yet",
+                    as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
+    return {"_source": "api://today-setups/live-book-risk/latest#covered_calls", "fetched_at": _now_iso(), "ok": True,
+            "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "covered_calls": cc, "placed_orders": 0}
+
+
 def fomc_stress() -> dict:
     """The live book through base / hawkish shock / dovish relief (review
     item 14): per-segment P&L (delta and gamma terms), net liquidation after

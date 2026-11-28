@@ -387,6 +387,59 @@ export function LiveBookCard() {
       {art.put_book?.error && (
         <div style={{ fontSize: 12, color: TONE.watch, marginTop: 8 }}>Put book: {art.put_book.error}</div>
       )}
+      {/* COVERED-CALL MANAGER (options review item 4): every share lot's
+          cover, roll flags on the short calls, and a ~0.30Δ call into
+          strength on the next monthly that clears events. Proposals only. */}
+      {art.covered_calls && !art.covered_calls.error && (
+        <div style={{ marginTop: 10, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6 }}>
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "baseline", fontSize: 12 }}>
+            <b>Covered calls — cover on every share lot</b>
+            <span style={{ color: TONE.dim }}>
+              {Object.entries(art.covered_calls.counts ?? {}).filter(([, v]) => (v as number) > 0).map(([k, v]) => `${v} ${k}`).join(" · ") || "no share lots"}
+            </span>
+            {(art.covered_calls.rolls ?? []).length > 0 && (
+              <span style={{ color: TONE.watch, fontSize: 11 }}>
+                roll: {art.covered_calls.rolls.map((r: any) => `${r.symbol} ${r.strike}C ${r.flag}`).join(", ")}
+              </span>
+            )}
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 6 }}>
+            <thead>
+              <tr style={{ color: TONE.muted }}>
+                <th style={{ textAlign: "left", padding: "2px 4px" }}>status</th>
+                <th style={{ textAlign: "left", padding: "2px 4px" }}>lot</th>
+                <th style={{ textAlign: "right", padding: "2px 4px" }}>covered</th>
+                <th style={{ textAlign: "left", padding: "2px 4px" }}>proposal / why</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(art.covered_calls.proposals ?? []).map((p: any) => {
+                const tone = p.status === "PROPOSE" ? TONE.ok : p.status === "WAIT" ? TONE.watch : p.status === "BLOCKED" ? TONE.dim : TONE.muted;
+                return (
+                  <tr key={p.symbol} style={{ borderTop: "1px solid var(--border)" }} title={[p.strength, ...(p.why ?? [])].filter(Boolean).join("\n")}>
+                    <td style={{ padding: "3px 4px", fontWeight: 700, color: tone }}>{p.status}</td>
+                    <td style={{ padding: "3px 4px", fontFamily: "var(--font-mono)" }}>
+                      {p.symbol} {p.shares}{p.cost_basis != null ? ` @ ${Number(p.cost_basis).toFixed(2)}` : ""}
+                    </td>
+                    <td style={{ padding: "3px 4px", textAlign: "right", fontFamily: "var(--font-mono)" }}>{p.covered_shares}/{p.shares}</td>
+                    <td style={{ padding: "3px 4px", color: TONE.dim, maxWidth: 460, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {p.ticket ?? (p.why ?? []).join(" · ")}
+                      {p.ticket && p.cap_vs_basis_pct != null ? ` · strike ${p.cap_vs_basis_pct > 0 ? "+" : ""}${p.cap_vs_basis_pct}% vs basis` : ""}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <details style={{ fontSize: 10.5, color: TONE.muted, marginTop: 4 }}>
+            <summary style={{ cursor: "pointer" }}>how to read it</summary>
+            {art.covered_calls.how}
+          </details>
+        </div>
+      )}
+      {art.covered_calls?.error && (
+        <div style={{ fontSize: 12, color: TONE.watch, marginTop: 8 }}>Covered calls: {art.covered_calls.error}</div>
+      )}
       {Array.isArray(art.exposures) && art.exposures.length > 0 && (
         <div style={{ margin: "8px 0 10px", padding: "8px 10px",
                       border: `1px solid ${TONE.act}`, borderRadius: 6,
