@@ -45,6 +45,9 @@ DEFAULTS = {
     "min_target_gbp": 1000,
     "fx_gbp_per_usd": 0.79,
     "budget_seconds": 240,
+    "post_earnings_gap_pct": 4.0,
+    "post_earnings_window_sessions": 10,
+    "short_history_sessions": 252,
 }
 
 # Evidence per setup. status: tested (a passed / live study) | policy (the
@@ -108,7 +111,7 @@ def technicals(df) -> dict:
         hv = math.sqrt(sum((x - m) ** 2 for x in tail) / (len(tail) - 1)) * math.sqrt(252)
     vol20 = (sum(v[-21:-1]) / 20) if len(v) >= 21 else None
     return {
-        "as_of": str(df.index[-1])[:10], "close": last, "sessions": len(c),
+        "as_of": str(df.index[-1])[:10], "close": last, "sessions": len(c), "bars_from": str(df.index[0])[:10],
         "sma20": _sma(c, 20), "sma50": _sma(c, 50), "sma200": _sma(c, 200),
         "ret63_pct": (last / c[-64] - 1) * 100 if len(c) > 64 else None,
         "high20_prior": max(c[-21:-1]) if len(c) > 21 else None,
@@ -141,7 +144,8 @@ def _score(conds: list[dict]) -> int:
 def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: dict, qqq_tech: dict,
                  intraday: dict | None, events: list[dict], book: dict, income_row: dict | None,
                  covered_call: dict | None, segment: str | None, segment_share_pct: float | None,
-                 cap_pct: float | None, want_flag: str, kv: dict | None, today: date) -> dict:
+                 cap_pct: float | None, want_flag: str, kv: dict | None, today: date,
+                 last_print: dict | None = None) -> dict:
     """Every setup's conditions, score, evidence and block for one symbol.
 
     book: {"shares": float, "short_put_open": bool, "naked_short_puts": int,
@@ -156,6 +160,22 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
                     "banner": f"{sym}: not scored — {tech['error']}"})
         return out
     px = tech["close"]
+    # HISTORY DEPTH beside every number (agent feedback 28 Nov, item 12):
+    # names listed in 2025–26 have a year or less of bars; a 200-day read on
+    # them is thin, and the panel says so.
+    out["history"] = {"sessions": tech.get("sessions"), "bars_from": tech.get("bars_from"),
+                      "short": (tech.get("sessions") or 0) < int(s["short_history_sessions"])}
+    # POST-EARNINGS GAP-UP (item 11): EARNINGS_POP_FADE_V1 (#500) FAILED —
+    # after a ≥4% gap-up with the sector below its 50-day the stock was lower
+    # 5 days later only 34% of the time. A pop is never a reason to short or
+    # to sell a call spread.
+    pop = None
+    if last_print and last_print.get("gap_pct") is not None and last_print["gap_pct"] >= float(s["post_earnings_gap_pct"]) \
+            and last_print.get("sessions_since") is not None \
+            and last_print["sessions_since"] <= int(s["post_earnings_window_sessions"]):
+        pop = (f"post-earnings gap-up {last_print['gap_pct']:+.1f}% on {last_print.get('date')} — fading it failed "
+               f"its pre-registered study (EARNINGS_POP_FADE_V1: lower 5 days later only 34%)")
+    out["post_earnings"] = last_print
     ab50, ab200 = _above(tech, "sma50"), _above(tech, "sma200")
     sector_ok = _above(etf_tech, "sma50") if not etf_tech.get("error") else None
     spy200 = _above(spy_tech, "sma200") if not spy_tech.get("error") else None
@@ -272,6 +292,8 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
         blocked = None
         if k == "short" and (shares > 0 or book.get("short_put_open")):
             blocked = "shares held" if shares > 0 else "a short put is open on the name"
+        elif k in ("short", "call_spread_resistance") and pop:
+            blocked = pop
         elif k in LONG_SIDE and over_cap:
             blocked = f"{segment} {segment_share_pct:.0f}% of the book's gross long, cap {cap_pct:.0f}%"
         e = ev.get(k) or {"status": "policy", "source": "—"}
@@ -323,6 +345,37 @@ def trade_maths(setup: str, tech: dict, s: dict, *, income_row: dict | None, cov
                 "reward_gbp": round(reward_gbp, 0), "clears_min_target": reward_gbp >= float(s["min_target_gbp"]),
                 "sizing": f"${s['stock_risk_usd']:,} risk per trade (settings-kv trade_fit.stock_risk_usd)"}
     return base
+
+
+def last_print_gap(report_date: str | None, df) -> dict | None:
+    """The most recent print's gap: open after the report vs the close before
+    it (an AMC print gaps the next session; BMO the same session — taking the
+    first session whose open is after the report date's close covers both by
+    measuring the larger of the two candidate gaps)."""
+    if not report_date or df is None or len(df) < 3:
+        return None
+    try:
+        d = str(report_date)[:10]
+        idx = [str(x)[:10] for x in df.index]
+        if d not in idx:
+            after = [i for i, x in enumerate(idx) if x > d]
+            if not after:
+                return None
+            i = after[0]
+        else:
+            i = idx.index(d)
+        o, c = df["open"] if "open" in df else df["close"], df["close"]
+        gaps = []
+        if i >= 1:
+            gaps.append(float(o.iloc[i]) / float(c.iloc[i - 1]) - 1)            # BMO: same session
+        if i + 1 < len(df):
+            gaps.append(float(o.iloc[i + 1]) / float(c.iloc[i]) - 1)            # AMC: next session
+        if not gaps:
+            return None
+        g = max(gaps, key=abs) * 100
+        return {"date": d, "gap_pct": round(g, 2), "sessions_since": len(df) - 1 - i}
+    except Exception:  # noqa: BLE001
+        return None
 
 
 # ── intraday read from the 5-minute store ─────────────────────────────────
@@ -378,16 +431,19 @@ def build(symbols: list[str], *, kv: dict | None, held_first: list[str], bars_fo
           etf_for: Callable[[str], str], book_for: Callable[[str], dict], income_rows: dict[str, dict],
           covered_calls: dict[str, dict], segment_for: Callable[[str], Optional[str]],
           segment_share: dict[str, float], cap_pct: float | None, want_for: Callable[[str], str],
-          today: date | None = None, clock=time.monotonic) -> dict:
+          today: date | None = None, clock=time.monotonic,
+          last_print_for: Callable[[str, object], Optional[dict]] | None = None) -> dict:
     s = settings(kv)
     today = today or date.today()
     t0 = clock()
     order = list(dict.fromkeys([x.upper() for x in held_first] + [x.upper() for x in symbols]))
     tech_cache: dict[str, dict] = {}
+    df_cache: dict[str, object] = {}
 
     def tech(sym: str) -> dict:
         if sym not in tech_cache:
-            tech_cache[sym] = technicals(bars_for(sym))
+            df_cache[sym] = bars_for(sym)
+            tech_cache[sym] = technicals(df_cache[sym])
         return tech_cache[sym]
 
     scored, skipped = {}, []
@@ -402,7 +458,8 @@ def build(symbols: list[str], *, kv: dict | None, held_first: list[str], bars_fo
                 sym, tech=tech(sym), etf=etf, etf_tech=tech(etf), spy_tech=tech("SPY"), qqq_tech=tech("QQQ"),
                 intraday=intraday_for(sym), events=events_for(sym), book=book_for(sym), income_row=income_rows.get(sym),
                 covered_call=covered_calls.get(sym), segment=seg, segment_share_pct=segment_share.get(seg) if seg else None,
-                cap_pct=cap_pct, want_flag=want_for(sym), kv=kv, today=today)
+                cap_pct=cap_pct, want_flag=want_for(sym), kv=kv, today=today,
+                last_print=last_print_for(sym, df_cache.get(sym)) if last_print_for else None)
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
             scored[sym] = {"symbol": sym, "error": f"{exc}"[:200], "setups": [], "best_fit": None,
                            "banner": f"{sym}: not scored — {str(exc)[:120]}"}

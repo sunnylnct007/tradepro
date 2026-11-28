@@ -178,3 +178,35 @@ def test_live_risk_pushes_trade_fit_and_mcp_serves_it(monkeypatch):
     assert Tl.trade_fit("aaa")["ok"] is True and Tl.trade_fit("aaa")["placed_orders"] == 0
     assert "over the time budget" in Tl.trade_fit("BBB")["error"]
     assert "not in the scored list" in Tl.trade_fit("CCC")["error"]
+
+
+def test_a_post_earnings_gap_up_never_suggests_a_short_or_a_call_spread():
+    """EARNINGS_POP_FADE_V1 failed (agent feedback 28 Nov, item 11)."""
+    tech = TF.technicals(_bars(downtrend_bounce_into_50d()))
+    pop = {"date": "2026-11-20", "gap_pct": 9.5, "sessions_since": 4}
+    out = TF.score_symbol("POP", tech=tech, etf="ETF", etf_tech=T["ETFDN"], spy_tech=T["SPY"], qqq_tech=T["QQQ"],
+                          intraday=None, events=[], book=BOOK0, income_row=None, covered_call=None, segment="seg",
+                          segment_share_pct=None, cap_pct=45.0, want_flag="neutral", kv=KV, today=TODAY, last_print=pop)
+    for k in ("short", "call_spread_resistance"):
+        assert "EARNINGS_POP_FADE_V1" in _setup(out, k)["blocked"]
+    old = dict(pop, sessions_since=30)
+    out2 = TF.score_symbol("POP", tech=tech, etf="ETF", etf_tech=T["ETFDN"], spy_tech=T["SPY"], qqq_tech=T["QQQ"],
+                           intraday=None, events=[], book=BOOK0, income_row=None, covered_call=None, segment="seg",
+                           segment_share_pct=None, cap_pct=45.0, want_flag="neutral", kv=KV, today=TODAY, last_print=old)
+    assert _setup(out2, "short")["blocked"] is None
+
+
+def test_last_print_gap_measures_bmo_and_amc():
+    path = [100.0] * 20
+    df = _bars(path)
+    df.iloc[15, df.columns.get_loc("open")] = 110.0          # next session opens +10% (AMC print on day 14)
+    d14 = str(df.index[14])[:10]
+    g = TF.last_print_gap(d14, df)
+    assert g["gap_pct"] == 10.0 and g["sessions_since"] == 5
+    assert TF.last_print_gap(None, df) is None
+
+
+def test_history_depth_is_on_every_scored_symbol():
+    tech = TF.technicals(_bars(up(120)))
+    out = _score("NEW", tech, T["ETFUP"])
+    assert out["history"]["sessions"] == 120 and out["history"]["short"] is True and out["history"]["bars_from"]
