@@ -919,6 +919,16 @@ def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
         from ..daily_bars import load_bars
         return load_bars(sym, "1d", lookback_days=420, fetched_by="trade_fit")
 
+    def last_print_for(sym: str, df):
+        """The latest PAST print's gap (for the post-earnings block — item 11)."""
+        try:
+            from ..earnings import _calendar_store_events
+            d = _calendar_store_events(sym, base, timeout=10.0, back=20, ahead=1) or {}
+            past = sorted(str(e.get("report_date"))[:10] for e in d.get("events") or [] if str(e.get("report_date"))[:10] < today.isoformat())
+            return TF.last_print_gap(past[-1], df) if past else None
+        except Exception:  # noqa: BLE001
+            return None
+
     held = sorted(set(shares) | short_puts)
     universe = sorted(set(want) | set(SYMBOL_SECTOR_ETF) | set(income_rows))
     return TF.build(universe, kv=kv, held_first=held, bars_for=bars_for, intraday_for=TF.intraday_read,
@@ -927,7 +937,8 @@ def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
                                         "naked_short_puts": naked, "cash_available_usd": rg.get("cash_available_usd"),
                                         "cash_reserve_usd": rg.get("cash_reserve_usd")},
                     income_rows=income_rows, covered_calls=cc, segment_for=cfg.segment_for, segment_share=seg_share,
-                    cap_pct=expo.get("cap_pct"), want_for=lambda s: flag_for(s, want), today=today)
+                    cap_pct=expo.get("cap_pct"), want_for=lambda s: flag_for(s, want), today=today,
+                    last_print_for=last_print_for)
 
 
 def _env_float(name: str) -> float | None:

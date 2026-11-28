@@ -72,7 +72,17 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
       <details>
         <summary style={{ cursor: "pointer", fontSize: 10.5, color: TONE.muted }}>
           why — every condition with its number · as of {hoursAgo(asOf)} (daily bars {row.as_of})
+          {row.history && (
+            <span style={{ color: row.history.short ? TONE.warn : TONE.muted }}>
+              {" "}· history {row.history.sessions} sessions from {row.history.bars_from}{row.history.short ? " — under a year, reads are thin" : ""}
+            </span>
+          )}
         </summary>
+        {row.post_earnings?.gap_pct != null && (
+          <div style={{ fontSize: 10.5, color: TONE.dim, marginTop: 2 }}>
+            last print {row.post_earnings.date}: gap {row.post_earnings.gap_pct > 0 ? "+" : ""}{row.post_earnings.gap_pct}% ({row.post_earnings.sessions_since} sessions ago)
+          </div>
+        )}
         {m && (
           <div style={{ margin: "4px 0", fontFamily: "var(--font-mono)", fontSize: 11 }}>
             {m.kind === "stock"
