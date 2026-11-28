@@ -604,7 +604,7 @@ def income_monitor(mode: str = "latest") -> dict:
     in the ledger with its settled close, exit level (the 30-day closing low
     at entry), live spread mid as % of the credit, and ALERTS — TAKE_PROFIT,
     EXIT_NEXT_SESSION, GAMMA_RISK — each with a stable key. mode="latest"
-    reads the 21:15 London publish; mode="now" recomputes with live quotes."""
+    reads the 22:15 UTC publish (after the daily harvest); mode="now" recomputes with live quotes."""
     if mode == "now":
         try:
             from .. import income_spreads as I
@@ -620,7 +620,7 @@ def income_monitor(mode: str = "latest") -> dict:
         d = _get("/api/today-setups/income_put_spreads-monitor/latest")
     except Exception as e:  # noqa: BLE001
         if "404" in str(e):
-            return _err("income_monitor", "no monitor run has been published yet (21:15 London); use mode='now' "
+            return _err("income_monitor", "no monitor run has been published yet (22:15 UTC); use mode='now' "
                         "— this is NOT 'no alerts'", mode=mode)
         return _err("income_monitor", str(e), mode=mode)
     art = d.get("artifact") or {}

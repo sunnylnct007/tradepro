@@ -258,7 +258,7 @@ Monthly report: income vs £830/month target, win rate, avg win/loss, open risk 
 
 | Phase | Scope |
 |---|---|
-| 1 (build now) | Single-name put credit spreads only; gates A–F; scheduled scans (13:45 + 16:30) and on-demand; instruction creation; daily monitor (21:15); ledger. Total open max-loss ≤ £6k |
+| 1 (build now) | Single-name put credit spreads only; gates A–F; scheduled scans (13:45 + 16:30) and on-demand; instruction creation; daily monitor (22:15 UTC, after the daily harvest); ledger. Total open max-loss ≤ £6k |
 | 2 | Add index put spreads (QQQ/XSP/IWM) once legacy short-put notional ≤ 50% of 23-Nov level; raise total cap toward full £100k engine (~6–8 concurrent spreads) |
 | 3 | Call credit spreads / iron condors when IV percentile is high and trend is flat |
 | 4 | Backtest harness using TradePro's captured option quotes (capture began 13 Aug 2026); pre-register acceptance gates before running |
@@ -269,7 +269,7 @@ Scheduling (settled with the owner, 23 Nov 2026): the scan runs on a schedule. o
 |---|---|---|
 | income_scan(mode="daily") | 13:45 (45 min before US open) | Top 3 candidates priced on pre-market spot; re-price legs live at 14:40 before any instruction is created |
 | income_scan re-check | 16:30 (mid-session) | Only if a 13:45 candidate was not acted on, or a new name passed the gates |
-| income_monitor() | 21:15 (after US close) | Take-profit / exit / gamma / assignment alerts on open spreads |
+| income_monitor() | 22:15 UTC (after the 21:30 London daily harvest; was 21:15 until 28 Nov 2026, before the harvest) | Take-profit / exit / gamma / assignment alerts on open spreads |
 
 Rules:
 
