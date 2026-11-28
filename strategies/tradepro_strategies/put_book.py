@@ -41,12 +41,16 @@ Nothing here places an order.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from typing import Callable, Optional
 
 from .quant_engine.options.manage import parse_occ
 
 CLOSE_BEFORE_EVENT_DTE = 30
+EARLY_ASSIGNMENT_LIKELY_USD = 1.0    # time value per share left in the put
+EARLY_ASSIGNMENT_WATCH_USD = 5.0
+CASH_INPUT_STALE_DAYS = 3
+CHEAP_EXITS_SHOWN = 3
 ACCEPT_GAP_FLOOR_PCT = -10.0
 CHEAP_EXIT_BUYBACK_PCT_OF_CREDIT = 25.0
 CHEAP_EXIT_BOUNCE_FROM_10D_LOW_PCT = 8.0
@@ -122,48 +126,112 @@ def classify(row: dict, *, flag: str, cash_ok: Optional[bool], name_cap_ok: bool
 
 
 def cheap_exit(row: dict, tech: dict | None, *, sector_down_pct: float | None) -> dict:
-    """The 'close into a bounce' triggers, each with its number; suppressed on
-    a sector down day (said, not hidden)."""
-    reasons = []
+    """The 'close into a bounce' triggers, each with its number (agent
+    feedback 28 Nov: "+8% off the 10-day low" alone fired on 12 of 14 rows
+    after a bounce, so it carried no information).
+
+    Fires on EITHER
+      - the buy-back within 25% of the premium received (the strong one), or
+      - a REAL bounce: ≥ 8% off the 10-day low AND back at or above the
+        20-day average (or a marked resistance, `tech["resistance"]`);
+    and never on a day the sector ETF is down (any red day suppresses — said,
+    not hidden). `rank` orders the rows that fire: cheapest buy-back first."""
+    reasons, rank = [], None
     credit, mark = row.get("credit"), row.get("mark")
     if credit and mark is not None and credit > 0 and mark <= credit * (CHEAP_EXIT_BUYBACK_PCT_OF_CREDIT / 100.0):
         reasons.append(f"buy-back {mark:.2f} is {mark / credit * 100:.0f}% of the {credit:.2f} premium received")
+        rank = mark / credit
     spot = row.get("spot")
     if tech and spot:
-        low10 = tech.get("low_10d")
-        if low10 and low10 > 0 and spot / low10 - 1 >= CHEAP_EXIT_BOUNCE_FROM_10D_LOW_PCT / 100.0:
-            reasons.append(f"underlying {spot / low10 * 100 - 100:+.1f}% off its 10-day low {low10:.2f}")
-        sma20 = tech.get("sma20")
-        if sma20 and sma20 > 0 and abs(spot / sma20 - 1) <= 0.01:
-            reasons.append(f"back at its 20-day average ({sma20:.2f})")
-    suppressed = sector_down_pct is not None and sector_down_pct <= NO_REPAIR_ON_SECTOR_DOWN_PCT
-    return {"now": bool(reasons) and not suppressed, "reasons": reasons,
+        low10, sma20, res = tech.get("low_10d"), tech.get("sma20"), tech.get("resistance")
+        bounced = bool(low10 and low10 > 0 and spot / low10 - 1 >= CHEAP_EXIT_BOUNCE_FROM_10D_LOW_PCT / 100.0)
+        level = None
+        if sma20 and spot >= sma20:
+            level = f"at or above its 20-day average {sma20:.2f}"
+        elif res and spot >= res:
+            level = f"at the marked resistance {res:.2f}"
+        if bounced and level:
+            reasons.append(f"underlying {spot / low10 * 100 - 100:+.1f}% off its 10-day low {low10:.2f} and {level}")
+            b = 1.0 - (spot / low10 - 1)          # bigger bounce ranks earlier, after any cheap buy-back
+            rank = min(rank, 1 + b) if rank is not None else 1 + b
+    suppressed = sector_down_pct is not None and sector_down_pct < 0
+    return {"now": bool(reasons) and not suppressed, "reasons": reasons, "rank": rank if reasons else None,
             "suppressed": (f"sector ETF {sector_down_pct:+.1f}% today — no repair close on a down day" if suppressed and reasons else None)}
 
 
+def early_assignment(row: dict) -> dict | None:
+    """Time value left in a short put = mark − intrinsic. Little time value
+    left means it can be assigned any day (American exercise)."""
+    k, spot, mark = row.get("strike"), row.get("spot"), row.get("mark")
+    if k is None or spot is None or mark is None:
+        return None
+    intrinsic = max(float(k) - float(spot), 0.0)
+    tv = float(mark) - intrinsic
+    if intrinsic <= 0:
+        return {"flag": None, "time_value": round(tv, 2), "intrinsic": 0.0}
+    flag = ("EARLY_ASSIGNMENT_LIKELY" if tv <= EARLY_ASSIGNMENT_LIKELY_USD
+            else "EARLY_ASSIGNMENT_WATCH" if tv <= EARLY_ASSIGNMENT_WATCH_USD else None)
+    note = {"EARLY_ASSIGNMENT_LIKELY": f"${tv:.2f} of time value left — can be assigned any day",
+            "EARLY_ASSIGNMENT_WATCH": f"${tv:.2f} of time value left — watch for early assignment"}.get(flag or "")
+    return {"flag": flag, "time_value": round(tv, 2), "intrinsic": round(intrinsic, 2), "note": note}
+
+
+def _business_day_before(d: date) -> date:
+    d = d - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
 def cash_calendar(rows: list[dict], *, cash_available_usd: float | None, cash_reserve_usd: float | None,
-                  gap_of: dict[str, float]) -> dict:
-    """Assignment cash by expiry month against cash minus the reserve."""
+                  gap_of: dict[str, float], planned_close: set[str] | None = None,
+                  early: dict[str, str] | None = None) -> dict:
+    """Assignment cash by expiry month, CUMULATIVE: shares assigned in one month
+    use cash before the next, so December's assignments reduce January's free
+    cash (agent feedback 28 Nov). Two columns: as the book stands, and after
+    the closes the owner has planned (put_overrides decision CLOSE). The month
+    at risk is the first where cumulative assignment exceeds free cash above
+    the reserve."""
+    planned_close = planned_close or set()
+    early = early or {}
     by_month: dict[str, dict] = {}
     for r in rows:
         exp = str(r.get("expiry") or "")[:7]
         if not exp or str(r.get("structure") or "naked") == "hedge_short_leg":
             continue
         ob = float(r.get("obligation_usd") or 0)
-        m = by_month.setdefault(exp, {"month": exp, "assignment_usd": 0.0, "puts": []})
+        c = str(r.get("contract") or "").upper()
+        m = by_month.setdefault(exp, {"month": exp, "assignment_usd": 0.0, "assignment_after_plan_usd": 0.0, "puts": []})
         m["assignment_usd"] += ob
-        m["puts"].append({"symbol": r.get("symbol"), "strike": r.get("strike"), "qty": r.get("qty"),
-                          "obligation_usd": round(ob), "gap_pct": gap_of.get(r.get("contract") or "", None)})
+        if c not in planned_close:
+            m["assignment_after_plan_usd"] += ob
+        m["puts"].append({"symbol": r.get("symbol"), "contract": r.get("contract"), "strike": r.get("strike"), "qty": r.get("qty"),
+                          "obligation_usd": round(ob), "gap_pct": gap_of.get(r.get("contract") or "", None),
+                          "planned_close": c in planned_close, "early_assignment": early.get(c)})
     free = (cash_available_usd - (cash_reserve_usd or 0)) if cash_available_usd is not None else None
-    months = []
+    months, cum, cum_plan = [], 0.0, 0.0
+    at_risk = at_risk_plan = None
     for m in sorted(by_month.values(), key=lambda x: x["month"]):
+        cum += m["assignment_usd"]
+        cum_plan += m["assignment_after_plan_usd"]
         m["assignment_usd"] = round(m["assignment_usd"])
+        m["assignment_after_plan_usd"] = round(m["assignment_after_plan_usd"])
+        m["cumulative_usd"] = round(cum)
+        m["cumulative_after_plan_usd"] = round(cum_plan)
         m["free_cash_usd"] = round(free) if free is not None else None
-        m["short_by_usd"] = round(m["assignment_usd"] - free) if free is not None and m["assignment_usd"] > free else 0
+        m["free_cash_left_usd"] = round(free - cum) if free is not None else None
+        m["short_by_usd"] = round(cum - free) if free is not None and cum > free else 0
+        m["short_by_after_plan_usd"] = round(cum_plan - free) if free is not None and cum_plan > free else 0
         m["status"] = "unknown (no cash figure)" if free is None else ("SHORT" if m["short_by_usd"] > 0 else "covered")
+        m["status_after_plan"] = "unknown (no cash figure)" if free is None else ("SHORT" if m["short_by_after_plan_usd"] > 0 else "covered")
+        if m["short_by_usd"] > 0 and at_risk is None:
+            at_risk = m["month"]
+        if m["short_by_after_plan_usd"] > 0 and at_risk_plan is None:
+            at_risk_plan = m["month"]
         if m["short_by_usd"] > 0:
-            ranked = sorted(m["puts"], key=lambda p: (p["gap_pct"] if p["gap_pct"] is not None else 0))
-            need, close = m["short_by_usd"], []
+            ranked = sorted([p for p in m["puts"] if not p["planned_close"]],
+                            key=lambda p: (p["gap_pct"] if p["gap_pct"] is not None else 0))
+            need, close = m["short_by_after_plan_usd"], []
             for p_ in ranked:
                 if need <= 0:
                     break
@@ -171,7 +239,8 @@ def cash_calendar(rows: list[dict], *, cash_available_usd: float | None, cash_re
             m["propose_closing_ahead"] = close
         months.append(m)
     return {"cash_available_usd": cash_available_usd, "cash_reserve_usd": cash_reserve_usd,
-            "free_cash_usd": round(free) if free is not None else None, "months": months,
+            "free_cash_usd": round(free) if free is not None else None, "months": months, "cumulative": True,
+            "month_at_risk": at_risk, "month_at_risk_after_plan": at_risk_plan,
             "note": None if free is not None else "cash available is an owner input (settings-kv risk_guardrails.cash_available_usd) until the Flex query carries the cash report"}
 
 
@@ -194,8 +263,11 @@ def hedge_coverage_gap(positions: list[dict], rows: list[dict]) -> dict:
 
 def put_book(rows: list[dict], *, positions: list[dict], kv: dict | None, nav_usd: float | None,
              bars_for: BarsFn | None = None, sector_down_pct_of: Callable[[str], Optional[float]] | None = None,
-             today: date | None = None) -> dict:
+             overrides: dict | None = None, today: date | None = None) -> dict:
+    from .owner_inputs import overrides_for, staleness_days
     kv = kv or {}
+    today = today or date.today()
+    ovr = overrides_for(overrides)
     want = kv.get("want_to_own") or {}
     reserve = kv.get("cash_reserve_usd")
     cash = kv.get("cash_available_usd")
@@ -212,7 +284,8 @@ def put_book(rows: list[dict], *, positions: list[dict], kv: dict | None, nav_us
         gap = ((float(r["spot"]) - cost) / cost * 100.0) if (cost and r.get("spot")) else None
         gap_of[r.get("contract") or ""] = gap
         ev = r.get("events") or {}
-        earnings_inside = any(str(e.get("kind")) == "earnings" for e in (ev.get("events") or [])) if isinstance(ev, dict) else False
+        earn = sorted(str(e.get("on"))[:10] for e in (ev.get("events") or []) if str(e.get("kind")) == "earnings" and e.get("on")) if isinstance(ev, dict) else []
+        earnings_inside = bool(earn) or (any(str(e.get("kind")) == "earnings" for e in (ev.get("events") or [])) if isinstance(ev, dict) else False)
         name_cap_ok = True if not nav_usd else by_name_ob[sym] <= NAME_CAP_FRACTION_OF_NAV * float(nav_usd)
         ob = float(r.get("obligation_usd") or 0)
         cash_ok = None if free is None else (ob <= free)
@@ -227,6 +300,23 @@ def put_book(rows: list[dict], *, positions: list[dict], kv: dict | None, nav_us
                 tech = None
         sdp = sector_down_pct_of(sym) if sector_down_pct_of else None
         ce = cheap_exit(r, tech, sector_down_pct=sdp) if policy in ("REPAIR", "HOLD", "HOLD/ACCEPT") else {"now": False, "reasons": [], "suppressed": None}
+        flags = []
+        if earnings_inside:
+            if earn:
+                by = _business_day_before(date.fromisoformat(earn[0]))
+                flags.append({"flag": "EARNINGS_INSIDE", "note": f"earnings {earn[0]} inside the expiry — decide by {by.isoformat()} (close or carry is the owner's call)"})
+            else:
+                flags.append({"flag": "EARNINGS_INSIDE", "note": "earnings inside the expiry (date not stated) — decide before the print"})
+        ea = early_assignment(r)
+        if ea and ea.get("flag"):
+            flags.append({"flag": ea["flag"], "note": ea["note"]})
+        owner = ovr.get(str(r.get("contract") or "").upper())
+        if owner:
+            try:
+                d = date.fromisoformat(str(owner.get("date"))[:10]).strftime("%-d %b")
+            except ValueError:
+                d = str(owner.get("date") or "")
+            owner = dict(owner, label=f"OWNER: {owner['decision']} ({d})")
         floor = None
         if policy in ("HOLD", "HOLD/ACCEPT") and tech and tech.get("low_20d") and r.get("spot"):
             support = float(tech["low_20d"])
@@ -239,13 +329,17 @@ def put_book(rows: list[dict], *, positions: list[dict], kv: dict | None, nav_us
             "qty": r.get("qty"), "dte": r.get("dte"), "structure": r.get("structure"),
             "premium_received": r.get("credit"), "mark": r.get("mark"), "spot": r.get("spot"),
             "effective_cost": round(cost, 2) if cost else None, "gap_pct": round(gap, 2) if gap is not None else None,
-            "flag": flag, "earnings_inside_expiry": earnings_inside,
+            "flag": flag, "earnings_inside_expiry": earnings_inside, "earnings_dates": earn,
+            "flags": flags, "early_assignment": ea, "owner": owner,
             "events": ev.get("names") if isinstance(ev, dict) else None,
             "policy": policy, "policy_reason": reason,
             "verdict": r.get("action"), "verdict_rule": r.get("rule"),
             "cheap_exit": ce, "floor": floor,
             "close_pnl_usd": r.get("close_pnl"), "hold_pnl_usd": r.get("hold_pnl"),
         })
+    fired = sorted((x for x in out_rows if x["cheap_exit"]["now"]), key=lambda x: x["cheap_exit"]["rank"])
+    for i, x in enumerate(fired):
+        x["cheap_exit"]["position"] = i + 1
     order = {"CLOSE": 0, "REPAIR": 1, "HOLD/ACCEPT": 2, "HOLD": 3, "UNKNOWN": 4}
     out_rows.sort(key=lambda x: (order.get(x["policy"], 9), x["dte"] if x["dte"] is not None else 9999))
     counts = defaultdict(int)
@@ -253,16 +347,28 @@ def put_book(rows: list[dict], *, positions: list[dict], kv: dict | None, nav_us
         counts[x["policy"]] += 1
     return {
         "version": "PUT_BOOK_V1",
-        "as_of": (today or date.today()).isoformat(),
+        "as_of": today.isoformat(),
         "counts": dict(counts),
-        "cheap_exits_now": [x["symbol"] for x in out_rows if x["cheap_exit"]["now"]],
+        "cheap_exits_now": [x["symbol"] for x in fired[:CHEAP_EXITS_SHOWN]],
+        "cheap_exits_fired": len(fired),
+        "flags": [{"symbol": x["symbol"], "contract": x["contract"], **f} for x in out_rows for f in x["flags"]],
+        "owner_overrides": len(ovr),
         "rows": out_rows,
         "cash_calendar": cash_calendar(rows, cash_available_usd=float(cash) if cash is not None else None,
-                                       cash_reserve_usd=float(reserve) if reserve is not None else None, gap_of=gap_of),
+                                       cash_reserve_usd=float(reserve) if reserve is not None else None, gap_of=gap_of,
+                                       planned_close={c for c, o in ovr.items() if o.get("decision") == "CLOSE"},
+                                       early={str(x["contract"] or "").upper(): x["early_assignment"]["flag"]
+                                              for x in out_rows if x.get("early_assignment") and x["early_assignment"].get("flag")}),
+        "cash_input": {"value_usd": cash, "as_of": kv.get("cash_available_as_of"),
+                       "age_days": staleness_days(kv.get("cash_available_as_of"), today),
+                       "stale": (lambda a: a is None or a > CASH_INPUT_STALE_DAYS)(staleness_days(kv.get("cash_available_as_of"), today)) if cash is not None else None,
+                       "source": "owner input (settings-kv risk_guardrails.cash_available_usd) — the Flex query has no cash report yet",
+                       "how_to_set": "MCP set_owner_input(field='cash_available_usd', value=…, reason=…)"},
         "hedge_coverage": hedge_coverage_gap(positions, rows),
         "after_assignment": "a new lot is handed to the covered-call manager: 0.25–0.30 delta, green days, strike above the effective cost where possible",
         "inputs": {"want_to_own_source": "settings-kv risk_guardrails.want_to_own" if want else "none set — every name reads neutral",
-                   "cash_available_usd": cash, "cash_reserve_usd": reserve, "nav_usd": nav_usd},
+                   "cash_available_usd": cash, "cash_reserve_usd": reserve, "nav_usd": nav_usd,
+                   "put_overrides": "settings-kv put_overrides (MCP set_owner_input field='put_override')"},
         "placed_orders": 0,
         "how": "effective cost = strike − premium received; gap = spot vs effective cost; rules 1–5 of RISK_GUARDRAILS §12 / review item 17; repairs are proposed into bounces, never on a sector down day",
     }
