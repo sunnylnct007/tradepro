@@ -433,6 +433,26 @@ def covered_calls() -> dict:
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {"_source": "api://today-setups/live-book-risk/latest#covered_calls", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "covered_calls": cc, "placed_orders": 0}
+def trade_fit(symbol: str) -> dict:
+    """Trade-fit panel (review item 19): one symbol scored against every setup
+    type — income put spread, call spread at resistance, covered call,
+    momentum long, intraday, short, cash-secured put — each condition with its
+    number and a tick or cross, the best fit (or "no trade"), trade maths for
+    it, the evidence status per setup (a failed study cannot be the best fit)
+    and the sector-cap block. Arithmetic only, display only. Read-only."""
+    sym = (symbol or "").upper().strip()
+    try:
+        d = _get("/api/today-setups/trade-fit/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("trade_fit", str(e))
+    art = d.get("artifact") or {}
+    row = (art.get("symbols") or {}).get(sym)
+    if not row:
+        why = ("over the time budget on the last run" if sym in (art.get("skipped_over_budget") or [])
+               else "not in the scored list (held names, want-to-own, the sector-mapped universe, the income scan)")
+        return _err("trade_fit", f"{sym} not scored — {why}", as_of_utc=art.get("as_of_utc"))
+    return {"_source": "api://today-setups/trade-fit/latest", "fetched_at": _now_iso(), "ok": True,
+            "as_of_utc": art.get("as_of_utc"), "trade_fit": row, "how": art.get("how"), "placed_orders": 0}
 
 
 def fomc_stress() -> dict:

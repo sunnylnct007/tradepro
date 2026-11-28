@@ -420,6 +420,12 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         """Share lots' cover, roll flags on short calls, ~0.30Δ proposals
         into strength with strike vs cost basis. Read-only."""
         return _json(t.covered_calls())
+    @instrumented("trade_fit")
+    def trade_fit(symbol: str) -> str:
+        """Is this a trade, and which kind? One symbol scored against each
+        setup type with every condition's number; best fit or no trade;
+        evidence status; sector-cap block. Display only. Read-only."""
+        return _json(t.trade_fit(symbol))
 
     @mcp.tool()
     @instrumented("fomc_stress")

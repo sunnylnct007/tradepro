@@ -68,6 +68,8 @@ def into_strength(intraday: dict | None) -> tuple[bool, str]:
     """Up on the day and above the session VWAP — both, with their numbers."""
     if not intraday:
         return False, "no intraday read (5-minute bars missing) — cannot confirm strength"
+    if intraday.get("live") is False:
+        return False, f"market closed — last session {intraday.get('session')}; strength is read in the session"
     up = intraday.get("day_pct")
     above = intraday.get("above_vwap")
     if up is None or above is None:

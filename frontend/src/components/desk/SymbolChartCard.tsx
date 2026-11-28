@@ -20,6 +20,7 @@ import { CandleIchimokuChart } from "./CandleIchimokuChart";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { SymbolContextHeader, useDailyCandles, useSymbolEvents } from "./SymbolContextHeader";
 import { sectorEtfFor } from "./sectorEtf";
+import { TradeFitPanel } from "./TradeFitPanel";
 
 const WINDOW_DAYS: Record<string, number> = { "1D": 1, "5D": 5, "1M": 31, "3M": 93, "6M": 186, "1Y": 365, "5Y": 365 * 5 };
 import { RES_OPTS, TF_FOR_RES, rangeFor } from "./chartResolutions";
@@ -58,7 +59,7 @@ export function SymbolChartCard({
     const r = remembered(KEY_RES, "1d");
     return r in TF_FOR_RES ? r : "1d";
   });
-  const [tf, setTf] = useState<string>(() => rangeFor(res, remembered(KEY_TF, "3M")));
+  const [tf, setTf] = useState<string>(() => rangeFor(res, remembered(KEY_TF, "6M")));
   // FULL-SCREEN VIEW (owner, 21 Nov 2026: "where we can expand, zoom in etc").
   // The rail is ~400px wide; a chart you can actually work on needs the
   // viewport. Expanded renders the same card in a fixed overlay; Esc closes it.
@@ -136,6 +137,7 @@ export function SymbolChartCard({
       </div>
 
       <SymbolContextHeader symbol={symbol} candles={ctxCandles} events={events} />
+      <TradeFitPanel symbol={symbol} />
 
       <CandleIchimokuChart
         symbol={symbol}

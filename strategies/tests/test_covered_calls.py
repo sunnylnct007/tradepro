@@ -16,6 +16,8 @@ def test_into_strength_needs_both_up_and_above_vwap():
     assert into_strength({"day_pct": 1.2, "above_vwap": True, "vwap": 99.5})[0] is True
     assert into_strength({"day_pct": 1.2, "above_vwap": False, "vwap": 101})[0] is False
     assert into_strength(None)[0] is False
+    closed = into_strength({"day_pct": 1.2, "above_vwap": True, "vwap": 99.5, "live": False, "session": "2026-11-27"})
+    assert closed[0] is False and "market closed — last session 2026-11-27" in closed[1]
 
 
 def test_proposal_picks_the_0_30_delta_call_in_the_band_and_states_the_cap_vs_basis():
