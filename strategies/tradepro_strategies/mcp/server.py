@@ -415,6 +415,13 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.earnings_moves(symbol, back_days))
 
     @mcp.tool()
+    @instrumented("covered_calls")
+    def covered_calls() -> str:
+        """Share lots' cover, roll flags on short calls, ~0.30Δ proposals
+        into strength with strike vs cost basis. Read-only."""
+        return _json(t.covered_calls())
+
+    @mcp.tool()
     @instrumented("fomc_stress")
     def fomc_stress() -> str:
         """Live book under base / hawkish / dovish scenarios vs the floor,
