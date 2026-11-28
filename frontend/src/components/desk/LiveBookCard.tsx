@@ -340,9 +340,20 @@ export function LiveBookCard() {
               {Object.entries(art.put_book.counts ?? {}).map(([k, v]) => `${v} ${k}`).join(" · ")}
             </span>
             {(art.put_book.cheap_exits_now ?? []).length > 0 && (
-              <span style={{ color: TONE.ok, fontSize: 11 }}>cheap exit now: {art.put_book.cheap_exits_now.join(", ")}</span>
+              <span style={{ color: TONE.ok, fontSize: 11 }}>
+                cheap exit now: {art.put_book.cheap_exits_now.join(", ")}
+                {(art.put_book.cheap_exits_fired ?? 0) > art.put_book.cheap_exits_now.length ? ` (top ${art.put_book.cheap_exits_now.length} of ${art.put_book.cheap_exits_fired})` : ""}
+              </span>
             )}
           </div>
+          {art.put_book.cash_input && (
+            <div style={{ fontSize: 11, marginTop: 4, color: art.put_book.cash_input.value_usd == null || art.put_book.cash_input.stale ? TONE.watch : TONE.dim }}>
+              Cash available (owner input): {art.put_book.cash_input.value_usd == null
+                ? "NOT SET — no put can read ACCEPT and the cash calendar reads unknown"
+                : `${usd(art.put_book.cash_input.value_usd)} · set ${art.put_book.cash_input.as_of ?? "on an unknown date"}${art.put_book.cash_input.age_days != null ? ` (${art.put_book.cash_input.age_days}d ago)` : ""}${art.put_book.cash_input.stale ? " — STALE, refresh it" : ""}`}
+              <span style={{ color: TONE.muted }}> · set via MCP set_owner_input</span>
+            </div>
+          )}
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 6 }}>
             <thead>
               <tr style={{ color: TONE.muted }}>
@@ -351,6 +362,7 @@ export function LiveBookCard() {
                 <th style={{ textAlign: "right", padding: "2px 4px" }}>eff. cost</th>
                 <th style={{ textAlign: "right", padding: "2px 4px" }}>gap</th>
                 <th style={{ textAlign: "left", padding: "2px 4px" }}>flag</th>
+                <th style={{ textAlign: "left", padding: "2px 4px" }}>alerts</th>
                 <th style={{ textAlign: "left", padding: "2px 4px" }}>why</th>
               </tr>
             </thead>
@@ -361,11 +373,21 @@ export function LiveBookCard() {
                   <tr key={r.contract ?? `${r.symbol}-${r.expiry}-${r.strike}`} style={{ borderTop: "1px solid var(--border)" }}
                       title={[r.policy_reason, r.cheap_exit?.reasons?.length ? `cheap exit: ${r.cheap_exit.reasons.join("; ")}` : null,
                               r.cheap_exit?.suppressed, r.floor?.proposal].filter(Boolean).join("\n")}>
-                    <td style={{ padding: "3px 4px", fontWeight: 700, color: tone }}>{r.policy}</td>
+                    <td style={{ padding: "3px 4px", fontWeight: 700, color: tone }}>
+                      {r.policy}
+                      {r.owner && <div style={{ fontSize: 10.5, color: TONE.ok, fontWeight: 600 }} title={r.owner.reason}>{r.owner.label}</div>}
+                    </td>
                     <td style={{ padding: "3px 4px", fontFamily: "var(--font-mono)" }}>{r.symbol} {String(r.expiry).slice(5)} {r.strike}P{r.structure === "credit_spread" ? " (spread)" : ""}</td>
                     <td style={{ padding: "3px 4px", textAlign: "right", fontFamily: "var(--font-mono)" }}>{r.effective_cost ?? "—"}</td>
                     <td style={{ padding: "3px 4px", textAlign: "right", color: r.gap_pct != null && r.gap_pct < 0 ? TONE.act : TONE.ok }}>{r.gap_pct != null ? `${r.gap_pct > 0 ? "+" : ""}${r.gap_pct}%` : "—"}</td>
                     <td style={{ padding: "3px 4px", color: TONE.dim }}>{r.flag}</td>
+                    <td style={{ padding: "3px 4px", fontSize: 10.5 }}>
+                      {(r.flags ?? []).map((f: any, i: number) => (
+                        <div key={i} style={{ color: f.flag === "EARLY_ASSIGNMENT_WATCH" ? TONE.watch : TONE.act }} title={f.note}>
+                          {f.flag === "EARNINGS_INSIDE" ? `earnings ${(r.earnings_dates ?? [])[0] ?? ""}` : f.flag === "EARLY_ASSIGNMENT_LIKELY" ? `early assignment likely ($${r.early_assignment?.time_value})` : `early assignment watch ($${r.early_assignment?.time_value})`}
+                        </div>
+                      ))}
+                    </td>
                     <td style={{ padding: "3px 4px", color: TONE.dim, maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {r.policy_reason}{r.cheap_exit?.now ? " · cheap exit now" : ""}{r.floor?.below_support ? " · BELOW SUPPORT — floor now" : ""}
                     </td>
@@ -374,6 +396,35 @@ export function LiveBookCard() {
               })}
             </tbody>
           </table>
+          {(art.put_book.cash_calendar?.months ?? []).length > 0 && art.put_book.cash_calendar.free_cash_usd != null && (
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, marginTop: 6 }}>
+              <thead>
+                <tr style={{ color: TONE.muted }}>
+                  <th style={{ textAlign: "left", padding: "2px 4px" }}>cash calendar (cumulative)</th>
+                  <th style={{ textAlign: "right", padding: "2px 4px" }}>assigned</th>
+                  <th style={{ textAlign: "right", padding: "2px 4px" }}>cumulative</th>
+                  <th style={{ textAlign: "right", padding: "2px 4px" }}>free after</th>
+                  <th style={{ textAlign: "right", padding: "2px 4px" }}>after planned closes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {art.put_book.cash_calendar.months.map((m: any) => (
+                  <tr key={m.month} style={{ borderTop: "1px solid var(--border)" }}>
+                    <td style={{ padding: "2px 4px", fontWeight: m.month === art.put_book.cash_calendar.month_at_risk ? 700 : 400,
+                                 color: m.status === "SHORT" ? TONE.act : undefined }}>
+                      {m.month}{m.month === art.put_book.cash_calendar.month_at_risk ? " — month at risk" : ""}
+                    </td>
+                    <td style={{ padding: "2px 4px", textAlign: "right", fontFamily: "var(--font-mono)" }}>{usd(m.assignment_usd)}</td>
+                    <td style={{ padding: "2px 4px", textAlign: "right", fontFamily: "var(--font-mono)" }}>{usd(m.cumulative_usd)}</td>
+                    <td style={{ padding: "2px 4px", textAlign: "right", fontFamily: "var(--font-mono)", color: (m.free_cash_left_usd ?? 0) < 0 ? TONE.act : undefined }}>{usd(m.free_cash_left_usd)}</td>
+                    <td style={{ padding: "2px 4px", textAlign: "right", color: m.status_after_plan === "SHORT" ? TONE.act : TONE.ok }}>
+                      {m.status_after_plan === "SHORT" ? `short ${usd(m.short_by_after_plan_usd)}` : "covered"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           <div style={{ fontSize: 11, color: TONE.dim, marginTop: 6 }}>
             {art.put_book.hedge_coverage?.note}
             {(art.put_book.cash_calendar?.months ?? []).some((m: any) => m.status === "SHORT")

@@ -708,15 +708,25 @@ def _put_book_for(rows: list[dict], positions: list[dict], base: str, token: str
 
     def sector_down_pct_of(sym: str) -> float | None:
         try:
-            from ..sector_rs import get_sector_etf
-            etf, _fallback = get_sector_etf(sym)
+            from ..sector_rs import SYMBOL_SECTOR_ETF
+            etf = SYMBOL_SECTOR_ETF.get(sym.upper(), "SPY")
             t = bars_for(etf)
             return round((t["close"] / t["prev_close"] - 1) * 100, 2) if t and t.get("prev_close") else None
         except Exception:  # noqa: BLE001
             return None
 
+    # The owner's per-contract decisions (settings-kv put_overrides, written
+    # over MCP set_owner_input) sit BESIDE the engine's verdict, never over it.
+    try:
+        ovr = _kv_get(base, token or "", "put_overrides") or {}
+        ovr = ovr.get("value", ovr) if isinstance(ovr, dict) and "value" in ovr else ovr
+        ovr = json.loads(ovr) if isinstance(ovr, str) else ovr
+    except Exception as exc:  # noqa: BLE001
+        log.warning("put_overrides not readable (%s) — engine verdicts only", str(exc)[:80])
+        ovr = {}
     out = put_book(rows, positions=positions, kv=kv if isinstance(kv, dict) else {}, nav_usd=nav_usd,
-                   bars_for=bars_for, sector_down_pct_of=sector_down_pct_of)
+                   bars_for=bars_for, sector_down_pct_of=sector_down_pct_of,
+                   overrides=ovr if isinstance(ovr, dict) else {})
     return out
 
 

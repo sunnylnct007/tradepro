@@ -54,6 +54,14 @@ _READ_ONLY_TRACE_TOOLS = frozenset({
     "begin_trace", "record_step", "finalize_trace",
 })
 
+# Owner inputs — the ONE write the remote reviewing agent is given (owner,
+# 28 Nov 2026: "ensure the update functionality is available to claude for
+# review"). It writes only the display-only fields in owner_inputs.FIELDS
+# (cash available, hike odds, per-contract put decisions), validated, dated
+# and audit-logged; nothing that places, sizes or releases an order reads
+# them. Named here so the verb tripwire below still catches every other set_*.
+_REMOTE_OWNER_INPUT_TOOLS = frozenset({"set_owner_input"})
+
 # Default-deny backstop. A denylist alone fails open: rename
 # `flatten_short_options` and it silently reappears on the public
 # endpoint. Any surviving tool whose name starts with a mutating verb
@@ -92,6 +100,7 @@ def _apply_read_only(mcp) -> list[str]:
     leaked = sorted(
         name for name in survivors
         if name.startswith(_MUTATING_VERBS) and name not in _READ_ONLY_TRACE_TOOLS
+        and name not in _REMOTE_OWNER_INPUT_TOOLS
     )
     if leaked:
         raise RuntimeError(
@@ -420,6 +429,27 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         """Share lots' cover, roll flags on short calls, ~0.30Δ proposals
         into strength with strike vs cost basis. Read-only."""
         return _json(t.covered_calls())
+
+    @mcp.tool()
+    @instrumented("owner_inputs")
+    def owner_inputs() -> str:
+        """The owner inputs the desk waits on (cash available, FOMC hike odds,
+        per-contract put decisions) with the date each was set and the recent
+        changes. Read-only."""
+        return _json(t.owner_inputs())
+
+    @mcp.tool()
+    @instrumented("set_owner_input")
+    def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> str:
+        """Record ONE owner input. field: cash_available_usd (US dollars) |
+        fomc_hike_odds_pct (0–100) | put_override (value ACCEPT, CLOSE, HOLD,
+        ROLL or CLEAR; contract = the put-book row's contract). A reason is
+        required. Display-only inputs: the put book, cash calendar and stress
+        test read them; nothing that places an order does. Dated and
+        audit-logged; takes effect at the next live-risk publish."""
+        return _json(t.set_owner_input(field, value, reason, contract))
+
+    @mcp.tool()
     @instrumented("trade_fit")
     def trade_fit(symbol: str) -> str:
         """Is this a trade, and which kind? One symbol scored against each

@@ -416,6 +416,28 @@ def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
             "settings_source": (art.get("settings") or {}).get("source")}
 
 
+# The live-risk lane's publish times (Lambda schedules: refresh 07:20 and
+# 13:30 London, the mailed run 22:50, weekdays). A missing block says when it
+# can next appear instead of only "not yet" (agent feedback 28 Nov, item 8).
+_LIVE_RISK_PUBLISH_LONDON = ((7, 20), (13, 30), (22, 50))
+
+
+def _next_live_risk_publish(now=None) -> str:
+    from datetime import datetime as _dt, timedelta as _td
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("Europe/London")
+    now = (now or _dt.now(tz)).astimezone(tz)
+    for add in range(0, 8):
+        d = (now + _td(days=add)).date()
+        if d.weekday() >= 5:
+            continue
+        for h, m in _LIVE_RISK_PUBLISH_LONDON:
+            t = _dt(d.year, d.month, d.day, h, m, tzinfo=tz)
+            if t > now:
+                return t.strftime("%a %d %b %H:%M London")
+    return "the next weekday run"
+
+
 def covered_calls() -> dict:
     """Covered-call manager (review item 4): every share lot's cover, roll
     flags on the short calls (roll up/out at Δ≥0.5 or within 5% of the strike,
@@ -429,10 +451,71 @@ def covered_calls() -> dict:
     art = d.get("artifact") or {}
     cc = art.get("covered_calls")
     if not cc:
-        return _err("covered_calls", "the latest live-risk artifact carries no covered_calls block yet",
+        return _err("covered_calls", "the latest live-risk artifact carries no covered_calls block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {"_source": "api://today-setups/live-book-risk/latest#covered_calls", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "covered_calls": cc, "placed_orders": 0}
+def _kv_value(key: str):
+    """settings-kv value, or None when the key does not exist (404)."""
+    try:
+        d = _get(f"/api/settings-kv/{key}")
+    except requests.HTTPError as e:  # noqa: PERF203
+        if e.response is not None and e.response.status_code == 404:
+            return None
+        raise
+    v = d.get("value", d) if isinstance(d, dict) else d
+    return json.loads(v) if isinstance(v, str) else v
+
+
+def _kv_store(key: str, value) -> None:
+    try:
+        _put(f"/api/settings-kv/{key}", value)
+    except requests.HTTPError as e:
+        if e.response is None or e.response.status_code != 404:
+            raise
+        _post("/api/settings-kv/", {"key": key, "value": value, "valueType": "json", "category": "Owner inputs",
+                                    "label": key.replace("_", " "),
+                                    "description": "Owner input written over MCP set_owner_input (owner_inputs.py); display-only."})
+
+
+def owner_inputs() -> dict:
+    """The owner inputs the desk is waiting on, with the date each was last
+    set and the recent changes: cash available (put-book ACCEPT test and the
+    cash calendar), FOMC hike odds (stress test), per-contract put decisions
+    (put book). Read-only; write them with set_owner_input."""
+    from .. import owner_inputs as OI
+    try:
+        rg, macro = _kv_value("risk_guardrails") or {}, _kv_value("macro") or {}
+        ovr, log = _kv_value("put_overrides") or {}, _kv_value(OI.LOG_KEY) or {}
+    except Exception as e:  # noqa: BLE001
+        return _err("owner_inputs", str(e))
+    as_of = rg.get("cash_available_as_of")
+    return {"_source": "api://settings-kv (risk_guardrails, macro, put_overrides, owner_inputs_log)", "fetched_at": _now_iso(), "ok": True,
+            "cash_available_usd": {"value": rg.get("cash_available_usd"), "as_of": as_of, "age_days": OI.staleness_days(as_of),
+                                   "stale": (OI.staleness_days(as_of) or 99) > 3 if rg.get("cash_available_usd") is not None else None},
+            "fomc_hike_odds_pct": {"value": macro.get("fomc_hike_odds_pct"), "as_of": macro.get("fomc_hike_odds_as_of")},
+            "put_overrides": ovr,
+            "recent_changes": (log.get("entries") or [])[-20:] if isinstance(log, dict) else [],
+            "fields": {k: v["read_by"] for k, v in OI.FIELDS.items()},
+            "how": "set_owner_input(field, value, reason, contract=None): field in cash_available_usd | fomc_hike_odds_pct | put_override "
+                   "(value ACCEPT/CLOSE/HOLD/ROLL/CLEAR, contract = the put-book row's contract)"}
+
+
+def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> dict:
+    """Record one OWNER input (the reviewing agent's route for the owner's
+    answers). Allowed: cash_available_usd, fomc_hike_odds_pct, put_override.
+    Display-only — nothing that places or sizes an order reads them. Requires
+    a reason; dated; every change appended to settings-kv owner_inputs_log."""
+    from .. import owner_inputs as OI
+    try:
+        return {"_source": "api://settings-kv", "fetched_at": _now_iso(),
+                **OI.apply(field, value, reason=reason, contract=contract, read=_kv_value, write=_kv_store, via="mcp")}
+    except OI.OwnerInputError as e:
+        return _err("set_owner_input", str(e))
+    except Exception as e:  # noqa: BLE001
+        return _err("set_owner_input", f"not written: {e}")
+
+
 def trade_fit(symbol: str) -> dict:
     """Trade-fit panel (review item 19): one symbol scored against every setup
     type — income put spread, call spread at resistance, covered call,
@@ -468,7 +551,7 @@ def fomc_stress() -> dict:
     art = d.get("artifact") or {}
     st = art.get("stress")
     if not st:
-        return _err("fomc_stress", "the latest live-risk artifact carries no stress block yet",
+        return _err("fomc_stress", "the latest live-risk artifact carries no stress block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {"_source": "api://today-setups/live-book-risk/latest#stress", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "stress": st, "placed_orders": 0}
@@ -487,7 +570,7 @@ def put_book() -> dict:
     art = d.get("artifact") or {}
     pb = art.get("put_book")
     if not pb:
-        return _err("put_book", "the latest live-risk artifact carries no put_book block yet",
+        return _err("put_book", "the latest live-risk artifact carries no put_book block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {"_source": "api://today-setups/live-book-risk/latest#put_book", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "put_book": pb,
