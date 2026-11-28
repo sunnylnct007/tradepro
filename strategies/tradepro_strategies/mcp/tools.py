@@ -627,7 +627,9 @@ def income_monitor(mode: str = "latest") -> dict:
     if not art:
         return _err("income_monitor", "no monitor run has been published yet — this is NOT 'no alerts'", mode=mode)
     return {"_source": "live://today-setups/income_put_spreads-monitor", "fetched_at": _now_iso(), "ok": True,
-            "published_at_utc": d.get("asOfUtc"), **{k: art.get(k) for k in ("open_spreads", "alerts", "record", "placed_orders")}}
+            "published_at_utc": d.get("asOfUtc"),
+            **{k: art.get(k) for k in ("open_spreads", "alerts", "record", "placed_orders", "unmonitored",
+                                       "unmonitored_error", "live_book_as_of")}}
 
 
 def income_ledger() -> dict:

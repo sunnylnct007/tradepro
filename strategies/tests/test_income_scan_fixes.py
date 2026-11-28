@@ -123,3 +123,33 @@ def test_the_owner_class_minimum_gates_when_the_source_says_so():
                         puts_for=lambda e: _legs(2.2, 0.2), next_earnings="2027-06-01", earnings_basis="scheduled", held=set(),
                         sector_open_gbp=0.0, total_open_gbp=0.0, fx_gbp_per_usd=0.79, s=_s(**base, credit_rule_source="engine"), today=TODAY)
     assert not engine["rejected"] and engine["min_credit_to_width_applied"] == 0.15
+
+
+# ── agent feedback 28 Nov, item 6 ─────────────────────────────────────────
+
+def test_combos_on_the_live_book_that_the_ledger_lacks_are_named_unmonitored():
+    from tradepro_strategies.income_spreads import unmonitored_positions
+    legs = [{"contract": "AAA   261211C00670000", "qty": 4}, {"contract": "AAA   261211C00660000", "qty": -4},
+            {"contract": "BBB   261218P00390000", "qty": 8}, {"contract": "BBB   261218C00440000", "qty": 8},
+            {"contract": "BBB   261218P00350000", "qty": -8}, {"contract": "BBB   261218C00420000", "qty": -8},
+            {"contract": "CCC   270115P00615000", "qty": 2}, {"contract": "CCC   270115P00555000", "qty": -2},
+            {"contract": "DDD   270115P00100000", "qty": -1},                      # a single short put: the put book's
+            {"contract": "EEE", "qty": 100}]                                        # stock: ignored
+    trades = [{"symbol": "CCC", "expiry": "2027-01-15", "status": "open"}]          # recorded → monitored
+    out = unmonitored_positions(trades, legs)
+    assert [(u["symbol"], len(u["legs"])) for u in out] == [("AAA", 2), ("BBB", 4)]
+    assert "not monitored" in out[0]["note"]
+
+
+def test_a_close_older_than_the_last_session_is_labelled_stale(monkeypatch):
+    from datetime import datetime, timezone
+    import pandas as pd
+    from tradepro_strategies import income_spreads as I
+    # Friday 27 Nov 2026 21:15 UTC: the half-day closed at 18:00 UTC; the store's last bar is Wed 25 Nov
+    now = datetime(2026, 11, 27, 21, 15, tzinfo=timezone.utc)
+    assert I.last_settled_session(now).isoformat() == "2026-11-27"
+    df = pd.DataFrame({"close": [100.0, 101.0]}, index=pd.to_datetime(["2026-11-24", "2026-11-25"]))
+    monkeypatch.setattr(I, "_bars", lambda sym, n=120: df)
+    rec = {"trades": [{"id": "h", "symbol": "QQQ", "role": "hedge", "status": "open", "expiry": "2027-01-15"}]}
+    rows = I.monitor(rec, "http://x", "", I.DEFAULTS, now_utc=now)
+    assert "close is from 2026-11-25; the last session was 2026-11-27" in rows[0]["close_stale"]

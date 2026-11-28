@@ -44,4 +44,14 @@ public class ChainMonthPickTest
     {
         Assert.Equal("??", ChainEndpoints.PickMonth(new[] { "??", "!!" }, new DateOnly(2026, 11, 10), 38));
     }
+
+    [Fact]
+    public void An_explicit_expiry_names_its_own_month_across_the_year_end()
+    {
+        // 28 Nov 2026: ?expiry=20270115 with no month resolved DEC26 and found no contract.
+        Assert.Equal("JAN27", ChainEndpoints.MonthOfExpiry("20270115"));
+        Assert.Equal("DEC26", ChainEndpoints.MonthOfExpiry("20261218"));
+        Assert.Null(ChainEndpoints.MonthOfExpiry("2027-01-15"));
+        Assert.Null(ChainEndpoints.MonthOfExpiry("garbage"));
+    }
 }
