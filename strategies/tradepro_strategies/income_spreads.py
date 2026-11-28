@@ -592,7 +592,8 @@ def _earnings(base: str, token: str, sym: str, expiry: str | None = None, s: dic
         j = r.json() if r.status_code == 200 else {}
     except Exception as exc:  # noqa: BLE001
         return None, f"earnings store unreachable: {exc}"[:120]
-    ev = j.get("events") or []
+    from .events import one_row_per_print
+    ev = one_row_per_print(j.get("events") or [])        # one row per print — never a stale estimate beside it
     dates = sorted({str(e.get("report_date") or "")[:10] for e in ev if e.get("report_date")})
     today = date.today().isoformat()
     future = [d for d in dates if d >= today]

@@ -67,3 +67,54 @@ def test_both_are_on_mcp(monkeypatch):
     assert T.events_for_contract("AAA", "2026-12-18")["ok"] is True
     monkeypatch.setattr(E, "earnings_moves", lambda sym, api_base, back_days: {"symbol": sym, "n": 0, "verified": False, "gaps": ["x"]})
     assert T.earnings_moves("AAA")["ok"] is True and T.earnings_moves("AAA")["verified"] is False
+
+
+# ── agent feedback 28 Nov (items 4, 5) ─────────────────────────────────────
+
+def test_earnings_moves_with_no_measurable_print_is_never_verified():
+    import pandas as pd
+    from datetime import date
+    from tradepro_strategies.events import earnings_moves
+    bars = pd.DataFrame({"close": [100.0, 101, 102, 103]}, index=pd.bdate_range("2026-11-02", periods=4))
+    out = earnings_moves("ZZZ", api_base="http://x", bars=bars, report_dates=[date(2025, 5, 1)])   # before the bars
+    assert out["n"] == 0 and out["verified"] is False
+    assert "no measurable print" in out["gaps"][-1] and out["history"]["bars_from"] == "2026-11-02"
+
+
+def test_earnings_moves_asks_the_store_for_its_whole_lookback(monkeypatch):
+    from tradepro_strategies import earnings, events
+    seen = {}
+
+    def fake(sym, api_base, *, timeout=10.0, back=30, ahead=45):
+        seen.update(back=back, ahead=ahead)
+        return {"events": []}
+    monkeypatch.setattr(earnings, "_calendar_store_events", fake)
+    events.earnings_moves("ZZZ", api_base="http://x", back_days=760, bars=None)
+    assert seen["back"] == 760
+
+
+def test_one_row_per_print_keeps_the_latest_estimate_and_after_the_event_the_post_event_row():
+    from tradepro_strategies.events import one_row_per_print
+    upcoming = [{"report_date": "2099-12-01", "uploaded_at": "2099-10-30"}, {"report_date": "2099-12-02", "uploaded_at": "2099-11-27"}]
+    assert [r["report_date"] for r in one_row_per_print(upcoming)] == ["2099-12-02"]
+    past = [{"report_date": "2020-11-17", "uploaded_at": "2020-11-27"},          # uploaded AFTER its date = the record
+            {"report_date": "2020-11-25", "uploaded_at": "2020-10-27"}]
+    assert [r["report_date"] for r in one_row_per_print(past)] == ["2020-11-17"]
+
+
+def test_the_central_store_read_hands_every_caller_one_row_per_print(monkeypatch):
+    import requests
+    from tradepro_strategies import earnings
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self):
+            return {"events": [{"report_date": "2099-11-30", "uploaded_at": "2099-10-01"},
+                               {"report_date": "2099-12-01", "uploaded_at": "2099-11-27"},
+                               {"report_date": "2099-12-02", "uploaded_at": "2099-11-10"}]}
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R())
+    earnings._STORE_CACHE.clear()
+    d = earnings._calendar_store_events("CCC", "http://x", back=60)
+    earnings._STORE_CACHE.clear()
+    assert [r["report_date"] for r in d["events"]] == ["2099-12-01"] and len(d["raw_events"]) == 3
