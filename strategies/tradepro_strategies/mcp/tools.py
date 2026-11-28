@@ -3918,7 +3918,12 @@ def get_earnings_calendar(symbol: str, back_days: int = 30, ahead_days: int = 90
                  {"back": back_days, "ahead": ahead_days})
     except ApiUnreachable as exc:
         return _unreachable_envelope("get_earnings_calendar", exc, symbol=symbol)
-    return {"ok": True, **d}
+    from ..events import one_row_per_print
+    raw = d.get("events") or []
+    # one row per print (agent feedback 28 Nov: NVDA 17 AND 25 Nov, CRDO
+    # 30 Nov, 1 AND 2 Dec — every bulk upload's estimate sat side by side)
+    return {"ok": True, **d, "events": one_row_per_print(raw), "raw_rows": len(raw),
+            "dedupe": "rows within 14 days are one print; the latest upload wins; after the event, rows uploaded after the report date win"}
 
 
 def get_paper_ledger() -> dict:

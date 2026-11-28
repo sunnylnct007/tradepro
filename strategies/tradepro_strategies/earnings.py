@@ -275,23 +275,34 @@ def beat_and_retreat_signal(
     return base
 
 
-def _calendar_store_events(symbol: str, api_base: str, *, timeout: float = 10.0) -> dict | None:
+def _calendar_store_events(symbol: str, api_base: str, *, timeout: float = 10.0,
+                           back: int = 30, ahead: int = 45) -> dict | None:
     """One symbol's rows from OUR central earnings_calendar store
     (migration 062, filled by the nightly Finnhub bulk harvest) plus the
     store's coverage stats. None on any failure — callers fall back to
     the live per-symbol path. Cached per process so the upcoming- and
-    last-report consumers share one HTTP call per symbol per run."""
+    last-report consumers share one HTTP call per symbol per run.
+
+    `events` is ONE ROW PER PRINT (events.one_row_per_print): the store keeps
+    every bulk upload's estimate, so a print appears 2–3 times (SNOW 1 AND
+    2 Dec, CRDO 30 Nov, 1 AND 2 Dec — agent feedback 28 Nov). Every caller of
+    this read gets the cleaned list; the store's own rows stay in
+    `raw_events`. `back` reaches past prints (earnings_moves asks for ~2 years;
+    before 28 Nov it silently got 30 days and reported n=0 as clean)."""
     import requests
-    key = (symbol.upper(), api_base)
+    key = (symbol.upper(), api_base, int(back), int(ahead))
     if key in _STORE_CACHE:
         return _STORE_CACHE[key]
     url = f"{api_base.rstrip('/')}/api/earnings-calendar/{symbol.upper()}"
     try:
-        resp = requests.get(url, params={"back": 30, "ahead": 45}, timeout=timeout)
+        resp = requests.get(url, params={"back": int(back), "ahead": int(ahead)}, timeout=timeout)
         resp.raise_for_status()
         data = resp.json() or {}
     except requests.RequestException:
         data = None
+    if isinstance(data, dict) and isinstance(data.get("events"), list):
+        from .events import one_row_per_print
+        data = dict(data, raw_events=data["events"], events=one_row_per_print(data["events"]))
     _STORE_CACHE[key] = data
     return data
 
