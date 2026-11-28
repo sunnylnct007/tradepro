@@ -865,8 +865,26 @@ def monitor_trade(t: dict, close: float | None, close_as_of: str | None, spread_
     return row
 
 
-def monitor(rec: dict, base: str, token: str, s: dict, *, today: date | None = None) -> list[dict]:
+def last_settled_session(now_utc: datetime | None = None) -> date | None:
+    """The last US session whose close has passed (the exchange calendar the
+    bar store uses: holidays, half-days, DST)."""
+    try:
+        from .bar_cache.asset_classes.us_etf import UsEtfPlugin
+        p = UsEtfPlugin()
+        now = now_utc or datetime.now(timezone.utc)
+        for d in reversed(p.expected_session_dates(now - timedelta(days=10), now + timedelta(days=1))):
+            close = p.session_close_utc(d)
+            if close is not None and close <= now:
+                return d
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def monitor(rec: dict, base: str, token: str, s: dict, *, today: date | None = None,
+            now_utc: datetime | None = None) -> list[dict]:
     today = today or date.today()
+    settled = last_settled_session(now_utc)
     out = []
     for t in rec.get("trades") or []:
         if t.get("status") != "open":
@@ -890,7 +908,43 @@ def monitor(rec: dict, base: str, token: str, s: dict, *, today: date | None = N
             row["mark_note"] = note
         if df is None:
             row["note"] = "no settled bars for the exit check"
+        elif settled and close_as_of and close_as_of < settled.isoformat():
+            # STALE CLOSE, SAID (agent feedback 28 Nov, item 6): the monitor
+            # ran at 21:15 London, before the 21:30 daily harvest wrote the
+            # session, and graded the exit on the session before.
+            row["close_stale"] = (f"close is from {close_as_of}; the last session was {settled.isoformat()} — "
+                                  "the daily bar was not in the store yet (harvest 21:30 London); the exit check is a session late")
         out.append(row)
+    return out
+
+
+def unmonitored_positions(trades: list[dict], legs: list[dict]) -> list[dict]:
+    """Multi-leg option positions on the live book that the ledger does not
+    hold — so the monitor is NOT watching them (agent feedback 28 Nov, item 6:
+    a QQQ call spread and a four-leg SMH position were simply absent).
+
+    `legs` = the live-risk exposure legs (contract in OCC form, qty signed).
+    A group of ≥ 2 legs on one (underlying, expiry) is a combo; a group the
+    ledger already records (same symbol and expiry) is monitored. Single short
+    legs belong to the put book / covered-call manager and are not listed."""
+    from .quant_engine.options.manage import parse_occ
+    recorded = {(str(t.get("symbol") or "").upper(), str(t.get("expiry") or "")[:10])
+                for t in trades if t.get("status") == "open"}
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for l in legs:
+        occ = parse_occ(str(l.get("contract") or ""))
+        if not occ:
+            continue
+        root, exp, right = occ[0], str(occ[1])[:10], occ[2]
+        groups.setdefault((root.upper(), exp), []).append(
+            {"contract": l.get("contract"), "right": right, "strike": occ[3] if len(occ) > 3 else None, "qty": l.get("qty")})
+    out = []
+    for (root, exp), g in sorted(groups.items()):
+        if len(g) < 2 or (root, exp) in recorded:
+            continue
+        out.append({"symbol": root, "expiry": exp, "legs": sorted(g, key=lambda x: (x["right"], x["strike"] or 0)),
+                    "note": f"{len(g)}-leg position on the live book, not in the income ledger — not monitored "
+                            "(record it in income_put_spreads_manual_trades to get exit / take-profit alerts)"})
     return out
 
 
