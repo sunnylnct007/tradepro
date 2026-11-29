@@ -222,10 +222,28 @@ export function ActionBoard() {
               if (/[Ee]arnings/.test(n)) return "earnings → floored";
               return n;
             }),
-            noteDetail: (c.structure_notes ?? []).join("\n\n"),
-            why: sc.assignment_prob_pct != null
-              ? `${fmt(100 - sc.assignment_prob_pct, 0)}% chance it expires worthless`
-              : "assignment odds unavailable",
+            noteDetail: [...(c.structure_notes ?? []), ...(c.income_gate?.warnings ?? [])].join("\n\n"),
+            // THE INCOME ENGINE'S VERDICT (owner ruling 29 Nov 2026): the row
+            // passed the same gates as the income scan; show the two numbers
+            // the agent checked by hand — credit vs the owner's minimum, and
+            // the win rate the payoff needs — and NAME the macro events.
+            why: [
+              sc.assignment_prob_pct != null
+                ? `${fmt(100 - sc.assignment_prob_pct, 0)}% chance it expires worthless`
+                : "assignment odds unavailable",
+              econ && !econ.unbounded && econ.max_loss_usd + econ.max_gain_usd > 0
+                ? `needs ${fmt((econ.max_loss_usd / (econ.max_loss_usd + econ.max_gain_usd)) * 100, 0)}% to break even at max loss`
+                : null,
+              c.income_gate?.credit_to_width != null
+                ? `credit ${fmt(c.income_gate.credit_to_width * 100, 0)}% of width`
+                  + (c.income_gate.credit_rule_owner?.min_credit_to_width != null
+                     ? ` (your min ${fmt(c.income_gate.credit_rule_owner.min_credit_to_width * 100, 0)}%)` : "")
+                : null,
+              (c.income_gate?.warnings ?? []).some((w: string) => w.startsWith("macro_event_inside_expiry"))
+                ? (c.income_gate.warnings.find((w: string) => w.startsWith("macro_event_inside_expiry")) as string)
+                    .replace("macro_event_inside_expiry: ", "crosses ")
+                : null,
+            ].filter(Boolean).join(" · "),
             // The wheel's STRATEGY failed its backtest; this screen is being
             // used as a FILTER. Both are true and the badge must not blur them.
             strategy: "Options screen", gated: false, ev, evBasis: basis,
