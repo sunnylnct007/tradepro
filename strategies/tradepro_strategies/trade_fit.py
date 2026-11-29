@@ -176,11 +176,21 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
         pop = (f"post-earnings gap-up {last_print['gap_pct']:+.1f}% on {last_print.get('date')} — fading it failed "
                f"its pre-registered study (EARNINGS_POP_FADE_V1: lower 5 days later only 34%)")
     out["post_earnings"] = last_print
+    # Raw numbers for the daily analysis pack (review item 18): the agent reads
+    # them, it never recomputes them from broker calls.
+    _r = lambda x, d=2: None if x is None else round(float(x), d)  # noqa: E731
+    out["tech"] = {"close": _r(px), "sma20": _r(tech.get("sma20")), "sma50": _r(tech.get("sma50")), "sma200": _r(tech.get("sma200")),
+                   "ret63_pct": _r(tech.get("ret63_pct"), 1), "atr14": _r(tech.get("atr14")), "hv30": _r(tech.get("hv30"), 3),
+                   "vol_x20": _r(tech.get("vol_x20"), 2), "high60": _r(tech.get("high60")), "low20": _r(tech.get("low20"))}
     ab50, ab200 = _above(tech, "sma50"), _above(tech, "sma200")
     sector_ok = _above(etf_tech, "sma50") if not etf_tech.get("error") else None
     spy200 = _above(spy_tech, "sma200") if not spy_tech.get("error") else None
     spy50, qqq50 = _above(spy_tech, "sma50"), _above(qqq_tech, "sma50")
     rs = (tech["ret63_pct"] - etf_tech["ret63_pct"]) if (tech.get("ret63_pct") is not None and etf_tech.get("ret63_pct") is not None) else None
+    out["tech"]["rs63_vs_etf_pts"] = None if rs is None else round(rs, 1)
+    out["sector_regime"] = {"etf": etf, "close": None if etf_tech.get("error") else round(etf_tech["close"], 2),
+                            "above_50d": sector_ok, "above_200d": None if etf_tech.get("error") else _above(etf_tech, "sma200"),
+                            "ret63_pct": None if etf_tech.get("ret63_pct") is None else round(etf_tech["ret63_pct"], 1)}
     horizon = today + timedelta(days=int(s["event_horizon_days"]))
     earn = [e for e in events if str(e.get("kind")) == "earnings" and str(e.get("on", "")) <= horizon.isoformat()]
     no_event = _c(f"no earnings inside {s['event_horizon_days']} days", not earn,

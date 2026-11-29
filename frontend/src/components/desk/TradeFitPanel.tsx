@@ -46,6 +46,7 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
       const row = art.symbols?.[sym];
       const why = row ? undefined
         : (art.skipped_over_budget ?? []).includes(sym) ? "not scored — over the time budget on the last run"
+        : (art.not_harvested ?? []).includes(sym) ? "not scored — not in the daily harvest, so its bars are not current"
         : "not scored — outside the scored list (held, want-to-own, sector-mapped universe, income scan)";
       setState({ row, asOf: art.as_of_utc ?? d?.asOfUtc ?? null, why });
     });

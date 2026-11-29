@@ -450,6 +450,18 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.set_owner_input(field, value, reason, contract))
 
     @mcp.tool()
+    @instrumented("daily_pack")
+    def daily_pack(section: str | None = None, symbol: str | None = None) -> str:
+        """START HERE for a desk review. The daily analysis pack (pre-market,
+        midday, after the close): decisions needed, book exposure + stress,
+        every position, symbol technicals/RS/sector regime, volatility,
+        triggers, income, data freshness, owner inputs — finished numbers,
+        not broker calls. section: decisions | book | positions | symbols |
+        volatility | triggers | income | freshness | owner_inputs; or symbol
+        for one row. Read-only."""
+        return _json(t.daily_pack(section, symbol))
+
+    @mcp.tool()
     @instrumented("trade_fit")
     def trade_fit(symbol: str) -> str:
         """Is this a trade, and which kind? One symbol scored against each
