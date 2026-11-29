@@ -53,6 +53,14 @@ def extra_symbols(kv_trade_fit: dict) -> list[str]:
     return sorted({str(x).upper().strip() for x in (kv_trade_fit.get("extra_symbols") or []) if str(x).strip()})
 
 
+def _benchmark_etfs() -> set[str]:
+    try:
+        from .universe import BENCHMARK_EXTRAS, _sector_benchmarks
+        return _sector_benchmarks() | set(BENCHMARK_EXTRAS)
+    except Exception:  # noqa: BLE001
+        return set()
+
+
 def sector_leaders(symbols: dict[str, dict], *, top_n: int = LEADERS_TOP_N) -> dict:
     """STRONG STOCKS IN WEAK SECTORS (agent feedback 29 Nov: "the scan has no
     way to spot a strong stock in a weak sector" — PANW). A name qualifies when
@@ -69,6 +77,11 @@ def sector_leaders(symbols: dict[str, dict], *, top_n: int = LEADERS_TOP_N) -> d
         t, sr = r.get("tech") or {}, r.get("sector_regime") or {}
         rs, c, s50, s200 = t.get("rs63_vs_etf_pts"), t.get("close"), t.get("sma50"), t.get("sma200")
         if None in (rs, c, s50, s200) or sr.get("above_50d") is not False:
+            continue
+        # A sector fund is not "a strong stock in a weak sector": names with no
+        # real sector benchmark (compared with SPY) and the benchmark ETFs
+        # themselves are left out (first full scan, 29 Nov: XLP, XLV, XLF… vs SPY).
+        if not sr.get("etf") or sr.get("etf") == "SPY" or sym in _benchmark_etfs():
             continue
         if c > s50 and c > s200 and rs > 0:
             rows.append({"symbol": sym, "rs63_vs_etf_pts": rs, "ret63_pct": t.get("ret63_pct"), "close": c,

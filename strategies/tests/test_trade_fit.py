@@ -246,6 +246,8 @@ def test_sector_leaders_are_strong_names_in_weak_sectors():
         "SECTUP": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 9.0}, "sector_regime": {"etf": "XLF", "above_50d": True}},
         "LAG": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": -2.0}, "sector_regime": {"etf": "XLK", "above_50d": False}},
     }
+    syms["XLP"] = {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 13.8}, "sector_regime": {"etf": "SPY", "above_50d": False}}
+    syms["XLK"] = {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 20.0}, "sector_regime": {"etf": "XLK", "above_50d": False}}
     L = R.sector_leaders(syms)
     assert [x["symbol"] for x in L["leaders"]] == ["PANW"] and "no directional edge" in L["evidence"]
 
