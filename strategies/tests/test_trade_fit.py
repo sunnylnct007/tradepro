@@ -210,3 +210,22 @@ def test_history_depth_is_on_every_scored_symbol():
     tech = TF.technicals(_bars(up(120)))
     out = _score("NEW", tech, T["ETFUP"])
     assert out["history"]["sessions"] == 120 and out["history"]["short"] is True and out["history"]["bars_from"]
+
+
+def test_names_outside_the_harvest_scope_are_listed_not_scored(monkeypatch):
+    """ASML, NOW, TSM left the harvest on 9 Nov; scoring them on 9 Nov bars is
+    showing what we cannot trust. A held name is always scored."""
+    from tradepro_strategies.cli import live_risk as L
+    import tradepro_strategies.universe as U
+    import tradepro_strategies.income_spreads as I
+    import requests
+    seen = {}
+    monkeypatch.setattr(U, "harvest_symbols", lambda: ["SPY", "QQQ", "IWM", "SMH", "IGV", "AAPL"])
+    monkeypatch.setattr(I, "_kv_get", lambda base, tok, key: {})
+    monkeypatch.setattr(requests, "get", lambda *a, **k: type("R", (), {"status_code": 404, "json": lambda self: {}})())
+    monkeypatch.setattr(TF, "build", lambda universe, **k: seen.update(universe=list(universe), held=k["held_first"]) or {"counts": {}})
+    art = {"artifact": {"equity": [{"symbol": "HELDX", "qty": 100}], "positions": [], "exposure": {}}}
+    out = L._trade_fit_for(art, "http://x", "t")
+    assert "ASML" in out["not_harvested"] and "ASML" not in seen["universe"]
+    assert "AAPL" in seen["universe"] and "SPY" in seen["universe"]
+    assert seen["held"] == ["HELDX"] and out["held_not_harvested"] == ["HELDX"]

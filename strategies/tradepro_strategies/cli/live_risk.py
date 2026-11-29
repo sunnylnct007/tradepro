@@ -935,7 +935,18 @@ def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
     # regime context needs them whatever the book holds
     from ..daily_pack import MARKET_PROXIES
     universe = sorted(set(want) | set(SYMBOL_SECTOR_ETF) | set(income_rows) | set(MARKET_PROXIES))
-    return TF.build(universe, kv=kv, held_first=held, bars_for=bars_for, intraday_for=TF.intraday_read,
+    # ONLY WHAT WE CAN TRUST: a name outside the daily harvest scope has bars
+    # that stopped the day it left (ASML, NOW, TSM stopped 9 Nov) — it is
+    # listed as not harvested, never scored on old bars. Held names are always
+    # scored (a held name outside the scope is itself a gap worth seeing).
+    try:
+        from ..universe import harvest_symbols
+        harvested = {str(x).upper() for x in harvest_symbols()}
+    except Exception:  # noqa: BLE001
+        harvested = None
+    not_harvested = sorted(x for x in universe if harvested is not None and x.upper() not in harvested and x.upper() not in set(held))
+    universe = [x for x in universe if x not in not_harvested]
+    out = TF.build(universe, kv=kv, held_first=held, bars_for=bars_for, intraday_for=TF.intraday_read,
                     events_for=events_for, etf_for=lambda s: SYMBOL_SECTOR_ETF.get(s.upper(), "SPY"),
                     book_for=lambda s: {"shares": shares.get(s, 0.0), "short_put_open": s in short_puts,
                                         "naked_short_puts": naked, "cash_available_usd": rg.get("cash_available_usd"),
@@ -943,6 +954,9 @@ def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
                     income_rows=income_rows, covered_calls=cc, segment_for=cfg.segment_for, segment_share=seg_share,
                     cap_pct=expo.get("cap_pct"), want_for=lambda s: flag_for(s, want), today=today,
                     last_print_for=last_print_for)
+    out["not_harvested"] = not_harvested
+    out["held_not_harvested"] = sorted(x for x in held if harvested is not None and x.upper() not in harvested)
+    return out
 
 
 def _daily_pack_for(art: dict, tf: dict | None, base: str, token: str | None) -> dict:

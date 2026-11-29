@@ -563,6 +563,8 @@ def trade_fit(symbol: str) -> dict:
     row = (art.get("symbols") or {}).get(sym)
     if not row:
         why = ("over the time budget on the last run" if sym in (art.get("skipped_over_budget") or [])
+               else "not in the daily harvest scope — its bars are not kept current, so it is not scored"
+               if sym in (art.get("not_harvested") or [])
                else "not in the scored list (held names, want-to-own, the sector-mapped universe, the income scan)")
         return _err("trade_fit", f"{sym} not scored — {why}", as_of_utc=art.get("as_of_utc"))
     return {"_source": "api://today-setups/trade-fit/latest", "fetched_at": _now_iso(), "ok": True,
