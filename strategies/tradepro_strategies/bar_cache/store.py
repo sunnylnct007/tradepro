@@ -960,6 +960,32 @@ class BarStore:
         Never leaves a partial file under the partition path."""
         partition_path.parent.mkdir(parents=True, exist_ok=True)
 
+        # READ THROUGH BEFORE WRITING (29 Nov 2026). `get()` reads the MANIFEST
+        # through from S3 to decide the delta, but the PARQUET was only pulled
+        # down later, by `_read_partitions` — after this write. On a fresh
+        # Fargate disk the delta write therefore found no local partition,
+        # skipped the merge AND the shrink guard (both test the local file),
+        # and uploaded the few new bars over the whole month: CRDO 5m on
+        # 27 Nov 21:31 held 20–27 Nov only, 2–19 Nov gone from S3. Pull the
+        # month down first; if the manifest says it holds bars and the parquet
+        # cannot be had, refuse the write — the delta is fetched again next run,
+        # a truncated month is not recoverable.
+        if not partition_path.exists():
+            self._ensure_local(partition_path)
+        if not partition_path.exists() and manifest_path.exists():
+            try:
+                _held = Manifest.read(manifest_path).actual_bar_count
+            except Exception:  # noqa: BLE001
+                _held = 0
+            if _held > 0 and len(df) < _held:
+                _log.error(
+                    "bar_cache: REFUSING to write %s — the manifest says the month "
+                    "holds %d bars but the parquet is not available locally or in "
+                    "S3; writing %d fetched bars would truncate it",
+                    partition_path, _held, len(df),
+                )
+                return
+
         # Filter dataframe to the partition window — provider might
         # have over-fetched slightly at the edges.
         if not df.empty:
