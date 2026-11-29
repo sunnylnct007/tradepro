@@ -4578,8 +4578,17 @@ def get_post_earnings_puts() -> dict:
     A short put is an OBLIGATION, not a position: assigned, it buys 100 shares at
     the strike whether or not you want them. `collateral` is what a cash-secured
     put ties up.
+
+    PARKED since 29 Nov 2026 (settings-kv parked_feeds; Nov review "cut or
+    park"): returns the PARKED marker with its reason, not candidates. The
+    forward record continues — read it with get_candidate_log.
     """
-    return _get("/api/today-setups/post_earnings_puts/latest")
+    out = _get("/api/today-setups/post_earnings_puts/latest")
+    a = (out or {}).get("artifact") if isinstance(out, dict) else None
+    if isinstance(a, dict) and a.get("parked"):
+        return {"parked": True, "since": a.get("parked_since"), "reason": a.get("parked_reason"),
+                "revive": a.get("revive"), "forward_record": "get_candidate_log('post_earnings_puts')"}
+    return out
 
 
 def get_candidate_log(strategy: str, days: int = 90) -> dict:

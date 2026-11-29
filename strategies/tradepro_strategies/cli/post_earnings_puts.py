@@ -600,6 +600,19 @@ def main() -> int:
         from .push_to_api import load_credentials
         base, _ = load_credentials()
 
+    # PARKED BY CONFIG (Nov 2026 review, "cut or park"): settings-kv
+    # parked_feeds. Parked, the screen publishes a PARKED marker instead of
+    # candidates; the forward-test record keeps accruing unless the entry says
+    # keep_forward_record: false.
+    from ..parked import marker, parked
+    from .push_to_api import load_credentials as _lc
+    pk = parked("post_earnings_puts", base, _lc()[1] if base else None)
+    if pk and not pk.get("keep_forward_record", True):
+        print(f"post-earnings puts — PARKED since {pk.get('since')}: {pk.get('reason')}")
+        if args.push:
+            _push_marker(pk)
+        return 0
+
     art, cands, near = build_artifact(base)
     market = art["market"]
 
@@ -648,13 +661,14 @@ def main() -> int:
             if not b:
                 log.warning("no API base — not pushed")
                 return 0
+            shown = marker("post_earnings_puts", pk) if pk else art
             r = requests.post(
                 f"{b.rstrip('/')}/api/ingest/today-setups",
                 json={"universe": "post_earnings_puts", "label": "latest",
-                      "artifact": art},
+                      "artifact": shown},
                 headers={"Authorization": f"Bearer {tok}"} if tok else {},
                 timeout=30)
-            print(f"  push -> HTTP {r.status_code}")
+            print(f"  push -> HTTP {r.status_code}" + (" (PARKED marker; candidates go to the record only)" if pk else ""))
 
             # ── THE FORWARD-TEST RECORD (S1, OPTION_EXECUTION_SCOPE.md) ──
             #
@@ -710,6 +724,21 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             log.warning("push failed: %s", exc)
     return 0
+
+
+def _push_marker(pk: dict) -> int | None:
+    import requests
+    from ..parked import marker
+    from .push_to_api import load_credentials
+    b, tok = load_credentials()
+    if not b:
+        return None
+    r = requests.post(f"{b.rstrip('/')}/api/ingest/today-setups",
+                      json={"universe": "post_earnings_puts", "label": "latest",
+                            "artifact": marker("post_earnings_puts", pk)},
+                      headers={"Authorization": f"Bearer {tok}"} if tok else {}, timeout=30)
+    print(f"  push -> HTTP {r.status_code} (PARKED marker)")
+    return r.status_code
 
 
 if __name__ == "__main__":

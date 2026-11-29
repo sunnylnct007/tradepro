@@ -125,6 +125,12 @@ def _run_screen_job(name: str, run_id_logger) -> dict:
     headers = {"Authorization": f"Bearer {tok}"} if tok else {}
 
     if name == "post_earnings_puts":
+        from ..parked import parked
+        pk = parked("post_earnings_puts", base, tok)
+        if pk:
+            run_id_logger.emit("screen.parked", screen=name, since=pk.get("since"))
+            return {"candidates": 0, "parked": True, "parked_since": pk.get("since"),
+                    "parked_reason": pk.get("reason"), "revive": pk.get("revive")}
         from .post_earnings_puts import build_artifact
         art, cands, _near = build_artifact(base, tok)
         art["triggered_by"] = "ui"
