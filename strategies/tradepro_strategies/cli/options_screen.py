@@ -2422,6 +2422,53 @@ def _maybe_send_wheel_email(payload: dict, prev_payload: dict | None) -> bool:
         return False
 
 
+def _apply_income_gates(rows: list[dict], *, judge=None, ctx=None) -> dict:
+    """ONE DEFINITION OF A PUT SPREAD WORTH TAKING (owner ruling 29 Nov 2026:
+    "route it through the income engine"). The board chose strikes under its
+    own rules and showed a naked IWM put, 13–20% credits against the owner's
+    20%/⅓ rule, names past the sector cap and on the no-more list, and spreads
+    across the 9 Dec FOMC without naming it (agent feedback items 13–19).
+    Every eligible row now passes `income_spreads.judge_spread` — the same
+    gates the income scan applies — or stops being eligible, with the engine's
+    reason on the row. Rows whose max loss is not priced are not candidates."""
+    from .. import income_spreads as I
+    if judge is None or ctx is None:
+        from .push_to_api import load_credentials
+        base, tok = load_credentials()
+        ctx = ctx or I.scan_context(base, tok or "")
+        judge = judge or (lambda sym, exp, k, lk: I.judge_spread(base, tok or "", sym, exp, k, lk, ctx))
+    seen = {"judged": 0, "passed": 0, "rejected": 0, "unpriced": 0}
+    for r in rows:
+        if not r.get("eligible"):
+            continue
+        econ = r.get("economics") or {}
+        exp = str(r.get("expiry") or "")[:10]
+        if not econ:
+            r["eligible"] = False
+            r.setdefault("blocks", []).append("income_rules: max loss not priced — not a candidate until it is")
+            seen["unpriced"] += 1
+            continue
+        k, lk = econ.get("short_strike") or r.get("suggested_strike"), econ.get("long_strike")
+        try:
+            v = judge(r["symbol"], exp, float(k), float(lk) if lk is not None else None)
+        except Exception as exc:  # noqa: BLE001 — a judge failure is not a pass
+            v = {"rejected": [f"income engine could not judge it: {str(exc)[:120]}"], "warnings": []}
+        seen["judged"] += 1
+        r["income_gate"] = {k_: v.get(k_) for k_ in ("rejected", "warnings", "credit_mid", "credit_natural", "credit_to_width",
+                                                     "credit_rule_owner", "p_full_profit_iv", "p_max_loss_iv", "contracts",
+                                                     "max_loss_gbp", "score", "events", "instruction_hint")}
+        if v.get("rejected"):
+            r["eligible"] = False
+            r.setdefault("blocks", []).extend(f"income_rules: {x}" for x in v["rejected"])
+            seen["rejected"] += 1
+        else:
+            seen["passed"] += 1
+        for w in v.get("warnings") or []:
+            if str(w).startswith(("macro_event_inside_expiry", "below_owner_credit_rule")):
+                r.setdefault("warnings", []).append(w)
+    return dict(seen, live_book_read=bool((ctx or {}).get("live_book_read")))
+
+
 def _strategy_board(rows: list[dict]) -> dict:
     """One board, several option strategies, each with its evidence status.
 
@@ -3013,6 +3060,16 @@ def run_screen(symbols: list[str] | None = None) -> dict:
         if connected:
             ib.disconnect()
 
+    # Every eligible row through the income engine's gates — one definition.
+    try:
+        income_gates = _apply_income_gates(rows)
+    except Exception as exc:  # noqa: BLE001 — said on the payload, and nothing stays eligible unjudged
+        income_gates = {"error": f"income engine unavailable — nothing is eligible: {str(exc)[:160]}"}
+        for r in rows:
+            if r.get("eligible"):
+                r["eligible"] = False
+                r.setdefault("blocks", []).append("income_rules: the income engine could not judge this row")
+
     # Crown the single BEST eligible CSP: highest annualised yield, GREEN
     # preferred over YELLOW as a tiebreak. NEVER crown a non-eligible name —
     # if nothing clears every gate, best_symbol is None (no false "best").
@@ -3038,6 +3095,7 @@ def run_screen(symbols: list[str] | None = None) -> dict:
         "gateway_available": connected,
         "candidates": rows,
         "best_symbol": best["symbol"] if best else None,
+        "income_gates": income_gates,
         "eligible_count": len(eligible_rows),
         "short_eligible": short_eligible,
         "data_health": data_health,

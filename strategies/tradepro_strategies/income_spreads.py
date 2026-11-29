@@ -61,6 +61,7 @@ DEFAULTS: dict = {
     # 270/260, so the acceptance test wins: 10 first. Owner to confirm.
     "spread_width_preference": [10, 5],
     "min_credit_to_width": 0.15, "min_pop_full_credit": 0.70,
+    "min_credit_usd": 100,
     "max_leg_bid_ask_pct": 0.15, "min_open_interest_short_leg": 100,
     "take_profit_pct_of_credit": 0.50,
     "exit_rule": "close next session if underlying CLOSES below the 30d swing low used at entry",
@@ -506,6 +507,18 @@ def _evaluate_expiry(sym: str, expiry: str, why_e: str, *, bucket: str, sector: 
                 row["warnings"].append(f"low_vol_rule_would_pass: 20-day low {tech['swing_low_20d']} / Δ ≥ {s.get('low_vol_min_delta')} picks {alt['short_strike']:g}/{alt['long_strike']:g} (shadow — not a gate until pre-registered)")
     if legs is None:
         row["rejected"].append(f"no_strike: {why_k}"); return row
+    return _judge_legs(row, legs, sym=sym, expiry=expiry, spot=spot, tech=tech, s=s,
+                       sector_open_gbp=sector_open_gbp, total_open_gbp=total_open_gbp,
+                       fx_gbp_per_usd=fx_gbp_per_usd, csp_open_notional_gbp=csp_open_notional_gbp)
+
+
+def _judge_legs(row: dict, legs: dict, *, sym: str, expiry: str, spot: float, tech: dict, s: dict,
+                sector_open_gbp: float, total_open_gbp: float, fx_gbp_per_usd: float,
+                csp_open_notional_gbp: float = 0.0) -> dict:
+    """Stages C–F on a CHOSEN pair of legs: credit (the owner's class rule),
+    odds, size, score. ONE definition — the engine calls it on the strikes it
+    picks, and `judge_spread` calls it on a spread chosen elsewhere (the
+    options board), so the two can never disagree about a spread."""
     legs["short"] = dict(legs["short"], symbol=sym)
     row.update({k: legs[k] for k in ("short_strike", "long_strike", "width")})
     gate_min = None
@@ -545,6 +558,11 @@ def _evaluate_expiry(sym: str, expiry: str, why_e: str, *, bucket: str, sector: 
         row["rejected"].append(f"{sz['binding_cap']}_cap: room £{sz['room_gbp']:,.0f} buys no spread"); return row
     row["score"] = score(p_iv["p_full_profit"], px["credit_to_width"], row["iv_hv_ratio"], row["cushion_pct"],
                          p_iv["one_sd_move_pct"], px["liquidity_score"], s["score_weights"])
+    # A CREDIT TOO SMALL TO BE WORTH A TICKET (agent feedback 28 Nov, item 18:
+    # "INTC pays $48"). Settings-kv income_engine.min_credit_usd.
+    _total_credit = float(px["credit_mid"]) * 100 * int(sz["contracts"])
+    if _total_credit < float(s.get("min_credit_usd") or 0):
+        row["rejected"].append(f"tiny_credit: ${_total_credit:,.0f} total < ${float(s['min_credit_usd']):,.0f}"); return row
     if s.get("csp_enabled"):
         row["csp"] = cash_secured_put(legs["short"], spot, row["dte"], iv, hv, fx_gbp_per_usd,
                                       csp_open_notional_gbp, s)
@@ -555,6 +573,128 @@ def _evaluate_expiry(sym: str, expiry: str, why_e: str, *, bucket: str, sector: 
                                f"LMT {px['credit_mid']:.2f} credit (walk toward max({px['credit_natural']:.2f}, {0.85 * px['credit_mid']:.2f}))")
     return row
 
+
+
+# ── the live book's limits and the owner's flags (agent feedback 28 Nov, item 16) ──
+
+def book_blocks(sym: str, ctx: dict) -> list[str]:
+    """Hard blocks from the LIVE book and the owner's flags, for any new short
+    put on `sym`: the name's segment already past the sector cap (OWNER BASICS
+    5), the owner's no-more list (risk_guardrails.want_to_own). The income
+    ledger's own £/sector cap stays in stage_a."""
+    out = []
+    rg = (ctx.get("s") or {}).get("_risk_guardrails") or {}
+    try:
+        from .put_book import flag_for
+        if flag_for(sym, rg.get("want_to_own") or {}) == "no_more":
+            out.append(f"no_more_list: {sym} is on the owner's no-more list")
+    except Exception:  # noqa: BLE001
+        pass
+    seg_of = ctx.get("segment_of") or {}
+    seg = seg_of.get(sym.upper())
+    share = (ctx.get("segment_share") or {}).get(seg) if seg else None
+    cap = ctx.get("cap_pct")
+    if seg and share is not None and cap is not None and share > cap:
+        out.append(f"segment_over_cap: {seg} is {share:.0f}% of the book's gross long, cap {cap:.0f}%")
+    return out
+
+
+def attach_events(row: dict, base: str, sym: str) -> dict:
+    """Every dated event inside the spread's life on the row, and a warning that
+    NAMES the macro ones (agent item 19: a spread across the 9 Dec FOMC and CPI
+    must say so)."""
+    if not row.get("expiry"):
+        return row
+    row["events"] = events_in_life(base, sym, row["expiry"])
+    macro = [e for e in (row["events"].get("events") or [])
+             if e.get("kind") in ("fomc", "cpi") or "FOMC" in str(e.get("title")) or "CPI" in str(e.get("title"))]
+    if macro:
+        row.setdefault("warnings", []).append(
+            "macro_event_inside_expiry: " + " · ".join(f"{e.get('title')} {str(e.get('on'))[:10]}" for e in macro[:3]))
+    if row["events"].get("verified") is False:
+        row.setdefault("warnings", []).append("events_unverified: " + "; ".join(row["events"].get("gaps") or [])[:160])
+    return row
+
+
+def scan_context(base: str, token: str) -> dict:
+    """What the engine needs to judge ANY spread: settings (with the owner's
+    risk_guardrails), the ledger, fx, names held, open risk by sector, and the
+    live book's segment exposure. Built once per run."""
+    s = settings(base, token)
+    rec = record(base, token)
+    fx, fx_src = _fx_gbp_per_usd(base, token, s)
+    per_sector, total = open_risk_gbp(rec, fx)
+    try:
+        kv = _kv_get(base, token, "risk_guardrails") or {}
+        kv = kv.get("value", kv) if isinstance(kv, dict) else kv
+        s["_risk_guardrails"] = json.loads(kv) if isinstance(kv, str) else (kv or {})
+    except Exception:  # noqa: BLE001
+        s["_risk_guardrails"] = {}
+    seg_share, seg_of, cap = {}, {}, None
+    try:
+        import requests
+        h = {"Authorization": f"Bearer {token}"} if token else {}
+        r = requests.get(f"{base.rstrip('/')}/api/today-setups/live-book-risk/latest", headers=h, timeout=30)
+        expo = ((r.json().get("artifact") or {}).get("exposure") or {}) if r.status_code == 200 else {}
+        cap = expo.get("cap_pct")
+        for sg in expo.get("segments") or []:
+            seg_share[sg.get("segment")] = sg.get("share_of_gross_long_pct")
+        from .live_exposure import ExposureConfig
+        cfg = ExposureConfig.from_kv(s["_risk_guardrails"])
+        for seg, names in cfg.segments.items():
+            for n in names:
+                seg_of[n.upper()] = seg
+    except Exception:  # noqa: BLE001 — without the live book the cap check is skipped AND said
+        pass
+    return {"s": s, "rec": rec, "fx": fx, "fx_src": fx_src, "held": held_names(base, token, rec),
+            "per_sector": per_sector, "total": total, "csp_open": open_csp_notional_gbp(rec, fx),
+            "segment_share": seg_share, "segment_of": seg_of, "cap_pct": cap,
+            "live_book_read": bool(seg_share)}
+
+
+def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: float, long_strike: float | None,
+                 ctx: dict, *, bucket: str | None = None, today: date | None = None) -> dict:
+    """The income engine's verdict on a spread CHOSEN ELSEWHERE (the options
+    board): the same stage A gates, book blocks, the owner's credit rule, odds,
+    size and events. A naked put (no long strike) is not a defined-risk trade
+    and is rejected by name."""
+    today = today or date.today()
+    s = ctx["s"]
+    sym = sym.upper()
+    bucket = bucket or ("index" if sym in set(s.get("index_symbols") or []) else "single")
+    sector = s["sectors"].get(sym, "?") if bucket == "single" else "Index"
+    row = {"symbol": sym, "sector": sector, "bucket": bucket, "expiry": expiry, "gates": {}, "rejected": [], "warnings": []}
+    if long_strike is None:
+        row["rejected"].append("naked: no long put — defined risk only (OWNER BASICS 6)")
+        return row
+    row["rejected"] += book_blocks(sym, ctx)
+    df = _bars(sym)
+    tech = technicals(df) if df is not None else {"error": "no settled daily bars held"}
+    spot = float(tech.get("close") or 0)
+    row["spot"] = spot
+    nxt, basis = _earnings(base, token, sym, expiry, s) if bucket == "single" else (None, "index")
+    row["dte"] = (date.fromisoformat(expiry) - today).days
+    o_min, o_why = owner_credit_rule(tech.get("hv_30d"), s.get("_risk_guardrails"), bucket)
+    row["credit_rule_owner"] = {"min_credit_to_width": o_min, "class": o_why,
+                                "engine_min_credit_to_width": float(s["min_credit_to_width"])}
+    hard, warn = stage_a(sym, bucket, tech, nxt, basis, expiry, ctx["held"], sector,
+                         ctx["per_sector"].get(sector, 0.0), ctx["total"], s)
+    row["warnings"] = warn
+    row["rejected"] += hard
+    attach_events(row, base, sym)
+    if row["rejected"]:
+        return row
+    puts, _note = _live_chain(base, token, sym, expiry, s)
+    by_k = {float(l["strike"]): l for l in puts if l.get("strike") is not None}
+    sh, lg = by_k.get(float(short_strike)), by_k.get(float(long_strike))
+    if not sh or not lg:
+        row["rejected"].append(f"stale_quote: {short_strike:g}/{long_strike:g} not quoted for {expiry} ({_note})")
+        return row
+    legs = {"short": dict(sh, symbol=sym), "long": lg, "short_strike": float(short_strike),
+            "long_strike": float(long_strike), "width": float(short_strike) - float(long_strike)}
+    return _judge_legs(row, legs, sym=sym, expiry=expiry, spot=spot, tech=tech, s=s,
+                       sector_open_gbp=ctx["per_sector"].get(sector, 0.0), total_open_gbp=ctx["total"],
+                       fx_gbp_per_usd=ctx["fx"], csp_open_notional_gbp=ctx["csp_open"])
 
 # ── live data adapters ────────────────────────────────────────────────────
 
@@ -765,12 +905,9 @@ def scan(base: str, token: str, *, only: set[str] | None = None, today: date | N
     names = [(x, "single", s["sectors"].get(x, "?")) for x in s["single_name_seed"]]
     if int(s.get("phase", 1)) >= 2 or bool(s.get("index_scan_enabled")):
         names += [(x, "index", "Index") for x in s["index_symbols"]]
-    try:
-        kv = _kv_get(base, token, "risk_guardrails") or {}
-        kv = kv.get("value", kv) if isinstance(kv, dict) else kv
-        s["_risk_guardrails"] = json.loads(kv) if isinstance(kv, str) else (kv or {})
-    except Exception:  # noqa: BLE001
-        s["_risk_guardrails"] = {}
+    _ctx = scan_context(base, token)
+    s["_risk_guardrails"] = _ctx["s"].get("_risk_guardrails") or {}
+    book_ctx = dict(_ctx, s=s)
     rows = []
     for sym, bucket, sector in names:
         if only and sym not in only:
@@ -800,16 +937,12 @@ def scan(base: str, token: str, *, only: set[str] | None = None, today: date | N
             # and the symbol's own catalysts are SHOWN on the row and raise a
             # warning, so a spread across the 9 Dec FOMC is never proposed
             # silently. Not a gate until pre-registered (house rule).
-            if row.get("expiry"):
-                row["events"] = events_in_life(base, sym, row["expiry"])
-                macro = [e for e in (row["events"].get("events") or [])
-                         if e.get("kind") in ("fomc", "cpi") or "FOMC" in str(e.get("title")) or "CPI" in str(e.get("title"))]
-                if macro:
-                    row.setdefault("warnings", []).append(
-                        "macro_event_inside_expiry: " + " · ".join(str(e.get("title")) for e in macro[:3]))
-                if row["events"].get("verified") is False:
-                    row.setdefault("warnings", []).append(
-                        "events_unverified: " + "; ".join(row["events"].get("gaps") or [])[:160])
+            attach_events(row, base, sym)
+            # THE LIVE BOOK'S LIMITS (agent item 16): a name whose segment is
+            # past the cap, or on the owner's no-more list, is not proposed.
+            _bb = book_blocks(sym, book_ctx)
+            if _bb:
+                row["rejected"] = list(row.get("rejected") or []) + _bb
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
             row = {"symbol": sym, "sector": sector, "bucket": bucket, "rejected": [f"error: {exc}"[:200]]}
         rows.append(row)
