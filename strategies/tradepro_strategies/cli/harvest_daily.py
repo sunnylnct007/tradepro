@@ -52,13 +52,28 @@ FOLLOW_UPS = (
     ("tradepro-daily-evaluation", "tradepro_strategies.cli.daily_evaluation", ["--push", "--email"]),
     ("tradepro-shadow-books", "tradepro_strategies.cli.shadow_books", ["--push"]),
     ("tradepro-sector-stress", "tradepro_strategies.cli.sector_stress", ["--push"]),
+    # Every harvested name scored for the trade-fit panel + the sector-leaders
+    # list (29 Nov 2026) — here because it needs the warm disk and no 900 s cap.
+    ("tradepro-trade-fit-scan", "tradepro_strategies.cli.trade_fit_scan", ["--push"]),
 )
 
 
 def scope() -> list[str]:
-    """What the daily harvest refreshes: the ONE definition, `universe.harvest_symbols`."""
-    from ..universe import harvest_symbols
-    return list(harvest_symbols())
+    """What the daily harvest refreshes: the ONE definition, `universe.harvest_symbols`,
+    plus the symbols the owner asked trade fit to score (settings-kv
+    trade_fit.extra_symbols) — a name you want read must have current bars."""
+    from ..universe import _instrument_ok, harvest_symbols
+    syms = list(harvest_symbols())
+    try:
+        from .push_to_api import load_credentials
+        from ..trade_fit_run import _kv, extra_symbols
+        base, tok = load_credentials()
+        for x in extra_symbols(_kv(base, tok, "trade_fit")) if base else []:
+            if x not in syms and _instrument_ok(x)[0]:
+                syms.append(x)
+    except Exception:  # noqa: BLE001 — the harvest never fails on the extras
+        pass
+    return syms
 
 
 def harvest_argv(symbols: list[str], today: date | None = None, *, api_base: str | None = None,

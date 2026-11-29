@@ -33,6 +33,8 @@ FIELDS: dict[str, dict] = {
                            "read_by": "put book ACCEPT test and the cash calendar"},
     "fomc_hike_odds_pct": {"key": "macro", "path": "fomc_hike_odds_pct", "as_of": "fomc_hike_odds_as_of",
                            "read_by": "the FOMC stress test (display)"},
+    "trade_fit_symbol": {"key": "trade_fit", "path": "extra_symbols", "as_of": "extra_symbols_as_of",
+                         "read_by": "the trade-fit scan scores it and the daily harvest keeps its bars current (display only)"},
     "put_override": {"key": "put_overrides", "path": None, "as_of": None,
                      "read_by": "put book row (shown beside the engine's verdict) and the cash calendar's 'after planned closes'"},
 }
@@ -62,6 +64,12 @@ def validate(field: str, value: Any, reason: str, contract: str | None) -> Any:
             raise OwnerInputError(f"fomc_hike_odds_pct must be a percentage, got {value!r}") from None
         if not 0 <= v <= 100:
             raise OwnerInputError("fomc_hike_odds_pct must be between 0 and 100")
+        return v
+    if field == "trade_fit_symbol":
+        v = str(value or "").strip().upper()
+        sym = v.lstrip("-")
+        if not sym or not sym.replace(".", "").replace("-", "").isalnum() or len(sym) > 12:
+            raise OwnerInputError(f"trade_fit_symbol must be a ticker (prefix '-' to remove), got {value!r}")
         return v
     # put_override
     if not (contract or "").strip():
@@ -95,6 +103,15 @@ def apply(field: str, value: Any, *, reason: str, contract: str | None = None,
             new = {"decision": v, "reason": reason.strip(), "date": today.isoformat(), "via": via}
             doc[c] = new
         target = f"put_overrides.{c}"
+    elif field == "trade_fit_symbol":
+        old = list(doc.get("extra_symbols") or [])
+        cur = [x for x in old if x != v.lstrip("-")]
+        if not v.startswith("-"):
+            cur.append(v)
+        doc["extra_symbols"] = sorted(set(cur))
+        doc["extra_symbols_as_of"] = today.isoformat()
+        new = doc["extra_symbols"]
+        target = "trade_fit.extra_symbols"
     else:
         old = doc.get(spec["path"])
         doc[spec["path"]] = v

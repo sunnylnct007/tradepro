@@ -17,6 +17,9 @@ from typing import Any
 
 import requests
 
+import logging
+log = logging.getLogger(__name__)
+
 
 def _api_base() -> str:
     """API to read live state from. Defaults to the local container;
@@ -497,7 +500,7 @@ def owner_inputs() -> dict:
             "put_overrides": ovr,
             "recent_changes": (log.get("entries") or [])[-20:] if isinstance(log, dict) else [],
             "fields": {k: v["read_by"] for k, v in OI.FIELDS.items()},
-            "how": "set_owner_input(field, value, reason, contract=None): field in cash_available_usd | fomc_hike_odds_pct | put_override "
+            "how": "set_owner_input(field, value, reason, contract=None): field in cash_available_usd | fomc_hike_odds_pct | trade_fit_symbol | put_override "
                    "(value ACCEPT/CLOSE/HOLD/ROLL/CLEAR, contract = the put-book row's contract)"}
 
 
@@ -562,6 +565,25 @@ def trade_fit(symbol: str) -> dict:
     art = d.get("artifact") or {}
     row = (art.get("symbols") or {}).get(sym)
     if not row:
+        # ANY SYMBOL (agent feedback 29 Nov: "trade fit refused to score PANW").
+        # Not in the published artifact → score it now with the same gathering
+        # and the same pure scorer, and say that it was computed on demand.
+        try:
+            from .. import trade_fit_run as R
+            live = _get("/api/today-setups/live-book-risk/latest")
+            one = R.score(live, _api_base(), _resolve_api_token() or "", mode="one", symbols=[sym])
+            row = (one.get("symbols") or {}).get(sym)
+            if row and not row.get("error"):
+                return {"_source": "computed on demand (trade_fit_run, mode=one)", "fetched_at": _now_iso(), "ok": True,
+                        "as_of_utc": one.get("as_of_utc"), "trade_fit": row, "how": one.get("how"), "placed_orders": 0,
+                        "note": "not in the published scan — scored now on the golden store's bars; add it with "
+                                "set_owner_input(field='trade_fit_symbol', value=SYMBOL) to have it scored and harvested daily"}
+            if row and row.get("error"):
+                return _err("trade_fit", f"{sym} not scored — {row['error']}; add it with "
+                            "set_owner_input(field='trade_fit_symbol', value=SYMBOL) so the daily harvest fetches its bars",
+                            as_of_utc=art.get("as_of_utc"))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("on-demand trade fit for %s failed: %s", sym, str(exc)[:120])
         why = ("over the time budget on the last run" if sym in (art.get("skipped_over_budget") or [])
                else "not in the daily harvest scope — its bars are not kept current, so it is not scored"
                if sym in (art.get("not_harvested") or [])

@@ -172,13 +172,18 @@ def test_live_risk_pushes_trade_fit_and_mcp_serves_it(monkeypatch):
     import inspect
     from tradepro_strategies.cli import live_risk as L
     from tradepro_strategies.mcp import server as S, tools as Tl
+    from tradepro_strategies import trade_fit_run as R
     assert "_trade_fit_for(art, base, token)" in inspect.getsource(L.main)
     assert '@instrumented("trade_fit")' in inspect.getsource(S)
-    monkeypatch.setattr(Tl, "_get", lambda path, **k: {"artifact": {"as_of_utc": "x", "symbols": {"AAA": {"best_fit": None}}, "skipped_over_budget": ["BBB"]}})
+    monkeypatch.setattr(Tl, "_get", lambda path, **k: {"artifact": {"as_of_utc": "x", "symbols": {"AAA": {"best_fit": None}}}})
     assert Tl.trade_fit("aaa")["ok"] is True and Tl.trade_fit("aaa")["placed_orders"] == 0
-    assert "over the time budget" in Tl.trade_fit("BBB")["error"]
-    assert "not in the scored list" in Tl.trade_fit("CCC")["error"]
-
+    # ANY SYMBOL: not in the artifact → scored on demand, and said so
+    monkeypatch.setattr(R, "score", lambda live, base, tok, mode, symbols: {
+        "as_of_utc": "y", "symbols": {"PANW": {"best_fit": "income_put_spread"}, "NOPE": {"error": "only 0 daily bars held"}}})
+    on = Tl.trade_fit("PANW")
+    assert on["ok"] and on["_source"].startswith("computed on demand") and on["trade_fit"]["best_fit"] == "income_put_spread"
+    off = Tl.trade_fit("NOPE")
+    assert off["ok"] is False and "trade_fit_symbol" in off["error"]
 
 def test_a_post_earnings_gap_up_never_suggests_a_short_or_a_call_spread():
     """EARNINGS_POP_FADE_V1 failed (agent feedback 28 Nov, item 11)."""
@@ -212,24 +217,44 @@ def test_history_depth_is_on_every_scored_symbol():
     assert out["history"]["sessions"] == 120 and out["history"]["short"] is True and out["history"]["bars_from"]
 
 
-def test_names_outside_the_harvest_scope_are_listed_not_scored(monkeypatch):
-    """ASML, NOW, TSM left the harvest on 9 Nov; scoring them on 9 Nov bars is
-    showing what we cannot trust. A held name is always scored."""
-    from tradepro_strategies.cli import live_risk as L
+def test_the_full_scan_scores_every_harvested_name_and_lists_the_rest(monkeypatch):
+    """PANW was harvested but unmapped, so the old hand-built universe never
+    scored it (29 Nov). Full mode = the harvest + the owner's extras + held;
+    a name outside the harvest is listed, not scored on old bars."""
+    from tradepro_strategies import trade_fit_run as R
     import tradepro_strategies.universe as U
-    import tradepro_strategies.income_spreads as I
-    import requests
     seen = {}
-    monkeypatch.setattr(U, "harvest_symbols", lambda: ["SPY", "QQQ", "IWM", "SMH", "IGV", "AAPL"])
-    monkeypatch.setattr(I, "_kv_get", lambda base, tok, key: {})
-    monkeypatch.setattr(requests, "get", lambda *a, **k: type("R", (), {"status_code": 404, "json": lambda self: {}})())
-    monkeypatch.setattr(TF, "build", lambda universe, **k: seen.update(universe=list(universe), held=k["held_first"]) or {"counts": {}})
+    monkeypatch.setattr(U, "harvest_symbols", lambda: ["SPY", "QQQ", "IWM", "SMH", "IGV", "PANW", "AAPL"])
+    monkeypatch.setattr(R, "_kv", lambda base, tok, key: {"extra_symbols": ["ZEXT"]} if key == "trade_fit" else
+                        {"want_to_own": {"ASML": "want"}})
+    monkeypatch.setattr(R, "_latest", lambda base, tok, u: {})
+    monkeypatch.setattr(TF, "build", lambda universe, **k: seen.update(universe=list(universe), held=k["held_first"], etf=k["etf_for"]) or {"counts": {}, "symbols": {}})
     art = {"artifact": {"equity": [{"symbol": "HELDX", "qty": 100}], "positions": [], "exposure": {}}}
-    out = L._trade_fit_for(art, "http://x", "t")
+    out = R.score(art, "http://x", "t", mode="full")
+    assert {"PANW", "AAPL", "ZEXT", "HELDX"} <= set(seen["universe"])
     assert "ASML" in out["not_harvested"] and "ASML" not in seen["universe"]
-    assert "AAPL" in seen["universe"] and "SPY" in seen["universe"]
-    assert seen["held"] == ["HELDX"] and out["held_not_harvested"] == ["HELDX"]
+    assert out["held_not_harvested"] == ["HELDX"] and out["extra_symbols"] == ["ZEXT"]
+    held = R.score(art, "http://x", "t", mode="held")
+    assert set(seen["universe"]) == {"HELDX", "SPY", "QQQ", "IWM", "SMH", "IGV"} and held["mode"] == "held"
 
+
+def test_sector_leaders_are_strong_names_in_weak_sectors():
+    from tradepro_strategies import trade_fit_run as R
+    syms = {
+        "PANW": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 14.0}, "sector_regime": {"etf": "XLK", "above_50d": False}},
+        "WEAK": {"tech": {"close": 90, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 3.0}, "sector_regime": {"etf": "XLK", "above_50d": False}},
+        "SECTUP": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 9.0}, "sector_regime": {"etf": "XLF", "above_50d": True}},
+        "LAG": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": -2.0}, "sector_regime": {"etf": "XLK", "above_50d": False}},
+    }
+    L = R.sector_leaders(syms)
+    assert [x["symbol"] for x in L["leaders"]] == ["PANW"] and "no directional edge" in L["evidence"]
+
+
+def test_merge_keeps_the_full_scan_and_refreshes_held_rows():
+    from tradepro_strategies import trade_fit_run as R
+    latest = {"symbols": {"AAA": {"as_of": "old"}, "HELD": {"as_of": "old"}}, "skipped_over_budget": []}
+    m = R.merge_into_latest({"as_of_utc": "now", "symbols": {"HELD": {"as_of": "new"}}}, latest)
+    assert m["symbols"]["AAA"]["as_of"] == "old" and m["symbols"]["HELD"]["as_of"] == "new" and m["held_refreshed_at_utc"] == "now"
 
 def test_a_store_behind_the_market_says_so_instead_of_calling_its_last_day_the_last_session():
     """Agent, 29 Nov: 'it says the last session was 23 November, when it was 27 November'."""

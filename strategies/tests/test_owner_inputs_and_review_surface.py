@@ -119,3 +119,13 @@ def test_a_missing_block_says_when_the_next_publish_is_due(monkeypatch):
     monkeypatch.setattr(T, "_get", lambda path, **k: {"artifact": {"as_of_utc": "x"}})
     for fn in (T.covered_calls, T.fomc_stress, T.put_book):
         assert "next live-risk publish" in fn()["error"]
+
+
+def test_trade_fit_symbol_adds_and_removes_a_watched_name():
+    kv = _KV({"trade_fit": {"best_fit_min_score": 70}})
+    OI.apply("trade_fit_symbol", "panw", reason="agent found it", read=kv.read, write=kv.write, today=date(2026, 11, 29), now=NOW)
+    assert kv.d["trade_fit"]["extra_symbols"] == ["PANW"] and kv.d["trade_fit"]["best_fit_min_score"] == 70
+    OI.apply("trade_fit_symbol", "-PANW", reason="done", read=kv.read, write=kv.write, today=date(2026, 11, 30), now=NOW)
+    assert kv.d["trade_fit"]["extra_symbols"] == []
+    with pytest.raises(OI.OwnerInputError):
+        OI.apply("trade_fit_symbol", "not a ticker!", reason="x", read=kv.read, write=kv.write)

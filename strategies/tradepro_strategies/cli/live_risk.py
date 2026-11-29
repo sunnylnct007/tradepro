@@ -869,94 +869,14 @@ def _covered_calls_for(equity: list[dict], calls: list[dict], positions: list[di
     return covered_calls(equity, calls, kv=kv, spots=spots, cost_basis=basis, intraday_for=intraday_for,
                          legs_for=legs_for, expiry_for=expiry_for, call_greeks=call_greeks)
 def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
-    """Trade-fit scores (review item 19) for held names first, then the
-    want-to-own list, the sector-mapped universe and the income scan's names,
-    inside a time budget. Pure scoring in trade_fit.py; this only gathers."""
-    from ..events import events_between
-    from ..income_spreads import _kv_get
-    from ..live_exposure import ExposureConfig
-    from ..put_book import flag_for
-    from ..sector_rs import SYMBOL_SECTOR_ETF
-    from .. import trade_fit as TF
-
-    H = {"Authorization": f"Bearer {token}"} if token else {}
-
-    def kv_of(key: str) -> dict:
-        try:
-            v = _kv_get(base, token or "", key) or {}
-            v = v.get("value", v) if isinstance(v, dict) else v
-            return json.loads(v) if isinstance(v, str) else (v if isinstance(v, dict) else {})
-        except Exception:  # noqa: BLE001
-            return {}
-
-    rg = kv_of("risk_guardrails")
-    kv = {"trade_fit": kv_of("trade_fit")}
-    a = art.get("artifact") or {}
-    shares = {str(e.get("symbol") or "").upper(): float(e.get("qty") or 0) for e in a.get("equity") or [] if (e.get("qty") or 0) > 0}
-    short_puts = {str(r.get("symbol") or "").upper() for r in a.get("positions") or []}
-    naked = sum(1 for r in ((a.get("put_book") or {}).get("rows") or []) if r.get("structure") != "credit_spread")
-    income_rows: dict[str, dict] = {}
-    try:
-        r = requests.get(f"{base.rstrip('/')}/api/today-setups/income_put_spreads/latest", headers=H, timeout=(5, 30))
-        ia = (r.json().get("artifact") or {}) if r.status_code == 200 else {}
-        for row in (ia.get("rejected") or []) + (ia.get("candidates") or []):   # candidates win
-            income_rows[str(row.get("symbol") or "").upper()] = row
-    except Exception as exc:  # noqa: BLE001
-        log.warning("income scan not readable for trade fit (%s)", str(exc)[:80])
-    cc = {str(p.get("symbol") or "").upper(): p for p in ((a.get("covered_calls") or {}).get("proposals") or [])}
-    expo = a.get("exposure") or {}
-    seg_share = {s["segment"]: s.get("share_of_gross_long_pct") for s in expo.get("segments") or []}
-    cfg = ExposureConfig.from_kv(rg, sector_of=_sector_map())
-    want = rg.get("want_to_own") or {}
-    today = date.today()
-
-    def events_for(sym: str) -> list[dict]:
-        try:
-            return events_between(sym, today, today + timedelta(days=45), api_base=base, include_market=False).to_dict().get("events") or []
-        except Exception:  # noqa: BLE001
-            return []
-
-    def bars_for(sym: str):
-        from ..daily_bars import load_bars
-        return load_bars(sym, "1d", lookback_days=420, fetched_by="trade_fit")
-
-    def last_print_for(sym: str, df):
-        """The latest PAST print's gap (for the post-earnings block — item 11)."""
-        try:
-            from ..earnings import _calendar_store_events
-            d = _calendar_store_events(sym, base, timeout=10.0, back=20, ahead=1) or {}
-            past = sorted(str(e.get("report_date"))[:10] for e in d.get("events") or [] if str(e.get("report_date"))[:10] < today.isoformat())
-            return TF.last_print_gap(past[-1], df) if past else None
-        except Exception:  # noqa: BLE001
-            return None
-
-    held = sorted(set(shares) | short_puts)
-    # the market proxies are always scored: the daily pack's volatility and
-    # regime context needs them whatever the book holds
-    from ..daily_pack import MARKET_PROXIES
-    universe = sorted(set(want) | set(SYMBOL_SECTOR_ETF) | set(income_rows) | set(MARKET_PROXIES))
-    # ONLY WHAT WE CAN TRUST: a name outside the daily harvest scope has bars
-    # that stopped the day it left (ASML, NOW, TSM stopped 9 Nov) — it is
-    # listed as not harvested, never scored on old bars. Held names are always
-    # scored (a held name outside the scope is itself a gap worth seeing).
-    try:
-        from ..universe import harvest_symbols
-        harvested = {str(x).upper() for x in harvest_symbols()}
-    except Exception:  # noqa: BLE001
-        harvested = None
-    not_harvested = sorted(x for x in universe if harvested is not None and x.upper() not in harvested and x.upper() not in set(held))
-    universe = [x for x in universe if x not in not_harvested]
-    out = TF.build(universe, kv=kv, held_first=held, bars_for=bars_for, intraday_for=TF.intraday_read,
-                    events_for=events_for, etf_for=lambda s: SYMBOL_SECTOR_ETF.get(s.upper(), "SPY"),
-                    book_for=lambda s: {"shares": shares.get(s, 0.0), "short_put_open": s in short_puts,
-                                        "naked_short_puts": naked, "cash_available_usd": rg.get("cash_available_usd"),
-                                        "cash_reserve_usd": rg.get("cash_reserve_usd")},
-                    income_rows=income_rows, covered_calls=cc, segment_for=cfg.segment_for, segment_share=seg_share,
-                    cap_pct=expo.get("cap_pct"), want_for=lambda s: flag_for(s, want), today=today,
-                    last_print_for=last_print_for)
-    out["not_harvested"] = not_harvested
-    out["held_not_harvested"] = sorted(x for x in held if harvested is not None and x.upper() not in harvested)
-    return out
+    """HELD MODE (29 Nov 2026): this lane runs inside Lambda's 900 s and was at
+    652 s. The whole universe is scored after the daily harvest on Fargate
+    (cli/trade_fit_scan); here only held names and the market proxies are
+    re-scored — their blocks depend on the book — and merged into that latest
+    full artifact. Gathering lives in trade_fit_run (one definition)."""
+    from .. import trade_fit_run as R
+    fresh = R.score(art, base, token, mode="held")
+    return R.merge_into_latest(fresh, R._latest(base, token, TRADE_FIT_UNIVERSE))
 
 
 def _daily_pack_for(art: dict, tf: dict | None, base: str, token: str | None) -> dict:
