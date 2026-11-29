@@ -62,6 +62,11 @@ DEFAULTS: dict = {
     "spread_width_preference": [10, 5],
     "min_credit_to_width": 0.15, "min_pop_full_credit": 0.70,
     "min_credit_usd": 100,
+    # OWNER SWITCH (29 Nov 2026): also scan the trade-fit scan's "strong stock in
+    # a weak sector" names (PANW was missed). Off until the owner turns it on —
+    # the RS-leader study found no directional edge; these are candidates for
+    # the same gates, nothing more.
+    "include_sector_leaders": False, "sector_leaders_max": 10,
     "max_leg_bid_ask_pct": 0.15, "min_open_interest_short_leg": 100,
     "take_profit_pct_of_credit": 0.50,
     "exit_rule": "close next session if underlying CLOSES below the 30d swing low used at entry",
@@ -894,6 +899,32 @@ def rank(rows: list[dict], s: dict) -> list[dict]:
     return cands[: int(s["max_candidates"])]
 
 
+def sector_leader_names(base: str, token: str, s: dict, already: set[str]) -> list[tuple[str, str, str]]:
+    """(symbol, "single", sector) for the trade-fit scan's sector leaders, when
+    the owner switch `include_sector_leaders` is on. The sector is the
+    universe's GICS label, so the £/sector cap groups them correctly."""
+    if not s.get("include_sector_leaders"):
+        return []
+    import requests
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        r = requests.get(f"{base.rstrip('/')}/api/today-setups/trade-fit/latest", headers=h, timeout=30)
+        leaders = (((r.json().get("artifact") or {}).get("sector_leaders") or {}).get("leaders") or []) if r.status_code == 200 else []
+    except Exception:  # noqa: BLE001
+        return []
+    try:
+        from .universe import load_universe
+        gics = {str(x.get("symbol")).upper(): x.get("sector") for x in load_universe(strict=False).get("symbols") or [] if isinstance(x, dict)}
+    except Exception:  # noqa: BLE001
+        gics = {}
+    out = []
+    for L in leaders[: int(s.get("sector_leaders_max") or 10)]:
+        sym = str(L.get("symbol") or "").upper()
+        if sym and sym not in already:
+            out.append((sym, "single", s["sectors"].get(sym) or gics.get(sym) or "?"))
+    return out
+
+
 def scan(base: str, token: str, *, only: set[str] | None = None, today: date | None = None) -> dict:
     today = today or date.today()
     s = settings(base, token)
@@ -905,6 +936,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, today: date | N
     names = [(x, "single", s["sectors"].get(x, "?")) for x in s["single_name_seed"]]
     if int(s.get("phase", 1)) >= 2 or bool(s.get("index_scan_enabled")):
         names += [(x, "index", "Index") for x in s["index_symbols"]]
+    names += sector_leader_names(base, token, s, {n for n, _, _ in names})
     _ctx = scan_context(base, token)
     s["_risk_guardrails"] = _ctx["s"].get("_risk_guardrails") or {}
     book_ctx = dict(_ctx, s=s)

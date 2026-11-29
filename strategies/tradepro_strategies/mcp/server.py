@@ -442,7 +442,8 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @instrumented("set_owner_input")
     def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> str:
         """Record ONE owner input. field: cash_available_usd (US dollars) |
-        fomc_hike_odds_pct (0–100) | put_override (value ACCEPT, CLOSE, HOLD,
+        fomc_hike_odds_pct (0–100) | trade_fit_symbol (a ticker to score and
+        harvest daily; prefix '-' to remove) | put_override (value ACCEPT, CLOSE, HOLD,
         ROLL or CLEAR; contract = the put-book row's contract). A reason is
         required. Display-only inputs: the put book, cash calendar and stress
         test read them; nothing that places an order does. Dated and

@@ -165,6 +165,9 @@ def build_pack(*, live: dict | None, trade_fit: dict | None, income_scan: dict |
     for u in mon.get("unmonitored") or []:
         trig.append({"source": "income_monitor", "kind": "UNMONITORED", "symbol": u.get("symbol"), "detail": u.get("note")})
 
+    # ── sector leaders (strong stocks in weak sectors; candidates, not signals) ──
+    leaders = tf.get("sector_leaders") or {}
+
     # ── income ──
     income = {"as_of_utc": inc.get("as_of_utc"),
               "candidates": [{k: c.get(k) for k in ("symbol", "bucket", "expiry", "short_strike", "long_strike", "credit_mid",
@@ -219,6 +222,7 @@ def build_pack(*, live: dict | None, trade_fit: dict | None, income_scan: dict |
             "last_session": last_session.isoformat() if last_session else None,
             "decisions": dec, "book": book, "positions": positions, "symbols": symbols, "volatility": vol,
             "triggers": trig, "income": income, "freshness": fresh, "owner_inputs": owner_inputs,
+            "sector_leaders": leaders,
             "counts": {"decisions": len(dec), "triggers": len(trig), "symbols": len(symbols), "short_puts": len(puts),
                        "stale_sources": sum(1 for f in fresh if f.get("stale"))},
             "placed_orders": 0,
@@ -226,7 +230,8 @@ def build_pack(*, live: dict | None, trade_fit: dict | None, income_scan: dict |
                    "trade_fit, income scan/monitor); read `freshness` first; nothing here places an order"}
 
 
-SECTIONS = ("decisions", "book", "positions", "symbols", "volatility", "triggers", "income", "freshness", "owner_inputs")
+SECTIONS = ("decisions", "book", "positions", "symbols", "volatility", "triggers", "income", "freshness", "owner_inputs",
+            "sector_leaders")
 
 
 def section(pack: dict, name: str | None, symbol: str | None = None) -> Any:
