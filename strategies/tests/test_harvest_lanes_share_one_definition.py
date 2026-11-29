@@ -104,6 +104,8 @@ def test_the_bound_actually_binds(tmp_path, monkeypatch):
     import tradepro_strategies.universe as _u
     monkeypatch.setattr(_u, "WHEEL_SLEEVE", ())   # options union tested elsewhere
     monkeypatch.setattr(_u, "MARKET_GAUGES", ())
+    monkeypatch.setattr(_u, "BENCHMARK_EXTRAS", ())   # benchmark union tested elsewhere
+    monkeypatch.setattr(_u, "_sector_benchmarks", lambda: set())
 
     root = tmp_path / "us_etf"
     root.mkdir()

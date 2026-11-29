@@ -234,7 +234,9 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
             _c("an uncovered 100-share lot", (uncovered or 0) >= 100, f"{uncovered or 0:g} uncovered of {shares:g}"),
             _c("up on the day and above VWAP", None if (up is None or above is None) else (up > 0 and above),
                f"{_f(up, 1)}% on the day, {'above' if above else 'below'} VWAP {_f((live_i or {}).get('vwap'))}" if up is not None
-               else (f"market closed — last session {intraday.get('session')}" if intraday else "5-minute bars for today")),
+               else ((f"5-minute bars stop at {intraday.get('session')} — the last session was {intraday.get('last_market_session')}"
+                      if intraday.get("store_behind") else f"market closed — last session {intraday.get('session')}")
+                     if intraday else "5-minute bars for today")),
             _c("a 0.20–0.30Δ strike clear of events", None if st is None else st in ("PROPOSE", "WAIT"),
                (covered_call or {}).get("ticket") or "; ".join((covered_call or {}).get("why") or []) or "covered-call manager row")]}
 
@@ -254,7 +256,11 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     # intraday — only a LIVE session is read; a closed one is not today
     iday = intraday or {}
     if iday and not iday.get("live", True):
-        closed = f"market closed — last session {iday.get('session')}"
+        if iday.get("store_behind"):
+            closed = (f"5-minute bars stop at {iday.get('session')} — the last session was "
+                      f"{iday.get('last_market_session')}; the 5-minute store is behind")
+        else:
+            closed = f"market closed — last session {iday.get('session')}"
         iday = {"closed": closed}
     gap, rvol, mins = iday.get("gap_pct"), iday.get("rel_volume"), iday.get("minutes_since_open")
     rng = iday.get("range")
@@ -425,7 +431,17 @@ def intraday_read(sym: str, *, load=None, now: datetime | None = None) -> dict |
         from zoneinfo import ZoneInfo
         now_et = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/New_York"))
         live = sess == now_et.date() and (9 * 60 + 30) <= now_et.hour * 60 + now_et.minute < 16 * 60
+        # THE STORE'S LAST DAY IS NOT THE MARKET'S (29 Nov 2026, agent: "it
+        # says the last session was 23 November, when it was 27 November").
+        # Compare with the exchange calendar and say when the store is behind.
+        try:
+            from .income_spreads import last_settled_session
+            settled = last_settled_session((now or datetime.now(timezone.utc)).astimezone(timezone.utc))
+        except Exception:  # noqa: BLE001
+            settled = None
+        behind = bool(settled and not live and sess < settled)
         return {"session": str(sess), "as_of": day.index[-1].isoformat(), "live": bool(live),
+                "last_market_session": str(settled) if settled else None, "store_behind": behind,
                 "day_pct": round((last / prev_close - 1) * 100, 2), "vwap": round(vwap, 2), "above_vwap": bool(last > vwap),
                 "gap_pct": round((float(day["open"].iloc[0]) / prev_close - 1) * 100, 2) if "open" in day else None,
                 "range": round(float(day["high"].max()) - float(day["low"].min()), 2) if "high" in day else None,
