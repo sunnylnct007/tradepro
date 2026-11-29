@@ -25,6 +25,18 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def no_real_bar_store_s3(monkeypatch):
+    """Tests never read or write the production bar bucket (29 Nov 2026).
+    `mirror_from_env` falls back to ~/.tradepro/credentials, so on a machine
+    that has the file every test BarStore silently enabled S3 — a local run
+    uploaded `us_equity/TEST/1d/2026-07` into the golden store, and the new
+    read-through then read it back into an 'empty' partition. A test that
+    needs S3 injects its own fake (`store._s3 = _FakeS3(...)`)."""
+    monkeypatch.setenv("TRADEPRO_BAR_CACHE_S3_DISABLE", "1")
+    monkeypatch.delenv("TRADEPRO_BAR_CACHE_S3_BUCKET", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def block_real_network_calls(monkeypatch):
     """Autouse for every test in this suite. A test that wants to assert on
     a specific network call still does its own `patch(...)` — that patch
