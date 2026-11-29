@@ -45,6 +45,7 @@ log = logging.getLogger("tradepro.live_risk")
 
 ARTIFACT_UNIVERSE = "live-book-risk"
 TRADE_FIT_UNIVERSE = "trade-fit"
+DAILY_PACK_UNIVERSE = "daily-pack"
 
 
 def redact_flex(text: str, token: str | None) -> str:
@@ -930,7 +931,10 @@ def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
             return None
 
     held = sorted(set(shares) | short_puts)
-    universe = sorted(set(want) | set(SYMBOL_SECTOR_ETF) | set(income_rows))
+    # the market proxies are always scored: the daily pack's volatility and
+    # regime context needs them whatever the book holds
+    from ..daily_pack import MARKET_PROXIES
+    universe = sorted(set(want) | set(SYMBOL_SECTOR_ETF) | set(income_rows) | set(MARKET_PROXIES))
     return TF.build(universe, kv=kv, held_first=held, bars_for=bars_for, intraday_for=TF.intraday_read,
                     events_for=events_for, etf_for=lambda s: SYMBOL_SECTOR_ETF.get(s.upper(), "SPY"),
                     book_for=lambda s: {"shares": shares.get(s, 0.0), "short_put_open": s in short_puts,
@@ -939,6 +943,32 @@ def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
                     income_rows=income_rows, covered_calls=cc, segment_for=cfg.segment_for, segment_share=seg_share,
                     cap_pct=expo.get("cap_pct"), want_for=lambda s: flag_for(s, want), today=today,
                     last_print_for=last_print_for)
+
+
+def _daily_pack_for(art: dict, tf: dict | None, base: str, token: str | None) -> dict:
+    """Gather the inputs for the daily analysis pack; composition is in daily_pack.py."""
+    from ..daily_pack import build_pack
+    from ..income_spreads import last_settled_session
+    H = {"Authorization": f"Bearer {token}"} if token else {}
+
+    def latest(universe: str) -> dict:
+        try:
+            r = requests.get(f"{base.rstrip('/')}/api/today-setups/{universe}/latest", headers=H, timeout=(5, 30))
+            if r.status_code != 200:
+                return {}
+            j = r.json()
+            a = dict(j.get("artifact") or {})
+            a.setdefault("published_at_utc", j.get("asOfUtc"))
+            return a
+        except Exception:  # noqa: BLE001 — a missing input is named by the pack's freshness block
+            return {}
+
+    a = art.get("artifact") or {}
+    held = sorted({str(e.get("symbol") or "").upper() for e in a.get("equity") or [] if (e.get("qty") or 0) > 0}
+                  | {str(r.get("symbol") or "").upper() for r in a.get("positions") or []})
+    return build_pack(live=a, trade_fit=tf, income_scan=latest("income_put_spreads"),
+                      income_monitor=latest("income_put_spreads-monitor"),
+                      last_session=last_settled_session(), held_first=held)
 
 
 def _env_float(name: str) -> float | None:
@@ -1134,7 +1164,21 @@ def main() -> int:
                            json={"universe": TRADE_FIT_UNIVERSE, "label": "latest", "uploaded_by": "tradepro-live-risk", "artifact": tf}, headers=H, timeout=(5, 60))
         print(f"  trade fit pushed: HTTP {r2.status_code}")
     except Exception as exc:  # noqa: BLE001 — named, and the book push above stands
+        tf = None
         print(f"  FIT       not computed: {str(exc)[:160]}")
+    # DAILY ANALYSIS PACK (review item 18): this lane runs pre-market (07:20),
+    # midday (13:30) and after the close (22:50) — the pack is composed from
+    # the blocks just built plus the income artifacts, and published last.
+    try:
+        pack = _daily_pack_for(art, tf, base, token)
+        c = pack["counts"]
+        print(f"  PACK      {c['decisions']} decisions · {c['triggers']} triggers · {c['symbols']} symbols · {c['stale_sources']} stale source(s)")
+        r3 = requests.post(f"{base.rstrip('/')}/api/ingest/today-setups",
+                           json={"universe": DAILY_PACK_UNIVERSE, "label": "latest", "uploaded_by": "tradepro-live-risk", "artifact": pack},
+                           headers=H, timeout=(5, 60))
+        print(f"  daily pack pushed: HTTP {r3.status_code}")
+    except Exception as exc:  # noqa: BLE001 — named, and the book push above stands
+        print(f"  PACK      not built: {str(exc)[:160]}")
     return 0 if resp.status_code == 200 else 1
 
 

@@ -516,6 +516,37 @@ def set_owner_input(field: str, value: Any, reason: str, contract: str | None = 
         return _err("set_owner_input", f"not written: {e}")
 
 
+def daily_pack(section: str | None = None, symbol: str | None = None) -> dict:
+    """The daily analysis pack (review item 18) — pre-market, midday and after
+    the close: decisions needed (most urgent first), book exposure and stress,
+    every position with effective cost / stop / class / events / owner
+    decision, technicals + relative strength + sector regime for every held
+    and watched symbol, volatility context, every trigger fired, income
+    candidates and alerts, data freshness, owner inputs. Composition of the
+    blocks that own each number — read it, do not rebuild it. `section` =
+    decisions | book | positions | symbols | volatility | triggers | income |
+    freshness | owner_inputs; `symbol` = one symbol's row. Read-only."""
+    from .. import daily_pack as DP
+    try:
+        d = _get("/api/today-setups/daily-pack/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("daily_pack", f"{e} — the pack appears at the next live-risk publish ({_next_live_risk_publish()})")
+    pack = d.get("artifact") or {}
+    if not pack:
+        return _err("daily_pack", f"no pack published yet — next live-risk publish {_next_live_risk_publish()}")
+    try:
+        body = DP.section(pack, section, symbol)
+    except KeyError as e:
+        return _err("daily_pack", str(e))
+    if symbol and body is None:
+        return _err("daily_pack", f"{symbol.upper()} is not in the pack (held, want-to-own, sector-mapped universe, income scan)",
+                    as_of_utc=pack.get("as_of_utc"))
+    stale = [f["note"] for f in pack.get("freshness") or [] if f.get("stale") and f.get("note")]
+    return {"_source": "api://today-setups/daily-pack/latest", "fetched_at": _now_iso(), "ok": True,
+            "as_of_utc": pack.get("as_of_utc"), "last_session": pack.get("last_session"), "counts": pack.get("counts"),
+            "stale_sources": stale, "section": section or ("symbol" if symbol else "all"), "pack": body, "placed_orders": 0}
+
+
 def trade_fit(symbol: str) -> dict:
     """Trade-fit panel (review item 19): one symbol scored against every setup
     type — income put spread, call spread at resistance, covered call,
