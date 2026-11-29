@@ -67,7 +67,10 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
   return (
     <div style={{ margin: "2px 0 6px", fontSize: 11.5 }}>
       <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={row.banner}>
-        <b style={{ color: best ? TONE.ok : TONE.muted }}>{best ? `Best fit: ${best.label} ${best.score}/100` : "No trade"}</b>
+        {/* UNDECIDED ≠ No trade: an unchecked condition is not a fail (29 Nov 2026, PANW). */}
+        <b style={{ color: best ? TONE.ok : row.undecided ? TONE.warn : TONE.muted }}>
+          {best ? `Best fit: ${best.label} ${best.score}/100` : row.banner.split(" · ")[0]}
+        </b>
         <span style={{ color: TONE.dim }}> · {row.banner.split(" · ").slice(1).join(" · ")}</span>
       </div>
       <details>
@@ -123,7 +126,7 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
           </tbody>
         </table>
         <div style={{ fontSize: 10, color: TONE.muted, marginTop: 4 }}>
-          Scores are display and ranking only; "?" (no data) counts as not met. A setup whose study failed cannot be the best fit.
+          Scores are display and ranking only; "?" (no data) counts as not met in the score — but when checking it could lift a setup to the best fit, the verdict reads "Undecided" with what to check, never "No trade". A setup whose study failed cannot be the best fit.
         </div>
       </details>
     </div>

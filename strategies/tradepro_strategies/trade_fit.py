@@ -141,6 +141,15 @@ def _score(conds: list[dict]) -> int:
     return round(100 * sum(1 for c in conds if c["ok"] is True) / len(conds)) if conds else 0
 
 
+def _ceiling(conds: list[dict]) -> int:
+    """The score if every UNCHECKED condition came back met. An unchecked
+    condition is not a fail: when it is what stands between a setup and the
+    threshold, the verdict is UNDECIDED, never "No trade" (29 Nov 2026, agent
+    review: PANW read "No trade" at 50/100 — one condition was "not in the
+    latest income scan"; checked and met it would have been 75, the best fit)."""
+    return round(100 * sum(1 for c in conds if c["ok"] is not False) / len(conds)) if conds else 0
+
+
 def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: dict, qqq_tech: dict,
                  intraday: dict | None, events: list[dict], book: dict, income_row: dict | None,
                  covered_call: dict | None, segment: str | None, segment_share_pct: float | None,
@@ -314,19 +323,36 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
             blocked = f"{segment} {segment_share_pct:.0f}% of the book's gross long, cap {cap_pct:.0f}%"
         e = ev.get(k) or {"status": "policy", "source": "—"}
         rows.append({"setup": k, "label": LABEL[k], "score": _score(conds), "conditions": conds,
+                     "ceiling": _ceiling(conds), "unchecked": [c["label"] for c in conds if c["ok"] is None],
                      "blocked": blocked, "evidence": e, "can_be_best_fit": e["status"] != "failed" and not blocked})
     rows.sort(key=lambda r: -r["score"])
     best = next((r for r in rows if r["can_be_best_fit"] and r["score"] >= s["best_fit_min_score"]), None)
     out["setups"] = rows
     out["best_fit"] = best["setup"] if best else None
+    # UNDECIDED: no setup clears the bar on what was checked, but one could
+    # once its unchecked conditions are read. Named, with what to check.
+    und = None if best else next((r for r in rows if r["can_be_best_fit"] and r["unchecked"]
+                                  and r["ceiling"] >= s["best_fit_min_score"]), None)
+    out["undecided"] = None if und is None else {
+        "setup": und["setup"], "score": und["score"], "ceiling": und["ceiling"],
+        "unchecked": [f"{c['label']} ({c['detail'].removeprefix('no data — ')})" for c in und["conditions"] if c["ok"] is None]}
     out["maths"] = trade_maths(best["setup"], tech, s, income_row=income_row, covered_call=covered_call) if best else None
 
     def tag(r):
         if r["blocked"]:
             return f"{r['label']}: blocked ({r['blocked']})"
-        return f"{r['label']} {r['score']}" + (" (no tested edge)" if r["evidence"]["status"] == "failed" else "")
-    lead = f"Best fit: {LABEL[best['setup']]} {best['score']}/100" if best else "No trade"
-    others = [r for r in rows if not best or r["setup"] != best["setup"]]
+        n = len(r["unchecked"])
+        return (f"{r['label']} {r['score']}" + (" (no tested edge)" if r["evidence"]["status"] == "failed" else "")
+                + (f" ({n} unchecked)" if n and r["evidence"]["status"] != "failed" else ""))
+    if best:
+        lead = f"Best fit: {LABEL[best['setup']]} {best['score']}/100"
+    elif und:
+        lead = (f"Undecided: {und['label']} {und['score']}/100 — {und['ceiling']} if "
+                + "; ".join(out["undecided"]["unchecked"]) + " checks out")
+    else:
+        lead = "No trade"
+    shown = best or und
+    others = [r for r in rows if not shown or r["setup"] != shown["setup"]]
     # every BLOCKED setup is named; the unblocked ones fill the line by score
     rest = [tag(r) for r in others if not r["blocked"]][:4] + [tag(r) for r in others if r["blocked"]]
     gate = f" · gate: BLOCKED — {segment} {segment_share_pct:.0f}% of book, cap {cap_pct:.0f}%" if over_cap else ""

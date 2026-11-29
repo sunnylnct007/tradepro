@@ -41,8 +41,8 @@ BOOK0 = {"shares": 0, "short_put_open": False, "naked_short_puts": 0, "cash_avai
 KV = {}
 
 
-def _score(sym, tech, etf_tech, *, book=BOOK0, income_row=None, cc=None, seg="seg", share=None, cap=45.0, want="neutral", intraday=None, events=()):
-    return TF.score_symbol(sym, tech=tech, etf="ETF", etf_tech=etf_tech, spy_tech=T["SPY"], qqq_tech=T["QQQ"],
+def _score(sym, tech, etf_tech, *, book=BOOK0, income_row=None, cc=None, seg="seg", share=None, cap=45.0, want="neutral", intraday=None, events=(), spy=None):
+    return TF.score_symbol(sym, tech=tech, etf="ETF", etf_tech=etf_tech, spy_tech=spy or T["SPY"], qqq_tech=T["QQQ"],
                            intraday=intraday, events=list(events), book=book, income_row=income_row, covered_call=cc,
                            segment=seg, segment_share_pct=share, cap_pct=cap, want_flag=want, kv=KV, today=TODAY)
 
@@ -98,6 +98,25 @@ def test_missing_data_counts_as_not_met_and_says_so():
     inc = [c for c in _setup(out, "income_put_spread")["conditions"] if c["ok"] is None]
     assert inc and inc[0]["detail"].startswith("no data")
     assert _setup(out, "income_put_spread")["score"] == 75
+
+
+def test_an_unchecked_condition_that_could_decide_it_reads_undecided_not_no_trade():
+    # PANW, 29 Nov 2026: trend met, sector gate FAILED, not in the income scan,
+    # no earnings → 50; the income row passing would make it 75 ≥ 70.
+    out = _score("PANW", T["UP"], T["ETFDN"], spy=T["DOWN"])    # SPY below its 200-day, as on 27 Nov
+    inc = _setup(out, "income_put_spread")
+    assert inc["score"] == 50 and inc["ceiling"] == 75 and inc["unchecked"] == ["income engine passes the name"]
+    assert out["best_fit"] is None
+    assert out["undecided"]["setup"] == "income_put_spread" and out["undecided"]["ceiling"] == 75
+    assert out["banner"].startswith("Undecided: income put spread 50/100 — 75 if income engine passes the name "
+                                    "(not in the latest income scan) checks out")
+    assert "No trade" not in out["banner"]
+
+
+def test_no_trade_only_when_checking_everything_could_not_reach_the_bar():
+    row = {"symbol": "PANW", "reasons": ["thin_credit: 0.12 < 0.20"]}
+    out = _score("PANW", T["UP"], T["ETFDN"], income_row=row, spy=T["DOWN"])
+    assert out["undecided"] is None and out["banner"].startswith("No trade")
 
 
 def test_earnings_inside_the_horizon_fails_the_event_condition():
