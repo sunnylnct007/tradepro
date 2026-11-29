@@ -128,10 +128,10 @@ type IchiPoint = { time: UTCTimestamp; value: number };
 /** Indicator toggles — persisted so the trader's chart setup survives
  *  navigation. Defaults chosen per timeframe use: volume always, SMAs for
  *  swing (daily), VWAP for intraday; RSI opt-in. */
-type IndState = { vol: boolean; sma50: boolean; sma200: boolean; vwap: boolean; rsi: boolean; ich: boolean; obv: boolean };
+type IndState = { vol: boolean; sma50: boolean; sma200: boolean; ema20: boolean; ema50: boolean; vwap: boolean; rsi: boolean; ich: boolean; obv: boolean };
 // ich defaults OFF (owner 22 Aug: the cloud misleads; platform studies concur
 // — it visualizes the strategy's view on demand, it is not evidence).
-const IND_DEFAULTS: IndState = { vol: true, sma50: true, sma200: true, vwap: true, rsi: false, ich: false, obv: false };
+const IND_DEFAULTS: IndState = { vol: true, sma50: true, sma200: true, ema20: false, ema50: false, vwap: true, rsi: false, ich: false, obv: false };
 const IND_KEY = "tp-chart-indicators";
 
 export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", height = 360, ccy, entryPrice, entryDate, fills, strategyId, events, }: Props) {
@@ -160,6 +160,19 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
   // visible; Reset restores the window the range pill asked for (not
   // fitContent, which would show the Ichimoku lead-in pad).
   const initialRangeRef = useRef<{ from: Time; to: Time } | null>(null);
+  // THE ZOOM SURVIVES A REBUILD (29 Nov 2026, owner: "the chart are not
+  // zoomable"). Wheel/pinch zoom always worked, but the chart is rebuilt when
+  // any input changes, and callers pass `fills` as a NEW array every render —
+  // so every parent re-render (the context header, the trade-fit panel
+  // loading) snapped the view back to the default window within a second.
+  // Two fixes: rebuild only when fills/events CONTENT changes, and keep the
+  // user's range per symbol/resolution/window and re-apply it after a rebuild.
+  const userRangeRef = useRef<{ key: string; range: { from: number; to: number } } | null>(null);
+  const viewKey = `${symbol}|${resolution}|${timeframe}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fillsStable = useMemo(() => fills, [JSON.stringify(fills ?? [])]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const eventsStable = useMemo(() => events, [JSON.stringify(events ?? [])]);
   const zoomBy = (factor: number) => {
     const ts = chartRef.current?.timeScale();
     const r = ts?.getVisibleLogicalRange();
@@ -171,6 +184,7 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
   };
   const resetView = () => {
     const ts = chartRef.current?.timeScale();
+    userRangeRef.current = null;
     if (!ts) return;
     if (initialRangeRef.current) ts.setVisibleRange(initialRangeRef.current);
     else ts.fitContent();
@@ -490,6 +504,20 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
     if (!renko && ind.sma200) {
       const s = lineSeries(chart, "#b78cff", 1);
       s.setData(smaPoints(candles, 200));
+    }
+    // EMA 20/50 (owner, 29 Nov 2026: "we added 50 and 200 day SMA, dont we
+    // need EMA"). Display only: the SMAs stay the regime lines the backtests
+    // gate on; the EMAs weight recent bars and turn sooner. Dashed so they
+    // never read as the SMA of the same length.
+    if (!renko && ind.ema20) {
+      const s = lineSeries(chart, "#ff9f43", 1);
+      s.applyOptions({ lineStyle: LineStyle.Dashed });
+      s.setData(emaPoints(candles, 20));
+    }
+    if (!renko && ind.ema50) {
+      const s = lineSeries(chart, "#e0b341", 1);
+      s.applyOptions({ lineStyle: LineStyle.Dashed });
+      s.setData(emaPoints(candles, 50));
     }
     if (!renko && ind.vwap && resolution !== "1d") {
       const s = lineSeries(chart, "#4f8cff", 2);
@@ -903,6 +931,14 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
     const fromTs = (lastTs - windowDays * 24 * 3600) as number;
     chart.timeScale().setVisibleRange({ from: fromTs as Time, to: (lastTs + SHIFT * 24 * 3600) as Time });
     initialRangeRef.current = { from: fromTs as Time, to: (lastTs + SHIFT * 24 * 3600) as Time };
+    const saved = userRangeRef.current;
+    if (saved && saved.key === viewKey) chart.timeScale().setVisibleLogicalRange(saved.range);
+    // Remember what the USER does (only after the initial placement settles).
+    let armed = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => { armed = true; }));
+    chart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+      if (armed && r) userRangeRef.current = { key: viewKey, range: { from: r.from, to: r.to } };
+    });
 
     // Repaint the cloud on any pan/zoom + on resize.
     chart.timeScale().subscribeVisibleTimeRangeChange(paintCloud);
@@ -919,7 +955,7 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
       chart.remove();
       chartRef.current = null;
     };
-  }, [series, height, windowDays, entryPrice, entryDate, fills, renko, ind, resolution, events]);
+  }, [series, height, windowDays, entryPrice, entryDate, fillsStable, renko, ind, resolution, eventsStable, viewKey]);
 
   // ---- States ------------------------------------------------------------
   const noData = !loading && !err && (series?.candles?.length ?? 0) === 0;
@@ -1032,6 +1068,8 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
               ["vol", "Vol", "#9ba1ad", "Volume — bottom band, tinted by candle direction", true],
               ["sma50", "SMA50", "#e0b341", "50-bar simple moving average — swing trend", true],
               ["sma200", "SMA200", "#b78cff", "200-bar SMA — the regime floor the backtests gate on", true],
+              ["ema20", "EMA20", "#ff9f43", "20-bar exponential moving average (dashed) — weights recent bars, turns sooner than the SMA; display only", true],
+              ["ema50", "EMA50", "#e0b341", "50-bar EMA (dashed) — compare with the solid SMA50: EMA above SMA = the recent bars are stronger than the average", true],
               ["vwap", "VWAP", "#4f8cff", "Session-anchored VWAP — the intraday value line (intraday resolutions only)", resolution !== "1d"],
               ["rsi", "RSI", "#e0b341", "RSI(14) in its own pane with 30/70 bands", true],
               ["obv", "OBV", "#b78cff", "On-Balance Volume — cumulative signed volume. Compare its SHAPE to price: a new price high without a new OBV high means the move is not funded (MU rallied +30.8% while OBV sat at 71% of its peak).", true],
@@ -1141,7 +1179,7 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
                   );
                 })()}
               </span>
-              {!hover && <span style={{ color: "var(--text-muted)" }}>· hover for any bar · scroll to zoom</span>}
+              {!hover && <span style={{ color: "var(--text-muted)" }}>· hover for any bar · scroll to zoom · double-click to reset</span>}
             </>
           );
         })()}
@@ -1176,7 +1214,8 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
         {/* The chart mounts here; the canvas overlay paints the cloud band on
             top, pointer-events:none so it never blocks the crosshair. autoSize
             makes the chart follow this container as the user drag-resizes it. */}
-        <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
+        <div ref={containerRef} style={{ position: "absolute", inset: 0 }} onDoubleClick={resetView}
+             title="Scroll or pinch to zoom · drag to pan · drag an axis to stretch it · double-click to reset" />
         <canvas
           ref={overlayRef}
           style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
@@ -1244,7 +1283,7 @@ export function CandleIchimokuChart({ symbol, timeframe, resolution = "1d", heig
           ? <>Renko bricks (green up / red down){_brickSize > 0 ? `, each worth ${_brickSize.toFixed(2)} (ATR 14)` : ""}. A brick forms only when price moves a full brick, so the x-axis is bricks, not dates; indicators and markers are hidden.</>
           : <>{resolution === "1d" ? "Daily" : resolution} candles (green up / red down).
               {(() => {
-                const shown = [ind.sma50 && "SMA 50", ind.sma200 && "SMA 200",
+                const shown = [ind.sma50 && "SMA 50", ind.sma200 && "SMA 200", ind.ema20 && "EMA 20", ind.ema50 && "EMA 50",
                   ind.vwap && resolution !== "1d" && "VWAP", ind.vol && "volume",
                   ind.rsi && "RSI 14", ind.obv && "OBV",
                   ind.ich && "Ichimoku 5/32/50 cloud (reference only — no live strategy uses it)"]
@@ -1428,6 +1467,23 @@ function smaPoints(candles: Candle[], n: number): { time: UTCTimestamp; value: n
     sum += candles[i].close;
     if (i >= n) sum -= candles[i - n].close;
     if (i >= n - 1) out.push({ time: toTime(candles[i].timestamp), value: sum / n });
+  }
+  return out;
+}
+
+/** Exponential moving average of closes, seeded with the SMA of the first n
+ *  bars (the standard seed), α = 2/(n+1). */
+export function emaPoints(candles: Candle[], n: number): { time: UTCTimestamp; value: number }[] {
+  const out: { time: UTCTimestamp; value: number }[] = [];
+  if (candles.length < n) return out;
+  const a = 2 / (n + 1);
+  let e = 0;
+  for (let i = 0; i < n; i++) e += candles[i].close;
+  e /= n;
+  out.push({ time: toTime(candles[n - 1].timestamp), value: e });
+  for (let i = n; i < candles.length; i++) {
+    e = a * candles[i].close + (1 - a) * e;
+    out.push({ time: toTime(candles[i].timestamp), value: e });
   }
   return out;
 }
