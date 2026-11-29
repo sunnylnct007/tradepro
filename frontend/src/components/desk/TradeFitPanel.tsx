@@ -82,6 +82,19 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
             </span>
           )}
         </summary>
+        {row.vol && (
+          // IMPLIED vs REALISED for this name (29 Nov 2026): premium is rich
+          // when the options price more movement than the stock has shown.
+          <div style={{ fontSize: 10.5, marginTop: 2,
+                        color: !row.vol.current ? TONE.warn : TONE.dim }}>
+            options: {row.vol.detail}
+            {row.vol.current && row.vol.iv_hv != null && (
+              <b style={{ color: row.vol.iv_hv > 1 ? TONE.ok : TONE.warn }}>
+                {" "}— {row.vol.iv_hv > 1 ? "premium rich vs recent moves" : "premium cheap vs recent moves"}
+              </b>
+            )}
+          </div>
+        )}
         {row.post_earnings?.gap_pct != null && (
           <div style={{ fontSize: 10.5, color: TONE.dim, marginTop: 2 }}>
             last print {row.post_earnings.date}: gap {row.post_earnings.gap_pct > 0 ? "+" : ""}{row.post_earnings.gap_pct}% ({row.post_earnings.sessions_since} sessions ago)
@@ -95,6 +108,7 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
                 : m.note
               : `${m.ticket ?? ""}${m.credit != null ? ` · credit ${m.credit}` : ""} · ${m.note ?? ""}`}
             {m.expected_move_1m != null && <span style={{ color: TONE.dim }}> · 1-month move ±{m.expected_move_1m} ({m.expected_move_basis})</span>}
+            {m.expected_move_1m_implied != null && <span style={{ color: TONE.dim }}> · priced by options ±{m.expected_move_1m_implied} ({m.expected_move_implied_basis})</span>}
           </div>
         )}
         <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 4 }}>

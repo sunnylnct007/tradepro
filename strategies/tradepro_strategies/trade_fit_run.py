@@ -158,6 +158,19 @@ def score(live_art: dict | None, base: str, token: str | None, *, mode: str = "f
         except Exception:  # noqa: BLE001
             return None
 
+    H = {"Authorization": f"Bearer {token}"} if token else {}
+
+    def iv_for(sym: str) -> dict | None:
+        """Latest row of the daily implied-vol store (one GET per name)."""
+        try:
+            r = requests.get(f"{base.rstrip('/')}/api/options/iv-daily/{sym}", params={"days": 10}, headers=H, timeout=(5, 15))
+            rows = r.json() if r.status_code == 200 else []
+            rows = rows if isinstance(rows, list) else (rows.get("rows") or [])
+            rows = [x for x in rows if x.get("iv") is not None]
+            return max(rows, key=lambda x: str(x.get("trade_date"))) if rows else None
+        except Exception:  # noqa: BLE001
+            return None
+
     held = sorted(set(shares) | short_puts)
     extras = extra_symbols(tf_kv)
     try:
@@ -183,7 +196,7 @@ def score(live_art: dict | None, base: str, token: str | None, *, mode: str = "f
                                        "cash_reserve_usd": rg.get("cash_reserve_usd")},
                    income_rows=income_rows, covered_calls=cc, segment_for=cfg.segment_for, segment_share=seg_share,
                    cap_pct=expo.get("cap_pct"), want_for=lambda s: flag_for(s, want), today=today,
-                   last_print_for=last_print_for)
+                   last_print_for=last_print_for, iv_for=iv_for)
     for sym, r in (out.get("symbols") or {}).items():
         etf, src = etf_cache.get(sym, (None, None))
         if src:

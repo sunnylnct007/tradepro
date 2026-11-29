@@ -291,6 +291,69 @@ def expectancy_pct(*, annualized_yield_pct: float | None, dte: int | None,
     }
 
 
+def empirical_spread_ev(closes: list[float], *, spot: float | None, short_strike: float | None,
+                        long_strike: float | None, credit_per_share: float | None, dte: int | None,
+                        short_abs_delta: float | None = None, long_abs_delta: float | None = None) -> dict | None:
+    """What a PUT SPREAD is worth over this name's own history — every
+    overlapping window as long as the option's life, each settled at the
+    spread's real, CAPPED payoff.
+
+    THE REASON THIS EXISTS (29 Nov 2026, agent review item 15). The board's EV
+    was expectancy_pct — the NAKED put's arithmetic, P(breach) × median depth —
+    applied to spreads. DIA 490/462 risked $2,452 for $348: it needs ~88% to
+    break even, yet the board showed "65% expires worthless" and EV +0.64%.
+    A spread's loss stops at width − credit and its partial outcomes sit
+    between; one median depth can say neither.
+
+        payoff per window = credit − min(max(short − S_T, 0), width) − round-trip cost
+        S_T = spot × (1 + that window's return)
+
+    The model's view (1 − |Δshort| worthless, |Δlong| max loss) travels beside
+    it, and the break-even win rate the payoff needs is printed with both.
+    None when history or any leg is missing — no number from a missing term."""
+    if not (closes and spot and short_strike and long_strike and credit_per_share and dte) or long_strike >= short_strike:
+        return None
+    c = [x for x in closes if x and x > 0]
+    span = max(int(round(dte * 252 / 365)), 1)
+    if len(c) < span + 120:
+        return None
+    rets = [(c[i + span] / c[i] - 1.0) for i in range(len(c) - span)]
+    width = short_strike - long_strike
+    cost = credit_per_share * SPREAD_FRAC
+    pays, n_worthless, n_max, = [], 0, 0
+    for r in rets:
+        st = spot * (1.0 + r)
+        loss = min(max(short_strike - st, 0.0), width)
+        n_worthless += st >= short_strike
+        n_max += st <= long_strike
+        pays.append(credit_per_share - loss - cost)
+    n = len(pays)
+    ev_sh = sum(pays) / n
+    max_loss_sh = width - credit_per_share
+    be = max_loss_sh / width * 100 if width > 0 else None          # risk ÷ (risk + credit)
+    p_w = n_worthless / n * 100
+    return {
+        "windows_tested": n, "window_sessions": span,
+        "ev_usd": round(ev_sh * 100, 2),
+        "ev_pct_of_risk": round(ev_sh / max_loss_sh * 100, 2) if max_loss_sh > 0 else None,
+        "p_worthless_hist_pct": round(p_w, 1),
+        "p_max_loss_hist_pct": round(n_max / n * 100, 1),
+        "p_partial_hist_pct": round(100 - p_w - n_max / n * 100, 1),
+        "p_worthless_model_pct": None if short_abs_delta is None else round((1 - short_abs_delta) * 100, 1),
+        "p_max_loss_model_pct": None if long_abs_delta is None else round(long_abs_delta * 100, 1),
+        "breakeven_win_pct": None if be is None else round(be, 1),
+        # WORST-CASE gap: the win rate vs the break-even if every loss were the
+        # full max loss. Negative with a positive EV is normal — most losses are
+        # partial (DIA 490/462, 29 Nov: 84.6% worthless vs 87.6%, 1% max loss,
+        # EV +$162 a contract over 1,355 windows).
+        "edge_vs_worst_case_pts": None if be is None else round(p_w - be, 1),
+        "formula": (f"mean over {n} {span}-session windows of credit {credit_per_share:.2f} − "
+                    f"min(max({short_strike:g} − S_T, 0), {width:g}) − cost {cost:.2f}; S_T = {spot:.2f} × (1 + return)"),
+        "why": ("the spread's own capped payoff over this name's history; a credit-rule or break-even "
+                "shortfall shows here as a negative EV, never as a high 'expires worthless' chance"),
+    }
+
+
 def decision_trace(*, eligible: bool, blocks: list[str], warnings: list[str],
                    cfg, delta: float | None, dte: int, oi: int | None,
                    premium: float | None, strike: float | None,
@@ -2196,6 +2259,13 @@ def _screen_symbol(ib, ib_insync, sym: str, cfg: OptionsRiskConfig, market_open:
             annualized_yield_pct=ann_yield_pct, dte=dte,
             breach_pct=(_hist or {}).get("breach_pct"),
             median_breach_depth_pct=(_hist or {}).get("median_breach_depth_pct")),
+        # A SPREAD is valued at its own capped payoff (item 15, 29 Nov).
+        "spread_expectancy": (empirical_spread_ev(
+            closes, spot=ref_close, short_strike=(spread_econ or {}).get("short_strike"),
+            long_strike=(spread_econ or {}).get("long_strike"),
+            credit_per_share=((spread_econ or {}).get("max_gain_usd") or 0) / 100.0 or None, dte=dte,
+            short_abs_delta=(abs(delta) if delta is not None else None),
+            long_abs_delta=(spread_econ or {}).get("long_abs_delta")) if (spread_econ and closes) else None),
         # Show-your-working: every derived figure with its arithmetic.
         "calcs": explain_calcs(
             symbol=sym, spot=ref_close, strike=strike, premium=premium, dte=dte,

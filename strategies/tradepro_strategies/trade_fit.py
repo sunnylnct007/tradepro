@@ -48,6 +48,7 @@ DEFAULTS = {
     "post_earnings_gap_pct": 4.0,
     "post_earnings_window_sessions": 10,
     "short_history_sessions": 252,
+    "iv_max_age_days": 5,
 }
 
 # Evidence per setup. status: tested (a passed / live study) | policy (the
@@ -150,11 +151,40 @@ def _ceiling(conds: list[dict]) -> int:
     return round(100 * sum(1 for c in conds if c["ok"] is not False) / len(conds)) if conds else 0
 
 
+def vol_read(iv_row: dict | None, hv30: float | None, today: date, max_age_days: int) -> dict:
+    """Implied vs realised for ONE name, from the daily implied-vol store
+    (/api/options/iv-daily — IBKR's 30-day implied vol, field 7283, or the ATM
+    chain capture). Realised = our own HV30 from the golden bars, so the ratio
+    and the HV30 shown elsewhere on the panel are the same number.
+
+    29 Nov 2026: trade fit read IV only from the income scan's row, so for any
+    name outside the scan "implied vol above realised" was blank — and the
+    review agent assumed PANW's options were rich off HV30 67%, while the store
+    held IV 59.6% on 27 Nov: implied BELOW realised. A stale reading (older than
+    max_age_days) is shown with its date and never used as current."""
+    if not iv_row or iv_row.get("iv") is None:
+        return {"iv": None, "hv30": hv30, "iv_hv": None, "as_of": None, "source": None, "current": False,
+                "detail": "no implied-vol reading in the store"}
+    as_of = str(iv_row.get("trade_date") or "")[:10]
+    try:
+        age = (today - date.fromisoformat(as_of)).days
+    except ValueError:
+        age = None
+    iv = float(iv_row["iv"])
+    ratio = round(iv / hv30, 2) if hv30 else None
+    current = age is not None and age <= max_age_days
+    return {"iv": round(iv, 4), "hv30": None if hv30 is None else round(hv30, 4), "iv_hv": ratio, "as_of": as_of,
+            "source": iv_row.get("source"), "current": current, "age_days": age,
+            "detail": (f"IV {iv * 100:.1f}% vs HV30 {hv30 * 100:.1f}% = {ratio}× ({as_of}, {iv_row.get('source')})"
+                       if hv30 else f"IV {iv * 100:.1f}% ({as_of}); no HV30")
+                      + ("" if current else f" — STALE, {age} days old")}
+
+
 def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: dict, qqq_tech: dict,
                  intraday: dict | None, events: list[dict], book: dict, income_row: dict | None,
                  covered_call: dict | None, segment: str | None, segment_share_pct: float | None,
                  cap_pct: float | None, want_flag: str, kv: dict | None, today: date,
-                 last_print: dict | None = None) -> dict:
+                 last_print: dict | None = None, iv_row: dict | None = None) -> dict:
     """Every setup's conditions, score, evidence and block for one symbol.
 
     book: {"shares": float, "short_put_open": bool, "naked_short_puts": int,
@@ -191,6 +221,8 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     out["tech"] = {"close": _r(px), "sma20": _r(tech.get("sma20")), "sma50": _r(tech.get("sma50")), "sma200": _r(tech.get("sma200")),
                    "ret63_pct": _r(tech.get("ret63_pct"), 1), "atr14": _r(tech.get("atr14")), "hv30": _r(tech.get("hv30"), 3),
                    "vol_x20": _r(tech.get("vol_x20"), 2), "high60": _r(tech.get("high60")), "low20": _r(tech.get("low20"))}
+    vol = vol_read(iv_row, tech.get("hv30"), today, int(s["iv_max_age_days"]))
+    out["vol"] = vol
     ab50, ab200 = _above(tech, "sma50"), _above(tech, "sma200")
     sector_ok = _above(etf_tech, "sma50") if not etf_tech.get("error") else None
     spy200 = _above(spy_tech, "sma200") if not spy_tech.get("error") else None
@@ -226,10 +258,13 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     # call spread at resistance
     near_res = None if tech.get("high60") is None else (px >= tech["high60"] * (1 - s["resistance_within_pct"] / 100) or ab50 is False)
     ivhv = (income_row or {}).get("iv_hv_ratio")
+    ivhv_detail = f"IV/HV {ivhv} (income scan)" if ivhv is not None else None
+    if ivhv is None and vol["current"] and vol["iv_hv"] is not None:
+        ivhv, ivhv_detail = vol["iv_hv"], vol["detail"]
     uncovered = (covered_call or {}).get("uncovered_shares", shares)
     setups["call_spread_resistance"] = {"conditions": [
         _c("at a 60-day high or below the 50-day", near_res, f"close {_f(px)}, 60-day high {_f(tech.get('high60'))}, 50-day {_f(tech.get('sma50'))}"),
-        _c("implied vol above realised", None if ivhv is None else ivhv > 1.0, f"IV/HV {ivhv}" if ivhv is not None else "IV/HV from the income scan row"),
+        _c("implied vol above realised", None if ivhv is None else ivhv > 1.0, ivhv_detail or vol["detail"]),
         _c("not a name held long without cover", not (shares > 0 and (uncovered or 0) >= 100), f"{shares:g} shares, {uncovered or 0:g} uncovered"),
         no_event]}
 
@@ -336,7 +371,7 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     out["undecided"] = None if und is None else {
         "setup": und["setup"], "score": und["score"], "ceiling": und["ceiling"],
         "unchecked": [f"{c['label']} ({c['detail'].removeprefix('no data — ')})" for c in und["conditions"] if c["ok"] is None]}
-    out["maths"] = trade_maths(best["setup"], tech, s, income_row=income_row, covered_call=covered_call) if best else None
+    out["maths"] = trade_maths(best["setup"], tech, s, income_row=income_row, covered_call=covered_call, vol=vol) if best else None
 
     def tag(r):
         if r["blocked"]:
@@ -360,13 +395,18 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     return out
 
 
-def trade_maths(setup: str, tech: dict, s: dict, *, income_row: dict | None, covered_call: dict | None) -> dict:
+def trade_maths(setup: str, tech: dict, s: dict, *, income_row: dict | None, covered_call: dict | None,
+                vol: dict | None = None) -> dict:
     """Entry, closing-level stop, target, reward:risk, expected move, size,
     max loss and the £1k-minimum check — for the best-fit setup."""
     px = tech["close"]
     hv = tech.get("hv30")
     exp_move = round(px * hv * math.sqrt(21 / 252), 2) if hv else None
     base = {"expected_move_1m": exp_move, "expected_move_basis": "HV30 × √(21/252) — realised, not implied"}
+    if vol and vol.get("current") and vol.get("iv"):
+        # What the OPTIONS price as a 1-month move, beside what the stock did.
+        base["expected_move_1m_implied"] = round(px * vol["iv"] * math.sqrt(21 / 252), 2)
+        base["expected_move_implied_basis"] = f"IV {vol['iv'] * 100:.1f}% × √(21/252) ({vol['as_of']})"
     if setup in ("income_put_spread",) and income_row:
         return {**base, "kind": "option", "ticket": f"{income_row.get('expiry')} {income_row.get('short_strike')}/{income_row.get('long_strike')}P",
                 "credit": income_row.get("credit_mid"), "max_loss_gbp": income_row.get("max_loss_gbp"),
@@ -484,7 +524,8 @@ def build(symbols: list[str], *, kv: dict | None, held_first: list[str], bars_fo
           covered_calls: dict[str, dict], segment_for: Callable[[str], Optional[str]],
           segment_share: dict[str, float], cap_pct: float | None, want_for: Callable[[str], str],
           today: date | None = None, clock=time.monotonic,
-          last_print_for: Callable[[str, object], Optional[dict]] | None = None) -> dict:
+          last_print_for: Callable[[str, object], Optional[dict]] | None = None,
+          iv_for: Callable[[str], Optional[dict]] | None = None) -> dict:
     s = settings(kv)
     today = today or date.today()
     t0 = clock()
@@ -511,7 +552,8 @@ def build(symbols: list[str], *, kv: dict | None, held_first: list[str], bars_fo
                 intraday=intraday_for(sym), events=events_for(sym), book=book_for(sym), income_row=income_rows.get(sym),
                 covered_call=covered_calls.get(sym), segment=seg, segment_share_pct=segment_share.get(seg) if seg else None,
                 cap_pct=cap_pct, want_flag=want_for(sym), kv=kv, today=today,
-                last_print=last_print_for(sym, df_cache.get(sym)) if last_print_for else None)
+                last_print=last_print_for(sym, df_cache.get(sym)) if last_print_for else None,
+                iv_row=iv_for(sym) if iv_for else None)
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
             scored[sym] = {"symbol": sym, "error": f"{exc}"[:200], "setups": [], "best_fit": None,
                            "banner": f"{sym}: not scored — {str(exc)[:120]}"}
