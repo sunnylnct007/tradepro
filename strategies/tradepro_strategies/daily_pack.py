@@ -131,7 +131,7 @@ def build_pack(*, live: dict | None, trade_fit: dict | None, income_scan: dict |
             continue
         best = next((x for x in r.get("setups") or [] if x.get("setup") == r.get("best_fit")), None)
         symbols.append({"symbol": s, "held": s in held, "as_of": r.get("as_of"), "tech": r.get("tech"),
-                        "sector_regime": r.get("sector_regime"), "segment": r.get("segment"), "history": r.get("history"),
+                        "sector_regime": r.get("sector_regime"), "segment": r.get("segment"), "history": r.get("history"), "vol": r.get("vol"),
                         "best_fit": r.get("best_fit"), "best_fit_score": best.get("score") if best else None, "undecided": r.get("undecided"),
                         "blocked": [f"{x['label']}: {x['blocked']}" for x in r.get("setups") or [] if x.get("blocked")],
                         "post_earnings": r.get("post_earnings"), "banner": r.get("banner")})

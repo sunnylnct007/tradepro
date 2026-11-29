@@ -180,6 +180,17 @@ export function ActionBoard() {
           // something other than what the engine decided.
           const econ = c.economics ?? null;
           const isSpread = c.structure === "BULL_PUT_SPREAD";
+          // A SPREAD IS VALUED AT ITS OWN CAPPED PAYOFF (agent item 15, 29 Nov
+          // 2026): the naked-put EV above showed DIA +0.64% on a spread that
+          // needs ~88% to break even. The server's spread_expectancy settles
+          // every historical window at the spread's real payoff.
+          const sx = isSpread ? c.spread_expectancy ?? null : null;
+          if (isSpread) {
+            ev = sx?.ev_pct_of_risk ?? null;
+            basis = sx
+              ? `${sx.formula} = $${fmt(sx.ev_usd)} a contract (${fmt(sx.ev_pct_of_risk)}% of max loss)`
+              : "spread EV unavailable — history or a leg missing";
+          }
           // Max loss first. On a card whose job is "what do I do today", the
           // number that decides whether to do it is what you can lose — the
           // credit is the reason you are tempted, not the reason you are safe.
@@ -228,10 +239,15 @@ export function ActionBoard() {
             // the agent checked by hand — credit vs the owner's minimum, and
             // the win rate the payoff needs — and NAME the macro events.
             why: [
-              sc.assignment_prob_pct != null
+              sx
+                ? `history: ${fmt(sx.p_worthless_hist_pct, 0)}% worthless, ${fmt(sx.p_max_loss_hist_pct, 0)}% max loss`
+                  + (sx.p_worthless_model_pct != null ? ` (model ${fmt(sx.p_worthless_model_pct, 0)}%)` : "")
+                  + ` · break-even ${fmt(sx.breakeven_win_pct, 0)}% only if every loss were the full max loss`
+                : null,
+              sx ? null : sc.assignment_prob_pct != null
                 ? `${fmt(100 - sc.assignment_prob_pct, 0)}% chance it expires worthless`
                 : "assignment odds unavailable",
-              econ && !econ.unbounded && econ.max_loss_usd + econ.max_gain_usd > 0
+              !sx && econ && !econ.unbounded && econ.max_loss_usd + econ.max_gain_usd > 0
                 ? `needs ${fmt((econ.max_loss_usd / (econ.max_loss_usd + econ.max_gain_usd)) * 100, 0)}% to break even at max loss`
                 : null,
               c.income_gate?.credit_to_width != null
@@ -432,7 +448,7 @@ function Line({ a, onBuild }: { a: Act; onBuild?: () => void }) {
       <span style={{ fontSize: 13 }}>{a.detail}</span>
       {a.ev != null && (
         <span style={{ fontSize: 12, color: TONE.ok }} title={a.evBasis}>
-          EV +{fmt(a.ev)}%
+          EV {a.ev > 0 ? "+" : ""}{fmt(a.ev)}%
         </span>
       )}
       {a.notes.map((n) => (

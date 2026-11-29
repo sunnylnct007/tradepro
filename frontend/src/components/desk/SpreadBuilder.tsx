@@ -180,6 +180,17 @@ export function SpreadBuilder({
   const spot = chain?.spot ?? null;
   const shortItm = shortK != null && spot != null && shortK > spot;
   const wide = [shortLeg, longLeg].map(spreadPct).filter((x): x is number => x != null && x > 15);
+  // ODDS (29 Nov 2026): the model's chance from the legs' deltas, beside the
+  // win rate the payoff needs. |Δ| ≈ the chance a leg finishes in the money —
+  // risk-neutral, not a forecast — so the short leg's |Δ| is the chance of any
+  // loss and the long leg's |Δ| the chance of the full max loss.
+  const pWorthless = shortLeg?.delta != null ? (1 - Math.abs(shortLeg.delta)) * 100 : null;
+  const pMaxLoss = longLeg?.delta != null && longK != null ? Math.abs(longLeg.delta) * 100 : null;
+  // FILL RANGE: the bid/ask credit fills now; the mid is the best case. The
+  // working limit starts at the mid and steps toward the bid/ask.
+  const midCredit = eMid && eMid.maxGain > 0 ? eMid.maxGain : null;
+  const beAtMid = eMid && !eMid.unbounded && eMid.maxLoss + eMid.maxGain > 0 && eMid.maxGain > 0
+    ? (eMid.maxLoss / (eMid.maxLoss + eMid.maxGain)) * 100 : null;
   const breakevenWinPct = e && !e.unbounded && e.maxLoss + e.maxGain > 0
     ? (e.maxLoss / (e.maxLoss + e.maxGain)) * 100 : null;
 
@@ -363,6 +374,15 @@ export function SpreadBuilder({
                   <Row label="Capital held" v={usd(e.capital)} />
                   <Row label="Return on risk" v={`${(e.ror * 100).toFixed(1)}%`}
                        tone={e.ror >= 0.2 ? TONE.ok : TONE.warn} />
+                  {pWorthless != null && (
+                    <Row label="Chance it expires worthless (model)" v={`${pWorthless.toFixed(0)}%`}
+                         tone={breakevenWinPct != null ? (pWorthless > breakevenWinPct ? TONE.ok : TONE.bad) : undefined}
+                         note={`1 − |Δ| of the ${shortK} put${pMaxLoss != null ? ` · full max loss ${pMaxLoss.toFixed(0)}% (|Δ| of the ${longK})` : ""} · risk-neutral, not a forecast`} />
+                  )}
+                  {midCredit != null && e && (
+                    <Row label="Fill range" v={`${usd(e.maxGain)} → ${usd(midCredit)}`}
+                         note={`bid/ask fills now · mid is the best case${beAtMid != null ? ` (needs ${beAtMid.toFixed(0)}% at the mid)` : ""} · start the limit at the mid, step toward the bid/ask`} />
+                  )}
                   {breakevenWinPct != null && (
                     <Row label="Needs to expire worthless" v={`${breakevenWinPct.toFixed(0)}% of the time`}
                          note="to break even if every loss is the full max loss" />
