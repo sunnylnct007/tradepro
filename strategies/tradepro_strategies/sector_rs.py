@@ -72,6 +72,13 @@ SECTOR_ETF: dict[str, str] = {
 #: Curated per-symbol override map — avoids an extra yfinance call for
 #: the most commonly analysed names.  Symbols are uppercase.
 SYMBOL_SECTOR_ETF: dict[str, str] = {
+    # Held / watched names that had NO entry and fell back to SPY (29 Nov 2026,
+    # agent feedback: "it compares CRDO against SPY instead of the chip ETF").
+    # Chips, memory and storage → SOXX (the one chip benchmark this map uses);
+    # AI hardware / cloud / data-centre names → XLK; software → IGV; brokers → XLF.
+    "CRDO": "SOXX", "MRVL": "SOXX", "SKHY": "SOXX", "SNDK": "SOXX", "STX": "SOXX", "WDC": "SOXX",
+    "DELL": "XLK", "SMCI": "XLK", "ANET": "XLK", "CRWV": "XLK", "APLD": "XLK",
+    "ORCL": "IGV", "MDB": "IGV", "HOOD": "XLF",
     # Semis
     "NVDA": "SOXX", "MU": "SOXX", "AMD": "SOXX", "INTC": "SOXX",
     "TSM": "SOXX", "ASML": "SOXX", "AVGO": "SOXX", "KLAC": "SOXX",

@@ -229,3 +229,26 @@ def test_names_outside_the_harvest_scope_are_listed_not_scored(monkeypatch):
     assert "ASML" in out["not_harvested"] and "ASML" not in seen["universe"]
     assert "AAPL" in seen["universe"] and "SPY" in seen["universe"]
     assert seen["held"] == ["HELDX"] and out["held_not_harvested"] == ["HELDX"]
+
+
+def test_a_store_behind_the_market_says_so_instead_of_calling_its_last_day_the_last_session():
+    """Agent, 29 Nov: 'it says the last session was 23 November, when it was 27 November'."""
+    stale = {"session": "2026-11-23", "live": False, "store_behind": True, "last_market_session": "2026-11-27",
+             "gap_pct": 1.0, "day_pct": 1.0, "above_vwap": True}
+    out = _score("CRDO", T["UP"], T["ETFUP"], book=dict(BOOK0, shares=500), intraday=stale,
+                 cc={"status": "PROPOSE", "uncovered_shares": 500})
+    gap = _setup(out, "intraday")["conditions"][0]
+    assert "5-minute bars stop at 2026-11-23 — the last session was 2026-11-27" in gap["detail"]
+    assert "last session was 2026-11-27" in _setup(out, "covered_call")["conditions"][1]["detail"]
+
+
+def test_intraday_read_flags_a_store_behind_the_exchange_calendar():
+    from datetime import datetime, timezone
+    rows = []
+    for d in pd.bdate_range(end=pd.Timestamp("2026-11-23"), periods=3):
+        for i in range(6):
+            t = pd.Timestamp(d.date()).tz_localize("America/New_York") + pd.Timedelta(hours=9, minutes=30 + 5 * i)
+            rows.append((t.tz_convert("UTC"), 100.0, 100.2, 99.8, 100.0, 1000.0))
+    df = pd.DataFrame(rows, columns=["t", "open", "high", "low", "close", "volume"]).set_index("t")
+    r = TF.intraday_read("X", load=lambda s, res, lookback_days: df, now=datetime(2026, 11, 29, 12, tzinfo=timezone.utc))
+    assert r["session"] == "2026-11-23" and r["store_behind"] is True and r["last_market_session"] == "2026-11-27"
