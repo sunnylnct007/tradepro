@@ -119,3 +119,13 @@ Account figures are left out on purpose.
 19. **The FOMC is not named on the rows.** Every 21–34-day row crosses the 9 Dec FOMC
     and the 10 Dec CPI. Show the events on each row (the `get_events` names already
     exist).
+
+## E. Progress tracker target (owner decision, 29 Nov)
+
+20. **Monthly income target: £3,000.** That is covered-call premium plus realised
+    put-spread profit, net of realised spread losses.
+    - Add `income_target_gbp_month` as an owner input.
+    - The tracker (review item 9) shows this month's booked income against it.
+    - Show a split row: covered calls vs spreads.
+    - Show the count and total of realised losses beside it, so a month that hits
+      target by taking large losses is visible.
