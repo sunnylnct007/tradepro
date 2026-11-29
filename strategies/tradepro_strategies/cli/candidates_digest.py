@@ -103,6 +103,10 @@ def gather(base: str, token: str | None, now: _dt.datetime | None = None
                 problems.append(f"{label}: HTTP {r.status_code}")
                 continue
             art = (r.json() or {}).get("artifact") or {}
+            if art.get("parked"):
+                # PARKED by config (settings-kv parked_feeds) — not a dead
+                # producer, so not a problem line and no rows.
+                continue
             v2 = art.get("candidates_v2")
             if v2 is None:
                 # Not an error — the producer has not run since Phase 3. Say so

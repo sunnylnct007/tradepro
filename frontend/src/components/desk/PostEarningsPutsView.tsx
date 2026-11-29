@@ -73,6 +73,18 @@ export function PostEarningsPutsView() {
 
   if (err) return <div style={{ padding: 16, color: TONE.bad }}>Screen unavailable: {err}</div>;
   if (!art) return <div style={{ padding: 16, color: "var(--text-dim)" }}>Loading…</div>;
+  // PARKED BY CONFIG (settings-kv parked_feeds, Nov 2026 review "cut or park"):
+  // no candidates are shown — ONLY SHOW WHAT WE CAN TRUST, and a parked feed
+  // is not a current one. The reason and how to revive it are stated.
+  if (art.parked) return (
+    <div style={{ padding: 16, fontSize: 13.5, lineHeight: 1.5 }}>
+      <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>Post-earnings puts — parked</h2>
+      <div>Parked since {art.parked_since}: {art.parked_reason}</div>
+      <div style={{ color: "var(--text-muted)", marginTop: 6 }}>
+        The forward record still accrues (MCP get_candidate_log). To revive: {art.revive}.
+      </div>
+    </div>
+  );
 
   const m: Market = art.market || { ok: null, reason: "unknown" };
   const cands: Row[] = art.candidates || [];

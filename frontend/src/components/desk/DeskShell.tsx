@@ -29,7 +29,8 @@
  * single column with a bottom tab bar; the right rail (passed by the page)
  * stacks below the main area via the page's own grid.
  */
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { api } from "../../api/client";
 import { NavLink } from "react-router-dom";
 import { SHELL_BG, BAR_BG, RAIL_BG, SEP, useIsMobile } from "./shellTheme";
 import { SymbolSearch } from "./SymbolSearch";
@@ -46,7 +47,25 @@ type NavEntry = {
   view?: DeskView;     // present → switches the in-page work-area view
   to?: string;         // present → real route link (Settings only)
   title: string;       // tooltip
+  /** A candidate feed that can be PARKED by config (settings-kv
+   *  parked_feeds): when its published artifact says parked, the entry leaves
+   *  the rail — a stopped feed loses its screen (14 Nov ruling). */
+  feed?: string;
 };
+
+/** Rail entries whose feed is parked. Fetched once per mount; on a failed
+ *  read the entry stays (the view itself then states what it found). */
+function useParkedViews(): Set<string> {
+  const [parked, setParked] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    api.postEarningsPuts()
+      .then((r) => { if (live && r?.artifact?.parked) setParked(new Set(["post-earnings-puts"])); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  return parked;
+}
 
 // Rail items. Portfolio / Watchlist / Quote / Screeners / News are in-page
 // views; Settings is a route (/settings exists). Layouts is a disabled stub
@@ -189,7 +208,7 @@ const NAV: NavEntry[] = [
   // It was reachable only by typing the URL, which is its own reliability
   // problem: the owner asked where the candidates were and the honest answer
   // was "nowhere you can click".
-  { key: "puts", label: "Puts", icon: "🅿", view: "post-earnings-puts", tier: "unproven",
+  { key: "puts", label: "Puts", icon: "🅿", view: "post-earnings-puts", tier: "unproven", feed: "post_earnings_puts",
     title: "Post-earnings puts — passed 8/8 gates with a NAMED weak pass (W6 on nine events). No forward-test evidence yet; not funded." },
   // RESTORED 31 Aug 2026. OptionsDesk has been built and routed to
   // view==="options" the whole time, but lost its rail entry when the desk was
@@ -333,6 +352,8 @@ function AccountChip() {
 
 /** Left icon-nav rail (desktop). Active item: blue + left accent bar. */
 function LeftRail({ active, onSelect }: { active: DeskView; onSelect: (v: DeskView) => void }) {
+  const parked = useParkedViews();
+  const nav = NAV.filter((n) => !(n.feed && n.view && parked.has(n.view)));
   return (
     <nav
       style={{
@@ -345,7 +366,7 @@ function LeftRail({ active, onSelect }: { active: DeskView; onSelect: (v: DeskVi
         paddingTop: 8,
       }}
     >
-      {NAV.map((n) => (
+      {nav.map((n) => (
         <RailItem key={n.key} entry={n} active={active} onSelect={onSelect} />
       ))}
       <div style={{ marginTop: "auto", paddingBottom: 8 }}>
@@ -406,7 +427,8 @@ function RailItem({
 
 /** Bottom tab bar (mobile). Same items, horizontal, fixed to viewport. */
 function BottomTabBar({ active, onSelect }: { active: DeskView; onSelect: (v: DeskView) => void }) {
-  const items = [...NAV, SETTINGS];
+  const parked = useParkedViews();
+  const items = [...NAV.filter((n) => !(n.feed && n.view && parked.has(n.view))), SETTINGS];
   return (
     <nav
       style={{
