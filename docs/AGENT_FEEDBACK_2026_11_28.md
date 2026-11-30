@@ -83,3 +83,49 @@ Account figures are left out on purpose.
 - The cash calendar shows December assignments reducing January's free cash.
 - `earnings_moves SNOW` returns at least 10 moves.
 - `fomc_stress` and `covered_calls` return data.
+
+## D. Income scan board (owner screenshot, 29 Nov) and trade-fit coverage
+
+13. **Leaders are missed.** PANW, at its highest close since the 17 Nov report
+    (+10% and +6% on 3–5× volume, holding up while XLK is 11% off its high), was not
+    on the board. `trade_fit` refused it ("not in the scored list"). Two fixes:
+    - `trade_fit` scores any symbol asked for.
+    - The income scan adds a relative-strength feed: names above their 20-day average
+      while their sector ETF is below its 50-day, after earnings, with no event inside
+      45 days.
+14. **A naked put is on the board.** "SELL A PUT IWM 265 … risk $26,140 (NO floor)"
+    breaks the defined-risk rule. A row with no long leg is not shown as a trade.
+    "max loss not priced" rows (NVDA, ORCL, COST, MSFT) are the same case: until the
+    long leg is priced, show "not priced — no trade".
+15. **The EV does not agree with the chance shown.** For a spread, the breakeven
+    probability is risk ÷ (risk + credit). Examples:
+    - DIA 490/462: $2,452 risk against $348 credit needs about 88% to break even. The
+      board shows 65% "expires worthless" and EV +0.64%.
+    - MS: needs about 89%, shows 62%.
+    - UNH: needs about 85%, shows 65%.
+
+    Either the EV model counts partial outcomes it doesn't show, or it's wrong. Show
+    the breakeven probability next to the chance, and print the EV's inputs.
+16. **Credit-rule failures still appear.** MS (13% of width), DIA (14%), UNH (18%),
+    CVX and GOOGL (20%) are below the owner's 20–25% (index / low-vol) and ⅓ (volatile)
+    minimums. Rows that fail the owner's class minimum go below a "fails owner rule"
+    divider, not in the main list.
+17. **Rows the book already blocks still show.** NVDA (semis segment over its cap),
+    GOOGL/GOOG ("no more of this name") and ORCL (held) should read BLOCKED with the
+    reason, as `trade_fit` already does.
+18. **Payoffs that are too small.** INTC 50/48 ($48 credit) is below the owner's
+    minimum worthwhile trade. Add a minimum credit in dollars per trade (owner input)
+    and hide rows below it.
+19. **The FOMC is not named on the rows.** Every 21–34-day row crosses the 9 Dec FOMC
+    and the 10 Dec CPI. Show the events on each row (the `get_events` names already
+    exist).
+
+## E. Progress tracker target (owner decision, 29 Nov)
+
+20. **Monthly income target: £3,000.** That is covered-call premium plus realised
+    put-spread profit, net of realised spread losses.
+    - Add `income_target_gbp_month` as an owner input.
+    - The tracker (review item 9) shows this month's booked income against it.
+    - Show a split row: covered calls vs spreads.
+    - Show the count and total of realised losses beside it, so a month that hits
+      target by taking large losses is visible.
