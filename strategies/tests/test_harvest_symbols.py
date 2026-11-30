@@ -40,6 +40,8 @@ def universe_of(tmp_path, monkeypatch):
         import tradepro_strategies.universe as _u
         monkeypatch.setattr(_u, "WHEEL_SLEEVE", ())
         monkeypatch.setattr(_u, "MARKET_GAUGES", ())
+        monkeypatch.setattr(_u, "BENCHMARK_EXTRAS", ())   # benchmark union tested elsewhere
+        monkeypatch.setattr(_u, "_sector_benchmarks", lambda: set())
         return p
     return _make
 
@@ -152,3 +154,14 @@ def test_a_few_dropped_names_are_still_kept_fresh(tmp_path, universe_of, monkeyp
     root = _store(tmp_path, ["AAA", "BBB", "DROPPED1", "DROPPED2"])
     got = harvest_symbols(root)
     assert got == ["AAA", "BBB", "DROPPED1", "DROPPED2"]
+
+
+def test_every_sector_benchmark_is_harvested_whatever_its_flag():
+    """IGV — the software benchmark and a segment hedge — was never harvested,
+    so every software comparison read nothing (29 Nov 2026)."""
+    import tradepro_strategies.universe as U
+    syms = set(U.harvest_symbols())
+    from tradepro_strategies.sector_rs import SECTOR_ETF
+    assert {"IGV", "SOXX", "SMH", "IWM", "SPY", "QQQ"} <= syms
+    assert {e for e in SECTOR_ETF.values() if U._instrument_ok(e)[0]} <= syms
+    assert not any(s.endswith("-USD") for s in syms)

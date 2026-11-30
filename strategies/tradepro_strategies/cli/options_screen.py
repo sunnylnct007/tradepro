@@ -291,6 +291,69 @@ def expectancy_pct(*, annualized_yield_pct: float | None, dte: int | None,
     }
 
 
+def empirical_spread_ev(closes: list[float], *, spot: float | None, short_strike: float | None,
+                        long_strike: float | None, credit_per_share: float | None, dte: int | None,
+                        short_abs_delta: float | None = None, long_abs_delta: float | None = None) -> dict | None:
+    """What a PUT SPREAD is worth over this name's own history — every
+    overlapping window as long as the option's life, each settled at the
+    spread's real, CAPPED payoff.
+
+    THE REASON THIS EXISTS (29 Nov 2026, agent review item 15). The board's EV
+    was expectancy_pct — the NAKED put's arithmetic, P(breach) × median depth —
+    applied to spreads. DIA 490/462 risked $2,452 for $348: it needs ~88% to
+    break even, yet the board showed "65% expires worthless" and EV +0.64%.
+    A spread's loss stops at width − credit and its partial outcomes sit
+    between; one median depth can say neither.
+
+        payoff per window = credit − min(max(short − S_T, 0), width) − round-trip cost
+        S_T = spot × (1 + that window's return)
+
+    The model's view (1 − |Δshort| worthless, |Δlong| max loss) travels beside
+    it, and the break-even win rate the payoff needs is printed with both.
+    None when history or any leg is missing — no number from a missing term."""
+    if not (closes and spot and short_strike and long_strike and credit_per_share and dte) or long_strike >= short_strike:
+        return None
+    c = [x for x in closes if x and x > 0]
+    span = max(int(round(dte * 252 / 365)), 1)
+    if len(c) < span + 120:
+        return None
+    rets = [(c[i + span] / c[i] - 1.0) for i in range(len(c) - span)]
+    width = short_strike - long_strike
+    cost = credit_per_share * SPREAD_FRAC
+    pays, n_worthless, n_max, = [], 0, 0
+    for r in rets:
+        st = spot * (1.0 + r)
+        loss = min(max(short_strike - st, 0.0), width)
+        n_worthless += st >= short_strike
+        n_max += st <= long_strike
+        pays.append(credit_per_share - loss - cost)
+    n = len(pays)
+    ev_sh = sum(pays) / n
+    max_loss_sh = width - credit_per_share
+    be = max_loss_sh / width * 100 if width > 0 else None          # risk ÷ (risk + credit)
+    p_w = n_worthless / n * 100
+    return {
+        "windows_tested": n, "window_sessions": span,
+        "ev_usd": round(ev_sh * 100, 2),
+        "ev_pct_of_risk": round(ev_sh / max_loss_sh * 100, 2) if max_loss_sh > 0 else None,
+        "p_worthless_hist_pct": round(p_w, 1),
+        "p_max_loss_hist_pct": round(n_max / n * 100, 1),
+        "p_partial_hist_pct": round(100 - p_w - n_max / n * 100, 1),
+        "p_worthless_model_pct": None if short_abs_delta is None else round((1 - short_abs_delta) * 100, 1),
+        "p_max_loss_model_pct": None if long_abs_delta is None else round(long_abs_delta * 100, 1),
+        "breakeven_win_pct": None if be is None else round(be, 1),
+        # WORST-CASE gap: the win rate vs the break-even if every loss were the
+        # full max loss. Negative with a positive EV is normal — most losses are
+        # partial (DIA 490/462, 29 Nov: 84.6% worthless vs 87.6%, 1% max loss,
+        # EV +$162 a contract over 1,355 windows).
+        "edge_vs_worst_case_pts": None if be is None else round(p_w - be, 1),
+        "formula": (f"mean over {n} {span}-session windows of credit {credit_per_share:.2f} − "
+                    f"min(max({short_strike:g} − S_T, 0), {width:g}) − cost {cost:.2f}; S_T = {spot:.2f} × (1 + return)"),
+        "why": ("the spread's own capped payoff over this name's history; a credit-rule or break-even "
+                "shortfall shows here as a negative EV, never as a high 'expires worthless' chance"),
+    }
+
+
 def decision_trace(*, eligible: bool, blocks: list[str], warnings: list[str],
                    cfg, delta: float | None, dte: int, oi: int | None,
                    premium: float | None, strike: float | None,
@@ -2196,6 +2259,13 @@ def _screen_symbol(ib, ib_insync, sym: str, cfg: OptionsRiskConfig, market_open:
             annualized_yield_pct=ann_yield_pct, dte=dte,
             breach_pct=(_hist or {}).get("breach_pct"),
             median_breach_depth_pct=(_hist or {}).get("median_breach_depth_pct")),
+        # A SPREAD is valued at its own capped payoff (item 15, 29 Nov).
+        "spread_expectancy": (empirical_spread_ev(
+            closes, spot=ref_close, short_strike=(spread_econ or {}).get("short_strike"),
+            long_strike=(spread_econ or {}).get("long_strike"),
+            credit_per_share=((spread_econ or {}).get("max_gain_usd") or 0) / 100.0 or None, dte=dte,
+            short_abs_delta=(abs(delta) if delta is not None else None),
+            long_abs_delta=(spread_econ or {}).get("long_abs_delta")) if (spread_econ and closes) else None),
         # Show-your-working: every derived figure with its arithmetic.
         "calcs": explain_calcs(
             symbol=sym, spot=ref_close, strike=strike, premium=premium, dte=dte,
@@ -2420,6 +2490,53 @@ def _maybe_send_wheel_email(payload: dict, prev_payload: dict | None) -> bool:
         except Exception:  # noqa: BLE001
             pass
         return False
+
+
+def _apply_income_gates(rows: list[dict], *, judge=None, ctx=None) -> dict:
+    """ONE DEFINITION OF A PUT SPREAD WORTH TAKING (owner ruling 29 Nov 2026:
+    "route it through the income engine"). The board chose strikes under its
+    own rules and showed a naked IWM put, 13–20% credits against the owner's
+    20%/⅓ rule, names past the sector cap and on the no-more list, and spreads
+    across the 9 Dec FOMC without naming it (agent feedback items 13–19).
+    Every eligible row now passes `income_spreads.judge_spread` — the same
+    gates the income scan applies — or stops being eligible, with the engine's
+    reason on the row. Rows whose max loss is not priced are not candidates."""
+    from .. import income_spreads as I
+    if judge is None or ctx is None:
+        from .push_to_api import load_credentials
+        base, tok = load_credentials()
+        ctx = ctx or I.scan_context(base, tok or "")
+        judge = judge or (lambda sym, exp, k, lk: I.judge_spread(base, tok or "", sym, exp, k, lk, ctx))
+    seen = {"judged": 0, "passed": 0, "rejected": 0, "unpriced": 0}
+    for r in rows:
+        if not r.get("eligible"):
+            continue
+        econ = r.get("economics") or {}
+        exp = str(r.get("expiry") or "")[:10]
+        if not econ:
+            r["eligible"] = False
+            r.setdefault("blocks", []).append("income_rules: max loss not priced — not a candidate until it is")
+            seen["unpriced"] += 1
+            continue
+        k, lk = econ.get("short_strike") or r.get("suggested_strike"), econ.get("long_strike")
+        try:
+            v = judge(r["symbol"], exp, float(k), float(lk) if lk is not None else None)
+        except Exception as exc:  # noqa: BLE001 — a judge failure is not a pass
+            v = {"rejected": [f"income engine could not judge it: {str(exc)[:120]}"], "warnings": []}
+        seen["judged"] += 1
+        r["income_gate"] = {k_: v.get(k_) for k_ in ("rejected", "warnings", "credit_mid", "credit_natural", "credit_to_width",
+                                                     "credit_rule_owner", "p_full_profit_iv", "p_max_loss_iv", "contracts",
+                                                     "max_loss_gbp", "score", "events", "instruction_hint")}
+        if v.get("rejected"):
+            r["eligible"] = False
+            r.setdefault("blocks", []).extend(f"income_rules: {x}" for x in v["rejected"])
+            seen["rejected"] += 1
+        else:
+            seen["passed"] += 1
+        for w in v.get("warnings") or []:
+            if str(w).startswith(("macro_event_inside_expiry", "below_owner_credit_rule")):
+                r.setdefault("warnings", []).append(w)
+    return dict(seen, live_book_read=bool((ctx or {}).get("live_book_read")))
 
 
 def _strategy_board(rows: list[dict]) -> dict:
@@ -3013,6 +3130,16 @@ def run_screen(symbols: list[str] | None = None) -> dict:
         if connected:
             ib.disconnect()
 
+    # Every eligible row through the income engine's gates — one definition.
+    try:
+        income_gates = _apply_income_gates(rows)
+    except Exception as exc:  # noqa: BLE001 — said on the payload, and nothing stays eligible unjudged
+        income_gates = {"error": f"income engine unavailable — nothing is eligible: {str(exc)[:160]}"}
+        for r in rows:
+            if r.get("eligible"):
+                r["eligible"] = False
+                r.setdefault("blocks", []).append("income_rules: the income engine could not judge this row")
+
     # Crown the single BEST eligible CSP: highest annualised yield, GREEN
     # preferred over YELLOW as a tiebreak. NEVER crown a non-eligible name —
     # if nothing clears every gate, best_symbol is None (no false "best").
@@ -3038,6 +3165,7 @@ def run_screen(symbols: list[str] | None = None) -> dict:
         "gateway_available": connected,
         "candidates": rows,
         "best_symbol": best["symbol"] if best else None,
+        "income_gates": income_gates,
         "eligible_count": len(eligible_rows),
         "short_eligible": short_eligible,
         "data_health": data_health,

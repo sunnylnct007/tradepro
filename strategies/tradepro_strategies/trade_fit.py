@@ -45,6 +45,10 @@ DEFAULTS = {
     "min_target_gbp": 1000,
     "fx_gbp_per_usd": 0.79,
     "budget_seconds": 240,
+    "post_earnings_gap_pct": 4.0,
+    "post_earnings_window_sessions": 10,
+    "short_history_sessions": 252,
+    "iv_max_age_days": 5,
 }
 
 # Evidence per setup. status: tested (a passed / live study) | policy (the
@@ -108,7 +112,7 @@ def technicals(df) -> dict:
         hv = math.sqrt(sum((x - m) ** 2 for x in tail) / (len(tail) - 1)) * math.sqrt(252)
     vol20 = (sum(v[-21:-1]) / 20) if len(v) >= 21 else None
     return {
-        "as_of": str(df.index[-1])[:10], "close": last, "sessions": len(c),
+        "as_of": str(df.index[-1])[:10], "close": last, "sessions": len(c), "bars_from": str(df.index[0])[:10],
         "sma20": _sma(c, 20), "sma50": _sma(c, 50), "sma200": _sma(c, 200),
         "ret63_pct": (last / c[-64] - 1) * 100 if len(c) > 64 else None,
         "high20_prior": max(c[-21:-1]) if len(c) > 21 else None,
@@ -138,10 +142,49 @@ def _score(conds: list[dict]) -> int:
     return round(100 * sum(1 for c in conds if c["ok"] is True) / len(conds)) if conds else 0
 
 
+def _ceiling(conds: list[dict]) -> int:
+    """The score if every UNCHECKED condition came back met. An unchecked
+    condition is not a fail: when it is what stands between a setup and the
+    threshold, the verdict is UNDECIDED, never "No trade" (29 Nov 2026, agent
+    review: PANW read "No trade" at 50/100 — one condition was "not in the
+    latest income scan"; checked and met it would have been 75, the best fit)."""
+    return round(100 * sum(1 for c in conds if c["ok"] is not False) / len(conds)) if conds else 0
+
+
+def vol_read(iv_row: dict | None, hv30: float | None, today: date, max_age_days: int) -> dict:
+    """Implied vs realised for ONE name, from the daily implied-vol store
+    (/api/options/iv-daily — IBKR's 30-day implied vol, field 7283, or the ATM
+    chain capture). Realised = our own HV30 from the golden bars, so the ratio
+    and the HV30 shown elsewhere on the panel are the same number.
+
+    29 Nov 2026: trade fit read IV only from the income scan's row, so for any
+    name outside the scan "implied vol above realised" was blank — and the
+    review agent assumed PANW's options were rich off HV30 67%, while the store
+    held IV 59.6% on 27 Nov: implied BELOW realised. A stale reading (older than
+    max_age_days) is shown with its date and never used as current."""
+    if not iv_row or iv_row.get("iv") is None:
+        return {"iv": None, "hv30": hv30, "iv_hv": None, "as_of": None, "source": None, "current": False,
+                "detail": "no implied-vol reading in the store"}
+    as_of = str(iv_row.get("trade_date") or "")[:10]
+    try:
+        age = (today - date.fromisoformat(as_of)).days
+    except ValueError:
+        age = None
+    iv = float(iv_row["iv"])
+    ratio = round(iv / hv30, 2) if hv30 else None
+    current = age is not None and age <= max_age_days
+    return {"iv": round(iv, 4), "hv30": None if hv30 is None else round(hv30, 4), "iv_hv": ratio, "as_of": as_of,
+            "source": iv_row.get("source"), "current": current, "age_days": age,
+            "detail": (f"IV {iv * 100:.1f}% vs HV30 {hv30 * 100:.1f}% = {ratio}× ({as_of}, {iv_row.get('source')})"
+                       if hv30 else f"IV {iv * 100:.1f}% ({as_of}); no HV30")
+                      + ("" if current else f" — STALE, {age} days old")}
+
+
 def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: dict, qqq_tech: dict,
                  intraday: dict | None, events: list[dict], book: dict, income_row: dict | None,
                  covered_call: dict | None, segment: str | None, segment_share_pct: float | None,
-                 cap_pct: float | None, want_flag: str, kv: dict | None, today: date) -> dict:
+                 cap_pct: float | None, want_flag: str, kv: dict | None, today: date,
+                 last_print: dict | None = None, iv_row: dict | None = None) -> dict:
     """Every setup's conditions, score, evidence and block for one symbol.
 
     book: {"shares": float, "short_put_open": bool, "naked_short_puts": int,
@@ -156,11 +199,39 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
                     "banner": f"{sym}: not scored — {tech['error']}"})
         return out
     px = tech["close"]
+    # HISTORY DEPTH beside every number (agent feedback 28 Nov, item 12):
+    # names listed in 2025–26 have a year or less of bars; a 200-day read on
+    # them is thin, and the panel says so.
+    out["history"] = {"sessions": tech.get("sessions"), "bars_from": tech.get("bars_from"),
+                      "short": (tech.get("sessions") or 0) < int(s["short_history_sessions"])}
+    # POST-EARNINGS GAP-UP (item 11): EARNINGS_POP_FADE_V1 (#500) FAILED —
+    # after a ≥4% gap-up with the sector below its 50-day the stock was lower
+    # 5 days later only 34% of the time. A pop is never a reason to short or
+    # to sell a call spread.
+    pop = None
+    if last_print and last_print.get("gap_pct") is not None and last_print["gap_pct"] >= float(s["post_earnings_gap_pct"]) \
+            and last_print.get("sessions_since") is not None \
+            and last_print["sessions_since"] <= int(s["post_earnings_window_sessions"]):
+        pop = (f"post-earnings gap-up {last_print['gap_pct']:+.1f}% on {last_print.get('date')} — fading it failed "
+               f"its pre-registered study (EARNINGS_POP_FADE_V1: lower 5 days later only 34%)")
+    out["post_earnings"] = last_print
+    # Raw numbers for the daily analysis pack (review item 18): the agent reads
+    # them, it never recomputes them from broker calls.
+    _r = lambda x, d=2: None if x is None else round(float(x), d)  # noqa: E731
+    out["tech"] = {"close": _r(px), "sma20": _r(tech.get("sma20")), "sma50": _r(tech.get("sma50")), "sma200": _r(tech.get("sma200")),
+                   "ret63_pct": _r(tech.get("ret63_pct"), 1), "atr14": _r(tech.get("atr14")), "hv30": _r(tech.get("hv30"), 3),
+                   "vol_x20": _r(tech.get("vol_x20"), 2), "high60": _r(tech.get("high60")), "low20": _r(tech.get("low20"))}
+    vol = vol_read(iv_row, tech.get("hv30"), today, int(s["iv_max_age_days"]))
+    out["vol"] = vol
     ab50, ab200 = _above(tech, "sma50"), _above(tech, "sma200")
     sector_ok = _above(etf_tech, "sma50") if not etf_tech.get("error") else None
     spy200 = _above(spy_tech, "sma200") if not spy_tech.get("error") else None
     spy50, qqq50 = _above(spy_tech, "sma50"), _above(qqq_tech, "sma50")
     rs = (tech["ret63_pct"] - etf_tech["ret63_pct"]) if (tech.get("ret63_pct") is not None and etf_tech.get("ret63_pct") is not None) else None
+    out["tech"]["rs63_vs_etf_pts"] = None if rs is None else round(rs, 1)
+    out["sector_regime"] = {"etf": etf, "close": None if etf_tech.get("error") else round(etf_tech["close"], 2),
+                            "above_50d": sector_ok, "above_200d": None if etf_tech.get("error") else _above(etf_tech, "sma200"),
+                            "ret63_pct": None if etf_tech.get("ret63_pct") is None else round(etf_tech["ret63_pct"], 1)}
     horizon = today + timedelta(days=int(s["event_horizon_days"]))
     earn = [e for e in events if str(e.get("kind")) == "earnings" and str(e.get("on", "")) <= horizon.isoformat()]
     no_event = _c(f"no earnings inside {s['event_horizon_days']} days", not earn,
@@ -187,10 +258,13 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     # call spread at resistance
     near_res = None if tech.get("high60") is None else (px >= tech["high60"] * (1 - s["resistance_within_pct"] / 100) or ab50 is False)
     ivhv = (income_row or {}).get("iv_hv_ratio")
+    ivhv_detail = f"IV/HV {ivhv} (income scan)" if ivhv is not None else None
+    if ivhv is None and vol["current"] and vol["iv_hv"] is not None:
+        ivhv, ivhv_detail = vol["iv_hv"], vol["detail"]
     uncovered = (covered_call or {}).get("uncovered_shares", shares)
     setups["call_spread_resistance"] = {"conditions": [
         _c("at a 60-day high or below the 50-day", near_res, f"close {_f(px)}, 60-day high {_f(tech.get('high60'))}, 50-day {_f(tech.get('sma50'))}"),
-        _c("implied vol above realised", None if ivhv is None else ivhv > 1.0, f"IV/HV {ivhv}" if ivhv is not None else "IV/HV from the income scan row"),
+        _c("implied vol above realised", None if ivhv is None else ivhv > 1.0, ivhv_detail or vol["detail"]),
         _c("not a name held long without cover", not (shares > 0 and (uncovered or 0) >= 100), f"{shares:g} shares, {uncovered or 0:g} uncovered"),
         no_event]}
 
@@ -204,7 +278,9 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
             _c("an uncovered 100-share lot", (uncovered or 0) >= 100, f"{uncovered or 0:g} uncovered of {shares:g}"),
             _c("up on the day and above VWAP", None if (up is None or above is None) else (up > 0 and above),
                f"{_f(up, 1)}% on the day, {'above' if above else 'below'} VWAP {_f((live_i or {}).get('vwap'))}" if up is not None
-               else (f"market closed — last session {intraday.get('session')}" if intraday else "5-minute bars for today")),
+               else ((f"5-minute bars stop at {intraday.get('session')} — the last session was {intraday.get('last_market_session')}"
+                      if intraday.get("store_behind") else f"market closed — last session {intraday.get('session')}")
+                     if intraday else "5-minute bars for today")),
             _c("a 0.20–0.30Δ strike clear of events", None if st is None else st in ("PROPOSE", "WAIT"),
                (covered_call or {}).get("ticket") or "; ".join((covered_call or {}).get("why") or []) or "covered-call manager row")]}
 
@@ -224,7 +300,11 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     # intraday — only a LIVE session is read; a closed one is not today
     iday = intraday or {}
     if iday and not iday.get("live", True):
-        closed = f"market closed — last session {iday.get('session')}"
+        if iday.get("store_behind"):
+            closed = (f"5-minute bars stop at {iday.get('session')} — the last session was "
+                      f"{iday.get('last_market_session')}; the 5-minute store is behind")
+        else:
+            closed = f"market closed — last session {iday.get('session')}"
         iday = {"closed": closed}
     gap, rvol, mins = iday.get("gap_pct"), iday.get("rel_volume"), iday.get("minutes_since_open")
     rng = iday.get("range")
@@ -272,23 +352,42 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
         blocked = None
         if k == "short" and (shares > 0 or book.get("short_put_open")):
             blocked = "shares held" if shares > 0 else "a short put is open on the name"
+        elif k in ("short", "call_spread_resistance") and pop:
+            blocked = pop
         elif k in LONG_SIDE and over_cap:
             blocked = f"{segment} {segment_share_pct:.0f}% of the book's gross long, cap {cap_pct:.0f}%"
         e = ev.get(k) or {"status": "policy", "source": "—"}
         rows.append({"setup": k, "label": LABEL[k], "score": _score(conds), "conditions": conds,
+                     "ceiling": _ceiling(conds), "unchecked": [c["label"] for c in conds if c["ok"] is None],
                      "blocked": blocked, "evidence": e, "can_be_best_fit": e["status"] != "failed" and not blocked})
     rows.sort(key=lambda r: -r["score"])
     best = next((r for r in rows if r["can_be_best_fit"] and r["score"] >= s["best_fit_min_score"]), None)
     out["setups"] = rows
     out["best_fit"] = best["setup"] if best else None
-    out["maths"] = trade_maths(best["setup"], tech, s, income_row=income_row, covered_call=covered_call) if best else None
+    # UNDECIDED: no setup clears the bar on what was checked, but one could
+    # once its unchecked conditions are read. Named, with what to check.
+    und = None if best else next((r for r in rows if r["can_be_best_fit"] and r["unchecked"]
+                                  and r["ceiling"] >= s["best_fit_min_score"]), None)
+    out["undecided"] = None if und is None else {
+        "setup": und["setup"], "score": und["score"], "ceiling": und["ceiling"],
+        "unchecked": [f"{c['label']} ({c['detail'].removeprefix('no data — ')})" for c in und["conditions"] if c["ok"] is None]}
+    out["maths"] = trade_maths(best["setup"], tech, s, income_row=income_row, covered_call=covered_call, vol=vol) if best else None
 
     def tag(r):
         if r["blocked"]:
             return f"{r['label']}: blocked ({r['blocked']})"
-        return f"{r['label']} {r['score']}" + (" (no tested edge)" if r["evidence"]["status"] == "failed" else "")
-    lead = f"Best fit: {LABEL[best['setup']]} {best['score']}/100" if best else "No trade"
-    others = [r for r in rows if not best or r["setup"] != best["setup"]]
+        n = len(r["unchecked"])
+        return (f"{r['label']} {r['score']}" + (" (no tested edge)" if r["evidence"]["status"] == "failed" else "")
+                + (f" ({n} unchecked)" if n and r["evidence"]["status"] != "failed" else ""))
+    if best:
+        lead = f"Best fit: {LABEL[best['setup']]} {best['score']}/100"
+    elif und:
+        lead = (f"Undecided: {und['label']} {und['score']}/100 — {und['ceiling']} if "
+                + "; ".join(out["undecided"]["unchecked"]) + " checks out")
+    else:
+        lead = "No trade"
+    shown = best or und
+    others = [r for r in rows if not shown or r["setup"] != shown["setup"]]
     # every BLOCKED setup is named; the unblocked ones fill the line by score
     rest = [tag(r) for r in others if not r["blocked"]][:4] + [tag(r) for r in others if r["blocked"]]
     gate = f" · gate: BLOCKED — {segment} {segment_share_pct:.0f}% of book, cap {cap_pct:.0f}%" if over_cap else ""
@@ -296,13 +395,18 @@ def score_symbol(sym: str, *, tech: dict, etf: str, etf_tech: dict, spy_tech: di
     return out
 
 
-def trade_maths(setup: str, tech: dict, s: dict, *, income_row: dict | None, covered_call: dict | None) -> dict:
+def trade_maths(setup: str, tech: dict, s: dict, *, income_row: dict | None, covered_call: dict | None,
+                vol: dict | None = None) -> dict:
     """Entry, closing-level stop, target, reward:risk, expected move, size,
     max loss and the £1k-minimum check — for the best-fit setup."""
     px = tech["close"]
     hv = tech.get("hv30")
     exp_move = round(px * hv * math.sqrt(21 / 252), 2) if hv else None
     base = {"expected_move_1m": exp_move, "expected_move_basis": "HV30 × √(21/252) — realised, not implied"}
+    if vol and vol.get("current") and vol.get("iv"):
+        # What the OPTIONS price as a 1-month move, beside what the stock did.
+        base["expected_move_1m_implied"] = round(px * vol["iv"] * math.sqrt(21 / 252), 2)
+        base["expected_move_implied_basis"] = f"IV {vol['iv'] * 100:.1f}% × √(21/252) ({vol['as_of']})"
     if setup in ("income_put_spread",) and income_row:
         return {**base, "kind": "option", "ticket": f"{income_row.get('expiry')} {income_row.get('short_strike')}/{income_row.get('long_strike')}P",
                 "credit": income_row.get("credit_mid"), "max_loss_gbp": income_row.get("max_loss_gbp"),
@@ -323,6 +427,37 @@ def trade_maths(setup: str, tech: dict, s: dict, *, income_row: dict | None, cov
                 "reward_gbp": round(reward_gbp, 0), "clears_min_target": reward_gbp >= float(s["min_target_gbp"]),
                 "sizing": f"${s['stock_risk_usd']:,} risk per trade (settings-kv trade_fit.stock_risk_usd)"}
     return base
+
+
+def last_print_gap(report_date: str | None, df) -> dict | None:
+    """The most recent print's gap: open after the report vs the close before
+    it (an AMC print gaps the next session; BMO the same session — taking the
+    first session whose open is after the report date's close covers both by
+    measuring the larger of the two candidate gaps)."""
+    if not report_date or df is None or len(df) < 3:
+        return None
+    try:
+        d = str(report_date)[:10]
+        idx = [str(x)[:10] for x in df.index]
+        if d not in idx:
+            after = [i for i, x in enumerate(idx) if x > d]
+            if not after:
+                return None
+            i = after[0]
+        else:
+            i = idx.index(d)
+        o, c = df["open"] if "open" in df else df["close"], df["close"]
+        gaps = []
+        if i >= 1:
+            gaps.append(float(o.iloc[i]) / float(c.iloc[i - 1]) - 1)            # BMO: same session
+        if i + 1 < len(df):
+            gaps.append(float(o.iloc[i + 1]) / float(c.iloc[i]) - 1)            # AMC: next session
+        if not gaps:
+            return None
+        g = max(gaps, key=abs) * 100
+        return {"date": d, "gap_pct": round(g, 2), "sessions_since": len(df) - 1 - i}
+    except Exception:  # noqa: BLE001
+        return None
 
 
 # ── intraday read from the 5-minute store ─────────────────────────────────
@@ -362,7 +497,17 @@ def intraday_read(sym: str, *, load=None, now: datetime | None = None) -> dict |
         from zoneinfo import ZoneInfo
         now_et = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/New_York"))
         live = sess == now_et.date() and (9 * 60 + 30) <= now_et.hour * 60 + now_et.minute < 16 * 60
+        # THE STORE'S LAST DAY IS NOT THE MARKET'S (29 Nov 2026, agent: "it
+        # says the last session was 23 November, when it was 27 November").
+        # Compare with the exchange calendar and say when the store is behind.
+        try:
+            from .income_spreads import last_settled_session
+            settled = last_settled_session((now or datetime.now(timezone.utc)).astimezone(timezone.utc))
+        except Exception:  # noqa: BLE001
+            settled = None
+        behind = bool(settled and not live and sess < settled)
         return {"session": str(sess), "as_of": day.index[-1].isoformat(), "live": bool(live),
+                "last_market_session": str(settled) if settled else None, "store_behind": behind,
                 "day_pct": round((last / prev_close - 1) * 100, 2), "vwap": round(vwap, 2), "above_vwap": bool(last > vwap),
                 "gap_pct": round((float(day["open"].iloc[0]) / prev_close - 1) * 100, 2) if "open" in day else None,
                 "range": round(float(day["high"].max()) - float(day["low"].min()), 2) if "high" in day else None,
@@ -378,16 +523,20 @@ def build(symbols: list[str], *, kv: dict | None, held_first: list[str], bars_fo
           etf_for: Callable[[str], str], book_for: Callable[[str], dict], income_rows: dict[str, dict],
           covered_calls: dict[str, dict], segment_for: Callable[[str], Optional[str]],
           segment_share: dict[str, float], cap_pct: float | None, want_for: Callable[[str], str],
-          today: date | None = None, clock=time.monotonic) -> dict:
+          today: date | None = None, clock=time.monotonic,
+          last_print_for: Callable[[str, object], Optional[dict]] | None = None,
+          iv_for: Callable[[str], Optional[dict]] | None = None) -> dict:
     s = settings(kv)
     today = today or date.today()
     t0 = clock()
     order = list(dict.fromkeys([x.upper() for x in held_first] + [x.upper() for x in symbols]))
     tech_cache: dict[str, dict] = {}
+    df_cache: dict[str, object] = {}
 
     def tech(sym: str) -> dict:
         if sym not in tech_cache:
-            tech_cache[sym] = technicals(bars_for(sym))
+            df_cache[sym] = bars_for(sym)
+            tech_cache[sym] = technicals(df_cache[sym])
         return tech_cache[sym]
 
     scored, skipped = {}, []
@@ -402,7 +551,9 @@ def build(symbols: list[str], *, kv: dict | None, held_first: list[str], bars_fo
                 sym, tech=tech(sym), etf=etf, etf_tech=tech(etf), spy_tech=tech("SPY"), qqq_tech=tech("QQQ"),
                 intraday=intraday_for(sym), events=events_for(sym), book=book_for(sym), income_row=income_rows.get(sym),
                 covered_call=covered_calls.get(sym), segment=seg, segment_share_pct=segment_share.get(seg) if seg else None,
-                cap_pct=cap_pct, want_flag=want_for(sym), kv=kv, today=today)
+                cap_pct=cap_pct, want_flag=want_for(sym), kv=kv, today=today,
+                last_print=last_print_for(sym, df_cache.get(sym)) if last_print_for else None,
+                iv_row=iv_for(sym) if iv_for else None)
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
             scored[sym] = {"symbol": sym, "error": f"{exc}"[:200], "setups": [], "best_fit": None,
                            "banner": f"{sym}: not scored — {str(exc)[:120]}"}

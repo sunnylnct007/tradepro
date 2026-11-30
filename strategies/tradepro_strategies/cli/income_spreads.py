@@ -103,6 +103,19 @@ def main(argv: list[str] | None = None) -> int:
     art = {"strategy": S.STRATEGY, "spec": S.SPEC, "open_spreads": rows,
            "alerts": [dict(a, symbol=t["symbol"]) for t in rows for a in t["alerts"]],
            "record": S.record_summary(rec, s), "placed_orders": 0}
+    # COVERAGE (agent feedback 28 Nov, item 6): combos on the live book that the
+    # ledger does not hold are listed, never silently absent.
+    try:
+        import requests
+        h = {"Authorization": f"Bearer {token}"} if token else {}
+        lr = requests.get(f"{base.rstrip('/')}/api/today-setups/live-book-risk/latest", headers=h, timeout=30)
+        la = (lr.json().get("artifact") or {}) if lr.status_code == 200 else {}
+        art["unmonitored"] = S.unmonitored_positions(rec.get("trades") or [], (la.get("exposure") or {}).get("legs") or [])
+        art["live_book_as_of"] = la.get("report_date")
+    except Exception as exc:  # noqa: BLE001
+        art["unmonitored_error"] = f"live book not readable — coverage unchecked: {str(exc)[:120]}"
+    for u in art.get("unmonitored") or []:
+        print(f"  UNMONITORED {u['symbol']} {u['expiry']}: {len(u['legs'])} legs — not in the ledger")
     if a.json:
         print(json.dumps(art, indent=1, default=str))
     return _publish(base, token, S.ARTIFACT_UNIVERSE + "-monitor", art, "tradepro-income-spreads") if a.push else 0

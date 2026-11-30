@@ -41,8 +41,8 @@ BOOK0 = {"shares": 0, "short_put_open": False, "naked_short_puts": 0, "cash_avai
 KV = {}
 
 
-def _score(sym, tech, etf_tech, *, book=BOOK0, income_row=None, cc=None, seg="seg", share=None, cap=45.0, want="neutral", intraday=None, events=()):
-    return TF.score_symbol(sym, tech=tech, etf="ETF", etf_tech=etf_tech, spy_tech=T["SPY"], qqq_tech=T["QQQ"],
+def _score(sym, tech, etf_tech, *, book=BOOK0, income_row=None, cc=None, seg="seg", share=None, cap=45.0, want="neutral", intraday=None, events=(), spy=None):
+    return TF.score_symbol(sym, tech=tech, etf="ETF", etf_tech=etf_tech, spy_tech=spy or T["SPY"], qqq_tech=T["QQQ"],
                            intraday=intraday, events=list(events), book=book, income_row=income_row, covered_call=cc,
                            segment=seg, segment_share_pct=share, cap_pct=cap, want_flag=want, kv=KV, today=TODAY)
 
@@ -98,6 +98,25 @@ def test_missing_data_counts_as_not_met_and_says_so():
     inc = [c for c in _setup(out, "income_put_spread")["conditions"] if c["ok"] is None]
     assert inc and inc[0]["detail"].startswith("no data")
     assert _setup(out, "income_put_spread")["score"] == 75
+
+
+def test_an_unchecked_condition_that_could_decide_it_reads_undecided_not_no_trade():
+    # PANW, 29 Nov 2026: trend met, sector gate FAILED, not in the income scan,
+    # no earnings → 50; the income row passing would make it 75 ≥ 70.
+    out = _score("PANW", T["UP"], T["ETFDN"], spy=T["DOWN"])    # SPY below its 200-day, as on 27 Nov
+    inc = _setup(out, "income_put_spread")
+    assert inc["score"] == 50 and inc["ceiling"] == 75 and inc["unchecked"] == ["income engine passes the name"]
+    assert out["best_fit"] is None
+    assert out["undecided"]["setup"] == "income_put_spread" and out["undecided"]["ceiling"] == 75
+    assert out["banner"].startswith("Undecided: income put spread 50/100 — 75 if income engine passes the name "
+                                    "(not in the latest income scan) checks out")
+    assert "No trade" not in out["banner"]
+
+
+def test_no_trade_only_when_checking_everything_could_not_reach_the_bar():
+    row = {"symbol": "PANW", "reasons": ["thin_credit: 0.12 < 0.20"]}
+    out = _score("PANW", T["UP"], T["ETFDN"], income_row=row, spy=T["DOWN"])
+    assert out["undecided"] is None and out["banner"].startswith("No trade")
 
 
 def test_earnings_inside_the_horizon_fails_the_event_condition():
@@ -172,9 +191,110 @@ def test_live_risk_pushes_trade_fit_and_mcp_serves_it(monkeypatch):
     import inspect
     from tradepro_strategies.cli import live_risk as L
     from tradepro_strategies.mcp import server as S, tools as Tl
+    from tradepro_strategies import trade_fit_run as R
     assert "_trade_fit_for(art, base, token)" in inspect.getsource(L.main)
     assert '@instrumented("trade_fit")' in inspect.getsource(S)
-    monkeypatch.setattr(Tl, "_get", lambda path, **k: {"artifact": {"as_of_utc": "x", "symbols": {"AAA": {"best_fit": None}}, "skipped_over_budget": ["BBB"]}})
+    monkeypatch.setattr(Tl, "_get", lambda path, **k: {"artifact": {"as_of_utc": "x", "symbols": {"AAA": {"best_fit": None}}}})
     assert Tl.trade_fit("aaa")["ok"] is True and Tl.trade_fit("aaa")["placed_orders"] == 0
-    assert "over the time budget" in Tl.trade_fit("BBB")["error"]
-    assert "not in the scored list" in Tl.trade_fit("CCC")["error"]
+    # ANY SYMBOL: not in the artifact → scored on demand, and said so
+    monkeypatch.setattr(R, "score", lambda live, base, tok, mode, symbols: {
+        "as_of_utc": "y", "symbols": {"PANW": {"best_fit": "income_put_spread"}, "NOPE": {"error": "only 0 daily bars held"}}})
+    on = Tl.trade_fit("PANW")
+    assert on["ok"] and on["_source"].startswith("computed on demand") and on["trade_fit"]["best_fit"] == "income_put_spread"
+    off = Tl.trade_fit("NOPE")
+    assert off["ok"] is False and "trade_fit_symbol" in off["error"]
+
+def test_a_post_earnings_gap_up_never_suggests_a_short_or_a_call_spread():
+    """EARNINGS_POP_FADE_V1 failed (agent feedback 28 Nov, item 11)."""
+    tech = TF.technicals(_bars(downtrend_bounce_into_50d()))
+    pop = {"date": "2026-11-20", "gap_pct": 9.5, "sessions_since": 4}
+    out = TF.score_symbol("POP", tech=tech, etf="ETF", etf_tech=T["ETFDN"], spy_tech=T["SPY"], qqq_tech=T["QQQ"],
+                          intraday=None, events=[], book=BOOK0, income_row=None, covered_call=None, segment="seg",
+                          segment_share_pct=None, cap_pct=45.0, want_flag="neutral", kv=KV, today=TODAY, last_print=pop)
+    for k in ("short", "call_spread_resistance"):
+        assert "EARNINGS_POP_FADE_V1" in _setup(out, k)["blocked"]
+    old = dict(pop, sessions_since=30)
+    out2 = TF.score_symbol("POP", tech=tech, etf="ETF", etf_tech=T["ETFDN"], spy_tech=T["SPY"], qqq_tech=T["QQQ"],
+                           intraday=None, events=[], book=BOOK0, income_row=None, covered_call=None, segment="seg",
+                           segment_share_pct=None, cap_pct=45.0, want_flag="neutral", kv=KV, today=TODAY, last_print=old)
+    assert _setup(out2, "short")["blocked"] is None
+
+
+def test_last_print_gap_measures_bmo_and_amc():
+    path = [100.0] * 20
+    df = _bars(path)
+    df.iloc[15, df.columns.get_loc("open")] = 110.0          # next session opens +10% (AMC print on day 14)
+    d14 = str(df.index[14])[:10]
+    g = TF.last_print_gap(d14, df)
+    assert g["gap_pct"] == 10.0 and g["sessions_since"] == 5
+    assert TF.last_print_gap(None, df) is None
+
+
+def test_history_depth_is_on_every_scored_symbol():
+    tech = TF.technicals(_bars(up(120)))
+    out = _score("NEW", tech, T["ETFUP"])
+    assert out["history"]["sessions"] == 120 and out["history"]["short"] is True and out["history"]["bars_from"]
+
+
+def test_the_full_scan_scores_every_harvested_name_and_lists_the_rest(monkeypatch):
+    """PANW was harvested but unmapped, so the old hand-built universe never
+    scored it (29 Nov). Full mode = the harvest + the owner's extras + held;
+    a name outside the harvest is listed, not scored on old bars."""
+    from tradepro_strategies import trade_fit_run as R
+    import tradepro_strategies.universe as U
+    seen = {}
+    monkeypatch.setattr(U, "harvest_symbols", lambda: ["SPY", "QQQ", "IWM", "SMH", "IGV", "PANW", "AAPL"])
+    monkeypatch.setattr(R, "_kv", lambda base, tok, key: {"extra_symbols": ["ZEXT"]} if key == "trade_fit" else
+                        {"want_to_own": {"ASML": "want"}})
+    monkeypatch.setattr(R, "_latest", lambda base, tok, u: {})
+    monkeypatch.setattr(TF, "build", lambda universe, **k: seen.update(universe=list(universe), held=k["held_first"], etf=k["etf_for"]) or {"counts": {}, "symbols": {}})
+    art = {"artifact": {"equity": [{"symbol": "HELDX", "qty": 100}], "positions": [], "exposure": {}}}
+    out = R.score(art, "http://x", "t", mode="full")
+    assert {"PANW", "AAPL", "ZEXT", "HELDX"} <= set(seen["universe"])
+    assert "ASML" in out["not_harvested"] and "ASML" not in seen["universe"]
+    assert out["held_not_harvested"] == ["HELDX"] and out["extra_symbols"] == ["ZEXT"]
+    held = R.score(art, "http://x", "t", mode="held")
+    assert set(seen["universe"]) == {"HELDX", "SPY", "QQQ", "IWM", "SMH", "IGV"} and held["mode"] == "held"
+
+
+def test_sector_leaders_are_strong_names_in_weak_sectors():
+    from tradepro_strategies import trade_fit_run as R
+    syms = {
+        "PANW": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 14.0}, "sector_regime": {"etf": "XLK", "above_50d": False}},
+        "WEAK": {"tech": {"close": 90, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 3.0}, "sector_regime": {"etf": "XLK", "above_50d": False}},
+        "SECTUP": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 9.0}, "sector_regime": {"etf": "XLF", "above_50d": True}},
+        "LAG": {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": -2.0}, "sector_regime": {"etf": "XLK", "above_50d": False}},
+    }
+    syms["XLP"] = {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 13.8}, "sector_regime": {"etf": "SPY", "above_50d": False}}
+    syms["XLK"] = {"tech": {"close": 120, "sma50": 110, "sma200": 100, "rs63_vs_etf_pts": 20.0}, "sector_regime": {"etf": "XLK", "above_50d": False}}
+    L = R.sector_leaders(syms)
+    assert [x["symbol"] for x in L["leaders"]] == ["PANW"] and "no directional edge" in L["evidence"]
+
+
+def test_merge_keeps_the_full_scan_and_refreshes_held_rows():
+    from tradepro_strategies import trade_fit_run as R
+    latest = {"symbols": {"AAA": {"as_of": "old"}, "HELD": {"as_of": "old"}}, "skipped_over_budget": []}
+    m = R.merge_into_latest({"as_of_utc": "now", "symbols": {"HELD": {"as_of": "new"}}}, latest)
+    assert m["symbols"]["AAA"]["as_of"] == "old" and m["symbols"]["HELD"]["as_of"] == "new" and m["held_refreshed_at_utc"] == "now"
+
+def test_a_store_behind_the_market_says_so_instead_of_calling_its_last_day_the_last_session():
+    """Agent, 29 Nov: 'it says the last session was 23 November, when it was 27 November'."""
+    stale = {"session": "2026-11-23", "live": False, "store_behind": True, "last_market_session": "2026-11-27",
+             "gap_pct": 1.0, "day_pct": 1.0, "above_vwap": True}
+    out = _score("CRDO", T["UP"], T["ETFUP"], book=dict(BOOK0, shares=500), intraday=stale,
+                 cc={"status": "PROPOSE", "uncovered_shares": 500})
+    gap = _setup(out, "intraday")["conditions"][0]
+    assert "5-minute bars stop at 2026-11-23 — the last session was 2026-11-27" in gap["detail"]
+    assert "last session was 2026-11-27" in _setup(out, "covered_call")["conditions"][1]["detail"]
+
+
+def test_intraday_read_flags_a_store_behind_the_exchange_calendar():
+    from datetime import datetime, timezone
+    rows = []
+    for d in pd.bdate_range(end=pd.Timestamp("2026-11-23"), periods=3):
+        for i in range(6):
+            t = pd.Timestamp(d.date()).tz_localize("America/New_York") + pd.Timedelta(hours=9, minutes=30 + 5 * i)
+            rows.append((t.tz_convert("UTC"), 100.0, 100.2, 99.8, 100.0, 1000.0))
+    df = pd.DataFrame(rows, columns=["t", "open", "high", "low", "close", "volume"]).set_index("t")
+    r = TF.intraday_read("X", load=lambda s, res, lookback_days: df, now=datetime(2026, 11, 29, 12, tzinfo=timezone.utc))
+    assert r["session"] == "2026-11-23" and r["store_behind"] is True and r["last_market_session"] == "2026-11-27"

@@ -1,0 +1,143 @@
+"""Owner inputs — the few figures and decisions only the owner can supply,
+writable by the reviewing agent over MCP (owner, 28 Nov 2026: "ensure the
+update functionality is available to claude for review").
+
+The owner reviews TradePro through another Claude session on the REMOTE,
+read-only MCP endpoint. Until now that agent could read every block but could
+not record the owner's answer to it — the cash figure, a per-contract
+decision on a short put, the hike odds — so each one waited for a terminal.
+
+The boundary stays tight. This module writes ONLY the fields below, each:
+  - DISPLAY-ONLY: read by the put book, the cash calendar and the stress test
+    to classify and to warn. Nothing that places, sizes or releases an order
+    reads any of them. TradePro never places on the live account (OWNER
+    BASICS 1), and these fields cannot change that.
+  - validated (type, range, allowed decisions), with a REQUIRED reason;
+  - stamped with the date it was set, so a stale figure is visible;
+  - appended to an audit log (settings-kv `owner_inputs_log`: when, field,
+    old, new, reason, via) — nothing is overwritten silently.
+Anything outside this list is refused by name.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from typing import Any, Callable
+
+LOG_KEY = "owner_inputs_log"
+LOG_KEEP = 500
+PUT_DECISIONS = ("ACCEPT", "CLOSE", "HOLD", "ROLL", "CLEAR")
+
+# field -> (settings-kv key, value path inside it, what reads it)
+FIELDS: dict[str, dict] = {
+    "cash_available_usd": {"key": "risk_guardrails", "path": "cash_available_usd", "as_of": "cash_available_as_of",
+                           "read_by": "put book ACCEPT test and the cash calendar"},
+    "fomc_hike_odds_pct": {"key": "macro", "path": "fomc_hike_odds_pct", "as_of": "fomc_hike_odds_as_of",
+                           "read_by": "the FOMC stress test (display)"},
+    "trade_fit_symbol": {"key": "trade_fit", "path": "extra_symbols", "as_of": "extra_symbols_as_of",
+                         "read_by": "the trade-fit scan scores it and the daily harvest keeps its bars current (display only)"},
+    "put_override": {"key": "put_overrides", "path": None, "as_of": None,
+                     "read_by": "put book row (shown beside the engine's verdict) and the cash calendar's 'after planned closes'"},
+}
+
+
+class OwnerInputError(ValueError):
+    pass
+
+
+def validate(field: str, value: Any, reason: str, contract: str | None) -> Any:
+    if field not in FIELDS:
+        raise OwnerInputError(f"'{field}' is not an owner input; allowed: {', '.join(sorted(FIELDS))}")
+    if not (reason or "").strip():
+        raise OwnerInputError("a reason is required — it is what the audit log shows the owner later")
+    if field == "cash_available_usd":
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            raise OwnerInputError(f"cash_available_usd must be a number of US dollars, got {value!r}") from None
+        if v < 0:
+            raise OwnerInputError("cash_available_usd cannot be negative")
+        return round(v, 2)
+    if field == "fomc_hike_odds_pct":
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            raise OwnerInputError(f"fomc_hike_odds_pct must be a percentage, got {value!r}") from None
+        if not 0 <= v <= 100:
+            raise OwnerInputError("fomc_hike_odds_pct must be between 0 and 100")
+        return v
+    if field == "trade_fit_symbol":
+        v = str(value or "").strip().upper()
+        sym = v.lstrip("-")
+        if not sym or not sym.replace(".", "").replace("-", "").isalnum() or len(sym) > 12:
+            raise OwnerInputError(f"trade_fit_symbol must be a ticker (prefix '-' to remove), got {value!r}")
+        return v
+    # put_override
+    if not (contract or "").strip():
+        raise OwnerInputError("put_override needs the contract (the OCC symbol on the put-book row)")
+    d = str(value or "").strip().upper()
+    if d not in PUT_DECISIONS:
+        raise OwnerInputError(f"put_override decision must be one of {', '.join(PUT_DECISIONS)}, got {value!r}")
+    return d
+
+
+def apply(field: str, value: Any, *, reason: str, contract: str | None = None,
+          read: Callable[[str], Any], write: Callable[[str, Any], None], via: str = "mcp",
+          today: date | None = None, now: datetime | None = None) -> dict:
+    """Validate, write, log. `read(key)` returns the kv value (dict) or None;
+    `write(key, value)` stores it. Returns what changed."""
+    v = validate(field, value, reason, contract)
+    spec = FIELDS[field]
+    today = today or date.today()
+    stamp = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+    doc = read(spec["key"]) or {}
+    if not isinstance(doc, dict):
+        raise OwnerInputError(f"settings-kv '{spec['key']}' is not an object — refusing to overwrite it")
+    doc = dict(doc)
+    if field == "put_override":
+        c = str(contract).strip().upper()
+        old = doc.get(c)
+        if v == "CLEAR":
+            doc.pop(c, None)
+            new = None
+        else:
+            new = {"decision": v, "reason": reason.strip(), "date": today.isoformat(), "via": via}
+            doc[c] = new
+        target = f"put_overrides.{c}"
+    elif field == "trade_fit_symbol":
+        old = list(doc.get("extra_symbols") or [])
+        cur = [x for x in old if x != v.lstrip("-")]
+        if not v.startswith("-"):
+            cur.append(v)
+        doc["extra_symbols"] = sorted(set(cur))
+        doc["extra_symbols_as_of"] = today.isoformat()
+        new = doc["extra_symbols"]
+        target = "trade_fit.extra_symbols"
+    else:
+        old = doc.get(spec["path"])
+        doc[spec["path"]] = v
+        doc[spec["as_of"]] = today.isoformat()
+        new = v
+        target = f"{spec['key']}.{spec['path']}"
+    write(spec["key"], doc)
+    entry = {"at_utc": stamp, "field": field, "target": target, "old": old, "new": new,
+             "reason": reason.strip(), "via": via}
+    log = read(LOG_KEY)
+    log = list(log.get("entries") or []) if isinstance(log, dict) else []
+    log.append(entry)
+    write(LOG_KEY, {"entries": log[-LOG_KEEP:]})
+    return {"ok": True, "changed": entry, "read_by": spec["read_by"],
+            "note": "display-only owner input; takes effect at the next live-risk publish", "placed_orders": 0}
+
+
+def overrides_for(doc: dict | None) -> dict[str, dict]:
+    """put_overrides keyed by upper-case contract."""
+    return {str(k).upper(): v for k, v in (doc or {}).items() if isinstance(v, dict) and v.get("decision")}
+
+
+def staleness_days(as_of: str | None, today: date | None = None) -> int | None:
+    if not as_of:
+        return None
+    try:
+        return ((today or date.today()) - date.fromisoformat(str(as_of)[:10])).days
+    except ValueError:
+        return None

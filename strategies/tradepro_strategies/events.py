@@ -359,8 +359,16 @@ def one_row_per_print(rows: list[dict]) -> list[dict]:
         else:
             clusters.append([(d, r)])
     out = []
+    today = date.today()
     for cl in clusters:
-        best = max(cl, key=lambda t: (str(t[1].get("uploaded_at") or ""), t[0]))
+        pool = cl
+        # After the event, a row uploaded AFTER its report date is the record of
+        # what happened; estimates uploaded before it are not (feedback 28 Nov).
+        if all(d < today for d, _ in cl):
+            confirmed = [(d, r) for d, r in cl if str(r.get("uploaded_at") or "")[:10] > d.isoformat()]
+            if confirmed:
+                pool = confirmed
+        best = max(pool, key=lambda t: (str(t[1].get("uploaded_at") or ""), t[0]))
         out.append(best[1])
     return out + undated
 
@@ -400,8 +408,7 @@ def earnings_moves(symbol: str, *, api_base: str, back_days: int = 760,
     try:
         if report_dates is None:
             from .earnings import _calendar_store_events
-            data = _calendar_store_events(sym, api_base, timeout=10.0, back=back_days) \
-                if "back" in _calendar_store_events.__code__.co_varnames else _calendar_store_events(sym, api_base, timeout=10.0)
+            data = _calendar_store_events(sym, api_base, timeout=10.0, back=back_days, ahead=1)
             rows = (data or {}).get("events") or []
             report_dates = []
             for ev in one_row_per_print(rows):
@@ -434,6 +441,14 @@ def earnings_moves(symbol: str, *, api_base: str, back_days: int = 760,
         return out
     from .cli.straddle_scan import realized_print_moves
     moves = realized_print_moves(bar_dates, closes, sorted(report_dates))
+    if not moves:
+        # n = 0 is NEVER a clean answer (agent feedback 28 Nov: SNOW returned
+        # n 0 / verified true with 12 prints in the store and the bars held).
+        out["verified"] = False
+        out["gaps"].append(f"no measurable print: {len(report_dates)} past report date(s) from the store, "
+                           f"{len(bar_dates)} daily bars from {bar_dates[0] if bar_dates else '—'}")
+    if bar_dates:
+        out["history"] = {"bars_from": str(bar_dates[0]), "bars": len(bar_dates), "prints_measured": len(moves)}
     out.update({"moves_pct": [round(m, 2) for m in moves], "n": len(moves),
                 "median_pct": round(median(moves), 2) if moves else None,
                 "max_pct": round(max(moves), 2) if moves else None,

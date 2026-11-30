@@ -46,6 +46,7 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
       const row = art.symbols?.[sym];
       const why = row ? undefined
         : (art.skipped_over_budget ?? []).includes(sym) ? "not scored — over the time budget on the last run"
+        : (art.not_harvested ?? []).includes(sym) ? "not scored — not in the daily harvest, so its bars are not current"
         : "not scored — outside the scored list (held, want-to-own, sector-mapped universe, income scan)";
       setState({ row, asOf: art.as_of_utc ?? d?.asOfUtc ?? null, why });
     });
@@ -66,13 +67,39 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
   return (
     <div style={{ margin: "2px 0 6px", fontSize: 11.5 }}>
       <div style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={row.banner}>
-        <b style={{ color: best ? TONE.ok : TONE.muted }}>{best ? `Best fit: ${best.label} ${best.score}/100` : "No trade"}</b>
+        {/* UNDECIDED ≠ No trade: an unchecked condition is not a fail (29 Nov 2026, PANW). */}
+        <b style={{ color: best ? TONE.ok : row.undecided ? TONE.warn : TONE.muted }}>
+          {best ? `Best fit: ${best.label} ${best.score}/100` : row.banner.split(" · ")[0]}
+        </b>
         <span style={{ color: TONE.dim }}> · {row.banner.split(" · ").slice(1).join(" · ")}</span>
       </div>
       <details>
         <summary style={{ cursor: "pointer", fontSize: 10.5, color: TONE.muted }}>
           why — every condition with its number · as of {hoursAgo(asOf)} (daily bars {row.as_of})
+          {row.history && (
+            <span style={{ color: row.history.short ? TONE.warn : TONE.muted }}>
+              {" "}· history {row.history.sessions} sessions from {row.history.bars_from}{row.history.short ? " — under a year, reads are thin" : ""}
+            </span>
+          )}
         </summary>
+        {row.vol && (
+          // IMPLIED vs REALISED for this name (29 Nov 2026): premium is rich
+          // when the options price more movement than the stock has shown.
+          <div style={{ fontSize: 10.5, marginTop: 2,
+                        color: !row.vol.current ? TONE.warn : TONE.dim }}>
+            options: {row.vol.detail}
+            {row.vol.current && row.vol.iv_hv != null && (
+              <b style={{ color: row.vol.iv_hv > 1 ? TONE.ok : TONE.warn }}>
+                {" "}— {row.vol.iv_hv > 1 ? "premium rich vs recent moves" : "premium cheap vs recent moves"}
+              </b>
+            )}
+          </div>
+        )}
+        {row.post_earnings?.gap_pct != null && (
+          <div style={{ fontSize: 10.5, color: TONE.dim, marginTop: 2 }}>
+            last print {row.post_earnings.date}: gap {row.post_earnings.gap_pct > 0 ? "+" : ""}{row.post_earnings.gap_pct}% ({row.post_earnings.sessions_since} sessions ago)
+          </div>
+        )}
         {m && (
           <div style={{ margin: "4px 0", fontFamily: "var(--font-mono)", fontSize: 11 }}>
             {m.kind === "stock"
@@ -81,6 +108,7 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
                 : m.note
               : `${m.ticket ?? ""}${m.credit != null ? ` · credit ${m.credit}` : ""} · ${m.note ?? ""}`}
             {m.expected_move_1m != null && <span style={{ color: TONE.dim }}> · 1-month move ±{m.expected_move_1m} ({m.expected_move_basis})</span>}
+            {m.expected_move_1m_implied != null && <span style={{ color: TONE.dim }}> · priced by options ±{m.expected_move_1m_implied} ({m.expected_move_implied_basis})</span>}
           </div>
         )}
         <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 4 }}>
@@ -112,7 +140,7 @@ export function TradeFitPanel({ symbol }: { symbol: string }) {
           </tbody>
         </table>
         <div style={{ fontSize: 10, color: TONE.muted, marginTop: 4 }}>
-          Scores are display and ranking only; "?" (no data) counts as not met. A setup whose study failed cannot be the best fit.
+          Scores are display and ranking only; "?" (no data) counts as not met in the score — but when checking it could lift a setup to the best fit, the verdict reads "Undecided" with what to check, never "No trade". A setup whose study failed cannot be the best fit.
         </div>
       </details>
     </div>

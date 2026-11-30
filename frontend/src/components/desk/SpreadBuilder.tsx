@@ -21,7 +21,7 @@
  * have a loss that is KNOWN on the day it is opened; a made-up premium defeats
  * the entire point of the structure.
  */
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../../api/client";
 
@@ -44,6 +44,22 @@ function mid(l: Leg | undefined): number | null {
   // presented as live (IBKR resets bid/ask at session roll).
   if (l.priorClose != null && l.priorClose > 0) return l.priorClose;
   return null;
+}
+
+/** What actually FILLS: you sell at the bid and buy at the ask (29 Nov 2026,
+ *  owner screenshot: GOOG 300/295 "max loss $40, return 1150%" priced off the
+ *  mids of 28.6/31.6 and 21.45/29.55 quotes — at the bid/ask the "credit" was
+ *  a $0.95 DEBIT). Null when the side is not quoting. */
+function sellPx(l: Leg | undefined): number | null {
+  return l && l.bid != null && l.bid > 0 ? l.bid : null;
+}
+function buyPx(l: Leg | undefined): number | null {
+  return l && l.ask != null && l.ask > 0 ? l.ask : null;
+}
+/** Bid-ask width as a share of the mid; > 15% means a fill far from mid. */
+function spreadPct(l: Leg | undefined): number | null {
+  if (!l || l.bid == null || l.ask == null || l.bid <= 0 || l.ask <= 0) return null;
+  return ((l.ask - l.bid) / ((l.ask + l.bid) / 2)) * 100;
 }
 
 function usd(n: number | null | undefined, d = 0): string {
@@ -112,6 +128,7 @@ export function SpreadBuilder({
   const boardExpiry = initialExpiry ? initialExpiry.replace(/-/g, "") : null;
   const [expiry, setExpiry] = useState<string | null>(boardExpiry);
   const ladder = initialLong != null || initialShort != null ? LADDER_WIDE : LADDER_DEFAULT;
+  const scrolledRef = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -121,7 +138,7 @@ export function SpreadBuilder({
       ...(dte && !expiry ? { targetDte: dte } : {}),
       maxStrikes: ladder,
     })
-      .then((d) => { if (live) { setChain(d); setErr(d.error ?? null); } })
+      .then((d) => { if (live) { scrolledRef.current = false; setChain(d); setErr(d.error ?? null); } })
       .catch((e) => { if (live) setErr(e instanceof Error ? e.message : "chain unavailable"); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
@@ -152,9 +169,30 @@ export function SpreadBuilder({
   const absent = strikeMissing(shortK) || strikeMissing(longK);
   const credit = mid(shortLeg);
   const debit = longK == null ? 0 : mid(longLeg);
-
-  const e = credit != null && debit != null && shortK != null
+  const eMid = credit != null && debit != null && shortK != null
     ? economics(shortK, longK, credit, debit) : null;
+  // THE NUMBERS SHOWN ARE AT THE BID/ASK — what fills. Mid is a side note.
+  const natCredit = sellPx(shortLeg);
+  const natDebit = longK == null ? 0 : buyPx(longLeg);
+  const netNatural = natCredit != null && natDebit != null ? natCredit - natDebit : null;
+  const e = netNatural != null && netNatural > 0 && shortK != null
+    ? economics(shortK, longK, natCredit!, natDebit!) : null;
+  const spot = chain?.spot ?? null;
+  const shortItm = shortK != null && spot != null && shortK > spot;
+  const wide = [shortLeg, longLeg].map(spreadPct).filter((x): x is number => x != null && x > 15);
+  // ODDS (29 Nov 2026): the model's chance from the legs' deltas, beside the
+  // win rate the payoff needs. |Δ| ≈ the chance a leg finishes in the money —
+  // risk-neutral, not a forecast — so the short leg's |Δ| is the chance of any
+  // loss and the long leg's |Δ| the chance of the full max loss.
+  const pWorthless = shortLeg?.delta != null ? (1 - Math.abs(shortLeg.delta)) * 100 : null;
+  const pMaxLoss = longLeg?.delta != null && longK != null ? Math.abs(longLeg.delta) * 100 : null;
+  // FILL RANGE: the bid/ask credit fills now; the mid is the best case. The
+  // working limit starts at the mid and steps toward the bid/ask.
+  const midCredit = eMid && eMid.maxGain > 0 ? eMid.maxGain : null;
+  const beAtMid = eMid && !eMid.unbounded && eMid.maxLoss + eMid.maxGain > 0 && eMid.maxGain > 0
+    ? (eMid.maxLoss / (eMid.maxLoss + eMid.maxGain)) * 100 : null;
+  const breakevenWinPct = e && !e.unbounded && e.maxLoss + e.maxGain > 0
+    ? (e.maxLoss / (e.maxLoss + e.maxGain)) * 100 : null;
 
   // Net decay: we GAIN the short leg's and LOSE the long leg's. Both thetas
   // are negative, so the subtraction is what makes a spread earn less than
@@ -246,11 +284,21 @@ export function SpreadBuilder({
                     </tr>
                   </thead>
                   <tbody>
-                    {puts.map((l) => {
+                    {puts.map((l, i) => {
                       const isShort = l.strike === shortK;
                       const isLong = l.strike === longK;
+                      // SPOT LINE: the first strike at or below the current price.
+                      const spotRow = spot != null && l.strike <= spot && (i === 0 || puts[i - 1].strike > spot);
                       return (
-                        <tr key={l.conId ?? l.strike}
+                        <Fragment key={l.conId ?? l.strike}>
+                        {spotRow && (
+                          <tr ref={(el) => { if (el && !scrolledRef.current) { el.scrollIntoView({ block: "center" }); scrolledRef.current = true; } }}>
+                            <td colSpan={6} style={{ padding: "2px 6px", fontSize: 10, color: "#4f8cff", borderTop: "1px solid #4f8cff" }}>
+                              ── spot {usd(spot, 2)} ── strikes above are in the money
+                            </td>
+                          </tr>
+                        )}
+                        <tr
                           onClick={() => {
                             if (shortK == null || l.strike >= shortK) {
                               setShortK(l.strike);
@@ -275,6 +323,7 @@ export function SpreadBuilder({
                             {isShort ? "SELL" : isLong ? "BUY" : ""}
                           </td>
                         </tr>
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -290,8 +339,34 @@ export function SpreadBuilder({
                     : `${shortK}/${longK} put spread`}
               </div>
 
+              {shortItm && (
+                <div style={{ fontSize: 11.5, color: TONE.bad, marginBottom: 6, fontWeight: 600 }}>
+                  The {shortK} put is IN the money (spot {usd(spot, 2)}{shortLeg?.delta != null ? `, Δ ${Math.abs(shortLeg.delta).toFixed(2)}` : ""}) —
+                  it is likely to be assigned. This is not an income trade.
+                </div>
+              )}
+              {wide.length > 0 && (
+                <div style={{ fontSize: 11, color: TONE.warn, marginBottom: 6 }}>
+                  Wide quotes ({wide.map((w) => `${w.toFixed(0)}%`).join(", ")} of mid) — a fill lands far from the mid; the numbers below are at the bid/ask.
+                </div>
+              )}
+              {netNatural != null && netNatural <= 0 && shortK != null && (
+                <div style={{ border: "1px solid #1b2233", borderRadius: 6, padding: 10, fontSize: 12, color: TONE.bad }}>
+                  No credit at the bid/ask: selling {shortK} at {natCredit} and buying {longK} at {natDebit}
+                  {" "}costs {usd(-netNatural * MULT, 0)} to open.
+                  {eMid && eMid.maxGain > 0 && (
+                    <div style={{ color: TONE.dim, marginTop: 4 }}>
+                      At the mids it would show a {usd(eMid.maxGain)} credit — a price nobody fills at.
+                    </div>
+                  )}
+                </div>
+              )}
               {e ? (
                 <div style={{ border: "1px solid #1b2233", borderRadius: 6, padding: 10 }}>
+                  <div style={{ fontSize: 10.5, color: TONE.muted, marginBottom: 4 }}>
+                    at the bid/ask (sell {natCredit}{longK != null ? `, buy ${natDebit}` : ""})
+                    {eMid ? ` · at the mids: credit ${usd(eMid.maxGain)}` : ""}
+                  </div>
                   <Row label="Max gain" v={usd(e.maxGain)} tone={TONE.ok} />
                   <Row label="Max loss" v={usd(e.maxLoss)} tone={TONE.bad}
                        note={e.unbounded ? "NO floor — runs to zero" : "fixed on the day you open it"} />
@@ -299,10 +374,23 @@ export function SpreadBuilder({
                   <Row label="Capital held" v={usd(e.capital)} />
                   <Row label="Return on risk" v={`${(e.ror * 100).toFixed(1)}%`}
                        tone={e.ror >= 0.2 ? TONE.ok : TONE.warn} />
+                  {pWorthless != null && (
+                    <Row label="Chance it expires worthless (model)" v={`${pWorthless.toFixed(0)}%`}
+                         tone={breakevenWinPct != null ? (pWorthless > breakevenWinPct ? TONE.ok : TONE.bad) : undefined}
+                         note={`1 − |Δ| of the ${shortK} put${pMaxLoss != null ? ` · full max loss ${pMaxLoss.toFixed(0)}% (|Δ| of the ${longK})` : ""} · risk-neutral, not a forecast`} />
+                  )}
+                  {midCredit != null && e && (
+                    <Row label="Fill range" v={`${usd(e.maxGain)} → ${usd(midCredit)}`}
+                         note={`bid/ask fills now · mid is the best case${beAtMid != null ? ` (needs ${beAtMid.toFixed(0)}% at the mid)` : ""} · start the limit at the mid, step toward the bid/ask`} />
+                  )}
+                  {breakevenWinPct != null && (
+                    <Row label="Needs to expire worthless" v={`${breakevenWinPct.toFixed(0)}% of the time`}
+                         note="to break even if every loss is the full max loss" />
+                  )}
                   <Row label="Decay / day" v={netTheta != null ? usd(netTheta * MULT, 2) : "—"}
                        note={longK != null ? "net of the leg you bought" : "you keep all of it"} />
                 </div>
-              ) : (
+              ) : netNatural != null && netNatural <= 0 ? null : (
                 <div style={{ border: "1px dashed #1b2233", borderRadius: 6, padding: 14,
                               fontSize: 12, color: TONE.dim }}>
                   {shortK == null

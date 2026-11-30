@@ -72,6 +72,13 @@ SECTOR_ETF: dict[str, str] = {
 #: Curated per-symbol override map — avoids an extra yfinance call for
 #: the most commonly analysed names.  Symbols are uppercase.
 SYMBOL_SECTOR_ETF: dict[str, str] = {
+    # Held / watched names that had NO entry and fell back to SPY (29 Nov 2026,
+    # agent feedback: "it compares CRDO against SPY instead of the chip ETF").
+    # Chips, memory and storage → SOXX (the one chip benchmark this map uses);
+    # AI hardware / cloud / data-centre names → XLK; software → IGV; brokers → XLF.
+    "CRDO": "SOXX", "MRVL": "SOXX", "SKHY": "SOXX", "SNDK": "SOXX", "STX": "SOXX", "WDC": "SOXX",
+    "DELL": "XLK", "SMCI": "XLK", "ANET": "XLK", "CRWV": "XLK", "APLD": "XLK",
+    "ORCL": "IGV", "MDB": "IGV", "HOOD": "XLF",
     # Semis
     "NVDA": "SOXX", "MU": "SOXX", "AMD": "SOXX", "INTC": "SOXX",
     "TSM": "SOXX", "ASML": "SOXX", "AVGO": "SOXX", "KLAC": "SOXX",
@@ -105,6 +112,56 @@ _LOOKBACK_DAYS = _LOOKBACK_WEEKS * 7 + 10   # buffer for weekends
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+#: GICS sector (the universe file's `sector` label) → its SPDR sector ETF.
+GICS_SECTOR_ETF: dict[str, str] = {
+    "information technology": "XLK", "financials": "XLF", "health care": "XLV", "industrials": "XLI",
+    "consumer discretionary": "XLY", "consumer staples": "XLP", "utilities": "XLU", "real estate": "XLRE",
+    "materials": "XLB", "communication services": "XLC", "energy": "XLE",
+}
+
+
+def sector_etf_for(symbol: str, *, universe_rows: list[dict] | None = None) -> tuple[str, str]:
+    """(sector ETF, source) for ANY symbol — the one lookup (29 Nov 2026: PANW
+    was harvested but unmapped, so trade fit never scored it). Order: the
+    curated map, then the universe's own GICS label, then SPY — and the source
+    always says which, so a fallback is never silent. No network."""
+    sym = symbol.upper()
+    if sym in SYMBOL_SECTOR_ETF:
+        return SYMBOL_SECTOR_ETF[sym], "curated map"
+    rows = universe_rows
+    if rows is None:
+        try:
+            from .universe import load_universe
+            rows = load_universe(strict=False).get("symbols") or []
+        except Exception:  # noqa: BLE001
+            rows = []
+    for r in rows:
+        if isinstance(r, dict) and str(r.get("symbol") or "").upper() == sym and r.get("sector"):
+            etf = GICS_SECTOR_ETF.get(str(r["sector"]).strip().lower())
+            if etf:
+                return etf, f"GICS {r['sector']} (universe)"
+    return "SPY", "no sector known — SPY used"
+
+
+def universe_sector_etfs(universe_rows: list[dict] | None = None) -> dict[str, str]:
+    """symbol → sector ETF from the universe's GICS label, for every universe
+    name the curated map does not cover. Shipped to the chart (sectorEtf.json)
+    so the header and the scorer use the same lookup — MRNA → XLV, not SPY."""
+    rows = universe_rows
+    if rows is None:
+        from .universe import load_universe
+        rows = load_universe(strict=False).get("symbols") or []
+    out = {}
+    for r in rows:
+        if not isinstance(r, dict) or not r.get("symbol") or not r.get("sector"):
+            continue
+        sym = str(r["symbol"]).upper()
+        etf = GICS_SECTOR_ETF.get(str(r["sector"]).strip().lower())
+        if etf and sym not in SYMBOL_SECTOR_ETF:
+            out[sym] = etf
+    return dict(sorted(out.items()))
+
 
 def get_sector_etf(symbol: str) -> tuple[str, bool]:
     """Return (sector_etf_ticker, is_fallback) for the given symbol.

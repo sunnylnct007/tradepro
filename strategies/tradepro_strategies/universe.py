@@ -327,6 +327,17 @@ def harvest_symbols(store_dir: "str | os.PathLike | None" = None) -> list[str]:
     for sym in MARKET_GAUGES:
         out.setdefault(sym, None)
 
+    # EVERY BENCHMARK THE DESK COMPARES AGAINST (29 Nov 2026). The trade-fit
+    # panel, the chart header and the stress test compare a name with its
+    # sector ETF; IGV — the software benchmark and a segment hedge — was never
+    # harvested, so every software read compared against nothing. The sector
+    # ETFs named in the one symbol→ETF map, plus the market proxies, are
+    # harvested whatever their flag says (≈20 ETFs, no single stocks).
+    for sym in sorted(_sector_benchmarks() | set(BENCHMARK_EXTRAS)):
+        ok, _ = _instrument_ok(sym)
+        if ok:
+            out.setdefault(sym.upper(), None)
+
     _store_extra: list[str] = []
     if store_dir is not None:
         p = Path(store_dir)
@@ -608,6 +619,18 @@ WHEEL_SLEEVE: tuple[str, ...] = _load_wheel_sleeve()
 #: rotation board). SMH = semiconductors, added 16 Nov 2026 at the owner's
 #: request after a tech sell-off.
 MARKET_GAUGES: tuple[str, ...] = ("SPY", "QQQ", "SMH")
+#: Benchmarks outside the sector map that the desk still reads (daily pack's
+#: market proxies; the segment hedge ETFs).
+BENCHMARK_EXTRAS: tuple[str, ...] = ("SPY", "QQQ", "IWM", "SMH", "SOXX", "IGV")
+
+
+def _sector_benchmarks() -> set[str]:
+    """Every sector ETF named in the one symbol→ETF map (sector_rs)."""
+    try:
+        from .sector_rs import SECTOR_ETF, SYMBOL_SECTOR_ETF
+        return set(SECTOR_ETF.values()) | set(SYMBOL_SECTOR_ETF.values())
+    except Exception:  # noqa: BLE001 — the map is optional for the harvest
+        return set()
 
 
 def universe_by_tag(tag: str, *, strict: bool = False) -> list[str]:

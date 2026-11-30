@@ -32,14 +32,21 @@ def test_rules_in_order():
 
 def test_cheap_exit_triggers_and_the_sector_down_day_suppression():
     r = _row("AAA", 100, 4, 95, 60, mark=0.9)
-    ce = cheap_exit(r, {"low_10d": 86.0, "sma20": 95.3}, sector_down_pct=-0.5)
-    assert ce["now"] is True and len(ce["reasons"]) == 3
-    ce = cheap_exit(r, {"low_10d": 86.0}, sector_down_pct=-3.5)
+    ce = cheap_exit(r, {"low_10d": 86.0, "sma20": 95.3}, sector_down_pct=0.4)
+    assert ce["now"] is True and len(ce["reasons"]) == 1 and "buy-back" in ce["reasons"][0]
+    # a bounce off the low that has NOT reached the 20-day average is not a trigger (feedback 28 Nov)
+    assert cheap_exit(_row("AAA", 100, 4, 95, 60), {"low_10d": 86.0, "sma20": 95.3}, sector_down_pct=0.4)["now"] is False
+    ce = cheap_exit(_row("AAA", 100, 4, 96, 60), {"low_10d": 86.0, "sma20": 95.3}, sector_down_pct=0.4)
+    assert ce["now"] is True and "20-day average" in ce["reasons"][0]
+    ce = cheap_exit(_row("AAA", 100, 4, 96, 60), {"low_10d": 86.0, "resistance": 95.0}, sector_down_pct=0.1)
+    assert ce["now"] is True and "resistance" in ce["reasons"][0]
+    # ANY red day for the sector suppresses, and says so
+    ce = cheap_exit(r, {"low_10d": 86.0}, sector_down_pct=-0.5)
     assert ce["now"] is False and "no repair close on a down day" in ce["suppressed"]
     assert cheap_exit(_row("AAA", 100, 4, 95, 60, mark=3.9), None, sector_down_pct=None)["now"] is False
 
 
-def test_cash_calendar_flags_the_short_month_and_ranks_by_gap():
+def test_cash_calendar_is_cumulative_and_has_an_after_plan_column():
     rows = [_row("AAA", 300, 5, 290, 50, expiry="2027-01-15"), _row("CCC", 250, 5, 230, 50, expiry="2027-01-15"),
             _row("DDD", 100, 2, 120, 80, expiry="2027-02-19")]
     gaps = {rows[0]["contract"]: -1.7, rows[1]["contract"]: -6.1, rows[2]["contract"]: 22.4}
@@ -48,7 +55,14 @@ def test_cash_calendar_flags_the_short_month_and_ranks_by_gap():
     assert jan["assignment_usd"] == 55_000 and jan["status"] == "SHORT" and jan["short_by_usd"] == 15_000
     assert jan["propose_closing_ahead"] == ["CCC"]                       # the worse gap first
     feb = next(m for m in cal["months"] if m["month"] == "2027-02")
-    assert feb["status"] == "covered"
+    # January's assignments use the cash before February: cumulative 65k vs 40k free
+    assert feb["cumulative_usd"] == 65_000 and feb["status"] == "SHORT" and feb["short_by_usd"] == 25_000
+    assert cal["month_at_risk"] == "2027-01"
+    planned = cash_calendar(rows, cash_available_usd=50_000, cash_reserve_usd=10_000, gap_of=gaps,
+                            planned_close={rows[1]["contract"].upper()})
+    jan_p = next(m for m in planned["months"] if m["month"] == "2027-01")
+    assert jan_p["assignment_after_plan_usd"] == 30_000 and jan_p["status_after_plan"] == "covered"
+    assert planned["month_at_risk_after_plan"] is None
     unknown = cash_calendar(rows, cash_available_usd=None, cash_reserve_usd=10_000, gap_of=gaps)
     assert all(m["status"].startswith("unknown") for m in unknown["months"]) and unknown["note"]
 
@@ -65,8 +79,8 @@ def test_put_book_end_to_end_sorts_act_first_and_never_places():
     earn = {"events": [{"kind": "earnings", "title": "EEE earnings"}, {"kind": "fomc", "title": "FOMC"}], "names": "EEE earnings · FOMC"}
     rows = [_row("AAA", 100, 4, 90, 60), _row("BBB", 50, 2, 55, 60), _row("EEE", 200, 6, 210, 20, expiry="2026-12-18", events=earn),
             _row("AAA", 90, 3, 90, 60, structure="hedge_short_leg")]
-    bars = {"AAA": {"low_10d": 82.0, "sma20": 92.0, "low_20d": 85.0}, "BBB": {"low_10d": 50.0, "low_20d": 48.0}, "EEE": None}
-    out = put_book(rows, positions=[], kv=KV, nav_usd=500_000, bars_for=lambda s: bars.get(s), sector_down_pct_of=lambda s: -1.0, today=date(2026, 11, 28))
+    bars = {"AAA": {"low_10d": 82.0, "sma20": 89.0, "low_20d": 85.0}, "BBB": {"low_10d": 50.0, "low_20d": 48.0}, "EEE": None}
+    out = put_book(rows, positions=[], kv=KV, nav_usd=500_000, bars_for=lambda s: bars.get(s), sector_down_pct_of=lambda s: 0.5, today=date(2026, 11, 28))
     pol = {r["symbol"]: r["policy"] for r in out["rows"]}
     assert pol == {"EEE": "CLOSE", "BBB": "REPAIR", "AAA": "HOLD/ACCEPT"}
     assert [r["symbol"] for r in out["rows"]] == ["EEE", "BBB", "AAA"]        # act first
@@ -123,3 +137,45 @@ def test_a_per_contract_exception_accepts_one_strike_and_rejects_the_rest():
     out = put_book(rows, positions=[], kv={"want_to_own": w, "cash_reserve_usd": 0, "cash_available_usd": 500_000}, nav_usd=5_000_000, today=date(2026, 11, 28))
     pol = {(r["expiry"], r["strike"]): r["policy"] for r in out["rows"]}
     assert pol[("2027-03-19", 380)] == "HOLD/ACCEPT" and pol[("2027-02-19", 420)] == "REPAIR"
+
+
+def test_earnings_inside_is_flagged_whatever_the_dte_with_a_decide_by_day():
+    earn = {"events": [{"kind": "earnings", "on": "2026-12-02", "title": "SSS earnings"}], "names": "SSS earnings"}
+    rows = [_row("SSS", 100, 4, 110, 50, expiry="2027-01-15", events=earn), _row("SSS", 95, 4, 110, 80, expiry="2027-02-19", events=earn)]
+    out = put_book(rows, positions=[], kv=KV, nav_usd=None, today=date(2026, 11, 28))
+    for r in out["rows"]:
+        assert r["policy"] == "HOLD"                                   # beyond 30 days: no auto-close…
+        f = [x for x in r["flags"] if x["flag"] == "EARNINGS_INSIDE"]
+        assert f and "decide by 2026-12-01" in f[0]["note"]           # …but always flagged
+    assert sum(1 for f in out["flags"] if f["flag"] == "EARNINGS_INSIDE") == 2
+
+
+def test_early_assignment_from_time_value():
+    from tradepro_strategies.put_book import early_assignment
+    assert early_assignment(_row("NNN", 205, 6, 180, 20, mark=25.4))["flag"] == "EARLY_ASSIGNMENT_LIKELY"   # $0.40 left
+    assert early_assignment(_row("GGG", 315, 6, 300, 50, mark=18.0))["flag"] == "EARLY_ASSIGNMENT_WATCH"    # $3 left
+    assert early_assignment(_row("GGG", 315, 6, 300, 50, mark=25.0))["flag"] is None
+    assert early_assignment(_row("OTM", 100, 2, 110, 50, mark=1.0))["flag"] is None                         # no intrinsic
+
+
+def test_owner_override_sits_beside_the_engine_verdict_and_never_hides_it():
+    r = _row("NNN", 205, 6, 170, 20, mark=35.4)
+    ovr = {r["contract"]: {"decision": "ACCEPT", "reason": "taking assignment", "date": "2026-11-28"}}
+    out = put_book([r], positions=[], kv=KV, nav_usd=None, overrides=ovr, today=date(2026, 11, 28))
+    row = out["rows"][0]
+    assert row["policy"] == "REPAIR" and row["owner"]["label"] == "OWNER: ACCEPT (28 Nov)"
+    assert out["owner_overrides"] == 1
+
+
+def test_cash_input_carries_its_date_and_goes_stale_after_three_days():
+    kv = dict(KV, cash_available_as_of="2026-11-24")
+    out = put_book([_row("AAA", 100, 4, 90, 60)], positions=[], kv=kv, nav_usd=None, today=date(2026, 11, 28))
+    assert out["cash_input"]["age_days"] == 4 and out["cash_input"]["stale"] is True
+    out = put_book([_row("AAA", 100, 4, 90, 60)], positions=[], kv=dict(KV, cash_available_as_of="2026-11-27"), nav_usd=None, today=date(2026, 11, 28))
+    assert out["cash_input"]["stale"] is False
+
+
+def test_only_the_top_three_cheap_exits_are_listed():
+    rows = [_row(f"S{i}", 100, 4, 95, 60, mark=0.2 * (i + 1)) for i in range(5)]
+    out = put_book(rows, positions=[], kv=KV, nav_usd=None, bars_for=lambda s: None, sector_down_pct_of=lambda s: 0.2, today=date(2026, 11, 28))
+    assert out["cheap_exits_now"] == ["S0", "S1", "S2"] and out["cheap_exits_fired"] == 5

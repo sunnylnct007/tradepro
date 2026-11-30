@@ -17,6 +17,9 @@ from typing import Any
 
 import requests
 
+import logging
+log = logging.getLogger(__name__)
+
 
 def _api_base() -> str:
     """API to read live state from. Defaults to the local container;
@@ -416,6 +419,28 @@ def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
             "settings_source": (art.get("settings") or {}).get("source")}
 
 
+# The live-risk lane's publish times (Lambda schedules: refresh 07:20 and
+# 13:30 London, the mailed run 22:50, weekdays). A missing block says when it
+# can next appear instead of only "not yet" (agent feedback 28 Nov, item 8).
+_LIVE_RISK_PUBLISH_LONDON = ((7, 20), (13, 30), (22, 50))
+
+
+def _next_live_risk_publish(now=None) -> str:
+    from datetime import datetime as _dt, timedelta as _td
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("Europe/London")
+    now = (now or _dt.now(tz)).astimezone(tz)
+    for add in range(0, 8):
+        d = (now + _td(days=add)).date()
+        if d.weekday() >= 5:
+            continue
+        for h, m in _LIVE_RISK_PUBLISH_LONDON:
+            t = _dt(d.year, d.month, d.day, h, m, tzinfo=tz)
+            if t > now:
+                return t.strftime("%a %d %b %H:%M London")
+    return "the next weekday run"
+
+
 def covered_calls() -> dict:
     """Covered-call manager (review item 4): every share lot's cover, roll
     flags on the short calls (roll up/out at Δ≥0.5 or within 5% of the strike,
@@ -429,10 +454,102 @@ def covered_calls() -> dict:
     art = d.get("artifact") or {}
     cc = art.get("covered_calls")
     if not cc:
-        return _err("covered_calls", "the latest live-risk artifact carries no covered_calls block yet",
+        return _err("covered_calls", "the latest live-risk artifact carries no covered_calls block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {"_source": "api://today-setups/live-book-risk/latest#covered_calls", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "covered_calls": cc, "placed_orders": 0}
+def _kv_value(key: str):
+    """settings-kv value, or None when the key does not exist (404)."""
+    try:
+        d = _get(f"/api/settings-kv/{key}")
+    except requests.HTTPError as e:  # noqa: PERF203
+        if e.response is not None and e.response.status_code == 404:
+            return None
+        raise
+    v = d.get("value", d) if isinstance(d, dict) else d
+    return json.loads(v) if isinstance(v, str) else v
+
+
+def _kv_store(key: str, value) -> None:
+    try:
+        _put(f"/api/settings-kv/{key}", value)
+    except requests.HTTPError as e:
+        if e.response is None or e.response.status_code != 404:
+            raise
+        _post("/api/settings-kv/", {"key": key, "value": value, "valueType": "json", "category": "Owner inputs",
+                                    "label": key.replace("_", " "),
+                                    "description": "Owner input written over MCP set_owner_input (owner_inputs.py); display-only."})
+
+
+def owner_inputs() -> dict:
+    """The owner inputs the desk is waiting on, with the date each was last
+    set and the recent changes: cash available (put-book ACCEPT test and the
+    cash calendar), FOMC hike odds (stress test), per-contract put decisions
+    (put book). Read-only; write them with set_owner_input."""
+    from .. import owner_inputs as OI
+    try:
+        rg, macro = _kv_value("risk_guardrails") or {}, _kv_value("macro") or {}
+        ovr, log = _kv_value("put_overrides") or {}, _kv_value(OI.LOG_KEY) or {}
+    except Exception as e:  # noqa: BLE001
+        return _err("owner_inputs", str(e))
+    as_of = rg.get("cash_available_as_of")
+    return {"_source": "api://settings-kv (risk_guardrails, macro, put_overrides, owner_inputs_log)", "fetched_at": _now_iso(), "ok": True,
+            "cash_available_usd": {"value": rg.get("cash_available_usd"), "as_of": as_of, "age_days": OI.staleness_days(as_of),
+                                   "stale": (OI.staleness_days(as_of) or 99) > 3 if rg.get("cash_available_usd") is not None else None},
+            "fomc_hike_odds_pct": {"value": macro.get("fomc_hike_odds_pct"), "as_of": macro.get("fomc_hike_odds_as_of")},
+            "put_overrides": ovr,
+            "recent_changes": (log.get("entries") or [])[-20:] if isinstance(log, dict) else [],
+            "fields": {k: v["read_by"] for k, v in OI.FIELDS.items()},
+            "how": "set_owner_input(field, value, reason, contract=None): field in cash_available_usd | fomc_hike_odds_pct | trade_fit_symbol | put_override "
+                   "(value ACCEPT/CLOSE/HOLD/ROLL/CLEAR, contract = the put-book row's contract)"}
+
+
+def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> dict:
+    """Record one OWNER input (the reviewing agent's route for the owner's
+    answers). Allowed: cash_available_usd, fomc_hike_odds_pct, put_override.
+    Display-only — nothing that places or sizes an order reads them. Requires
+    a reason; dated; every change appended to settings-kv owner_inputs_log."""
+    from .. import owner_inputs as OI
+    try:
+        return {"_source": "api://settings-kv", "fetched_at": _now_iso(),
+                **OI.apply(field, value, reason=reason, contract=contract, read=_kv_value, write=_kv_store, via="mcp")}
+    except OI.OwnerInputError as e:
+        return _err("set_owner_input", str(e))
+    except Exception as e:  # noqa: BLE001
+        return _err("set_owner_input", f"not written: {e}")
+
+
+def daily_pack(section: str | None = None, symbol: str | None = None) -> dict:
+    """The daily analysis pack (review item 18) — pre-market, midday and after
+    the close: decisions needed (most urgent first), book exposure and stress,
+    every position with effective cost / stop / class / events / owner
+    decision, technicals + relative strength + sector regime for every held
+    and watched symbol, volatility context, every trigger fired, income
+    candidates and alerts, data freshness, owner inputs. Composition of the
+    blocks that own each number — read it, do not rebuild it. `section` =
+    decisions | book | positions | symbols | volatility | triggers | income |
+    freshness | owner_inputs; `symbol` = one symbol's row. Read-only."""
+    from .. import daily_pack as DP
+    try:
+        d = _get("/api/today-setups/daily-pack/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("daily_pack", f"{e} — the pack appears at the next live-risk publish ({_next_live_risk_publish()})")
+    pack = d.get("artifact") or {}
+    if not pack:
+        return _err("daily_pack", f"no pack published yet — next live-risk publish {_next_live_risk_publish()}")
+    try:
+        body = DP.section(pack, section, symbol)
+    except KeyError as e:
+        return _err("daily_pack", str(e))
+    if symbol and body is None:
+        return _err("daily_pack", f"{symbol.upper()} is not in the pack (held, want-to-own, sector-mapped universe, income scan)",
+                    as_of_utc=pack.get("as_of_utc"))
+    stale = [f["note"] for f in pack.get("freshness") or [] if f.get("stale") and f.get("note")]
+    return {"_source": "api://today-setups/daily-pack/latest", "fetched_at": _now_iso(), "ok": True,
+            "as_of_utc": pack.get("as_of_utc"), "last_session": pack.get("last_session"), "counts": pack.get("counts"),
+            "stale_sources": stale, "section": section or ("symbol" if symbol else "all"), "pack": body, "placed_orders": 0}
+
+
 def trade_fit(symbol: str) -> dict:
     """Trade-fit panel (review item 19): one symbol scored against every setup
     type — income put spread, call spread at resistance, covered call,
@@ -448,7 +565,28 @@ def trade_fit(symbol: str) -> dict:
     art = d.get("artifact") or {}
     row = (art.get("symbols") or {}).get(sym)
     if not row:
+        # ANY SYMBOL (agent feedback 29 Nov: "trade fit refused to score PANW").
+        # Not in the published artifact → score it now with the same gathering
+        # and the same pure scorer, and say that it was computed on demand.
+        try:
+            from .. import trade_fit_run as R
+            live = _get("/api/today-setups/live-book-risk/latest")
+            one = R.score(live, _api_base(), _resolve_api_token() or "", mode="one", symbols=[sym])
+            row = (one.get("symbols") or {}).get(sym)
+            if row and not row.get("error"):
+                return {"_source": "computed on demand (trade_fit_run, mode=one)", "fetched_at": _now_iso(), "ok": True,
+                        "as_of_utc": one.get("as_of_utc"), "trade_fit": row, "how": one.get("how"), "placed_orders": 0,
+                        "note": "not in the published scan — scored now on the golden store's bars; add it with "
+                                "set_owner_input(field='trade_fit_symbol', value=SYMBOL) to have it scored and harvested daily"}
+            if row and row.get("error"):
+                return _err("trade_fit", f"{sym} not scored — {row['error']}; add it with "
+                            "set_owner_input(field='trade_fit_symbol', value=SYMBOL) so the daily harvest fetches its bars",
+                            as_of_utc=art.get("as_of_utc"))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("on-demand trade fit for %s failed: %s", sym, str(exc)[:120])
         why = ("over the time budget on the last run" if sym in (art.get("skipped_over_budget") or [])
+               else "not in the daily harvest scope — its bars are not kept current, so it is not scored"
+               if sym in (art.get("not_harvested") or [])
                else "not in the scored list (held names, want-to-own, the sector-mapped universe, the income scan)")
         return _err("trade_fit", f"{sym} not scored — {why}", as_of_utc=art.get("as_of_utc"))
     return {"_source": "api://today-setups/trade-fit/latest", "fetched_at": _now_iso(), "ok": True,
@@ -468,7 +606,7 @@ def fomc_stress() -> dict:
     art = d.get("artifact") or {}
     st = art.get("stress")
     if not st:
-        return _err("fomc_stress", "the latest live-risk artifact carries no stress block yet",
+        return _err("fomc_stress", "the latest live-risk artifact carries no stress block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {"_source": "api://today-setups/live-book-risk/latest#stress", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "stress": st, "placed_orders": 0}
@@ -487,7 +625,7 @@ def put_book() -> dict:
     art = d.get("artifact") or {}
     pb = art.get("put_book")
     if not pb:
-        return _err("put_book", "the latest live-risk artifact carries no put_book block yet",
+        return _err("put_book", "the latest live-risk artifact carries no put_book block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {"_source": "api://today-setups/live-book-risk/latest#put_book", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "put_book": pb,
@@ -521,7 +659,7 @@ def income_monitor(mode: str = "latest") -> dict:
     in the ledger with its settled close, exit level (the 30-day closing low
     at entry), live spread mid as % of the credit, and ALERTS — TAKE_PROFIT,
     EXIT_NEXT_SESSION, GAMMA_RISK — each with a stable key. mode="latest"
-    reads the 21:15 London publish; mode="now" recomputes with live quotes."""
+    reads the 22:15 UTC publish (after the daily harvest); mode="now" recomputes with live quotes."""
     if mode == "now":
         try:
             from .. import income_spreads as I
@@ -537,14 +675,16 @@ def income_monitor(mode: str = "latest") -> dict:
         d = _get("/api/today-setups/income_put_spreads-monitor/latest")
     except Exception as e:  # noqa: BLE001
         if "404" in str(e):
-            return _err("income_monitor", "no monitor run has been published yet (21:15 London); use mode='now' "
+            return _err("income_monitor", "no monitor run has been published yet (22:15 UTC); use mode='now' "
                         "— this is NOT 'no alerts'", mode=mode)
         return _err("income_monitor", str(e), mode=mode)
     art = d.get("artifact") or {}
     if not art:
         return _err("income_monitor", "no monitor run has been published yet — this is NOT 'no alerts'", mode=mode)
     return {"_source": "live://today-setups/income_put_spreads-monitor", "fetched_at": _now_iso(), "ok": True,
-            "published_at_utc": d.get("asOfUtc"), **{k: art.get(k) for k in ("open_spreads", "alerts", "record", "placed_orders")}}
+            "published_at_utc": d.get("asOfUtc"),
+            **{k: art.get(k) for k in ("open_spreads", "alerts", "record", "placed_orders", "unmonitored",
+                                       "unmonitored_error", "live_book_as_of")}}
 
 
 def income_ledger() -> dict:
@@ -3835,7 +3975,12 @@ def get_earnings_calendar(symbol: str, back_days: int = 30, ahead_days: int = 90
                  {"back": back_days, "ahead": ahead_days})
     except ApiUnreachable as exc:
         return _unreachable_envelope("get_earnings_calendar", exc, symbol=symbol)
-    return {"ok": True, **d}
+    from ..events import one_row_per_print
+    raw = d.get("events") or []
+    # one row per print (agent feedback 28 Nov: NVDA 17 AND 25 Nov, CRDO
+    # 30 Nov, 1 AND 2 Dec — every bulk upload's estimate sat side by side)
+    return {"ok": True, **d, "events": one_row_per_print(raw), "raw_rows": len(raw),
+            "dedupe": "rows within 14 days are one print; the latest upload wins; after the event, rows uploaded after the report date win"}
 
 
 def get_paper_ledger() -> dict:
@@ -4433,8 +4578,17 @@ def get_post_earnings_puts() -> dict:
     A short put is an OBLIGATION, not a position: assigned, it buys 100 shares at
     the strike whether or not you want them. `collateral` is what a cash-secured
     put ties up.
+
+    PARKED since 29 Nov 2026 (settings-kv parked_feeds; Nov review "cut or
+    park"): returns the PARKED marker with its reason, not candidates. The
+    forward record continues — read it with get_candidate_log.
     """
-    return _get("/api/today-setups/post_earnings_puts/latest")
+    out = _get("/api/today-setups/post_earnings_puts/latest")
+    a = (out or {}).get("artifact") if isinstance(out, dict) else None
+    if isinstance(a, dict) and a.get("parked"):
+        return {"parked": True, "since": a.get("parked_since"), "reason": a.get("parked_reason"),
+                "revive": a.get("revive"), "forward_record": "get_candidate_log('post_earnings_puts')"}
+    return out
 
 
 def get_candidate_log(strategy: str, days: int = 90) -> dict:

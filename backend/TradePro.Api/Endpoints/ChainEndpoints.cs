@@ -75,7 +75,15 @@ public static class ChainEndpoints
             // — a symbol with a full chain. Pick the month whose standard expiry
             // (third Friday) is nearest today + targetDte; the per-expiry pick
             // below then chooses the weekly inside it.
-            var chosenMonth = string.IsNullOrWhiteSpace(month)
+            // AN EXPLICIT EXPIRY NAMES ITS MONTH (28 Nov 2026). Exposure, covered
+            // calls and the put book ask ?expiry=20270115 with no month; the month
+            // then came from targetDte (unset → the FIRST listed month, DEC26),
+            // which cannot hold a 15 Jan expiry — "no contracts resolved for ABBV
+            // DEC26". The expiry's own month is the only month that can.
+            var monthFromExpiry = expiryFilter is null ? null : MonthOfExpiry(expiryFilter);
+            var chosenMonth = string.IsNullOrWhiteSpace(month) && monthFromExpiry is not null
+                ? (monthsResult.Months.FirstOrDefault(m => string.Equals(m, monthFromExpiry, StringComparison.OrdinalIgnoreCase)) ?? monthFromExpiry)
+                : string.IsNullOrWhiteSpace(month)
                 ? PickMonth(monthsResult.Months, DateOnly.FromDateTime(DateTime.UtcNow), targetDte)
                 : monthsResult.Months.FirstOrDefault(
                       m => string.Equals(m, month, StringComparison.OrdinalIgnoreCase))
@@ -331,6 +339,15 @@ public static class ChainEndpoints
     /// expiry is nearest <paramref name="today"/> + <paramref name="targetDte"/>.
     /// Without a tenor, the first listed month (legacy). A month that does not
     /// parse is skipped; if none parse, the first listed month.</summary>
+    /// <summary>IBKR month token (e.g. "JAN27") for a yyyyMMdd expiry; null when unparseable.</summary>
+    public static string? MonthOfExpiry(string yyyymmdd)
+    {
+        if (!DateOnly.TryParseExact(yyyymmdd, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var d))
+            return null;
+        return d.ToString("MMMyy", System.Globalization.CultureInfo.InvariantCulture).ToUpperInvariant();
+    }
+
     public static string? PickMonth(IReadOnlyList<string> months, DateOnly today, int? targetDte)
     {
         if (months.Count == 0) return null;

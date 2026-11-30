@@ -45,6 +45,7 @@ log = logging.getLogger("tradepro.live_risk")
 
 ARTIFACT_UNIVERSE = "live-book-risk"
 TRADE_FIT_UNIVERSE = "trade-fit"
+DAILY_PACK_UNIVERSE = "daily-pack"
 
 
 def redact_flex(text: str, token: str | None) -> str:
@@ -708,15 +709,25 @@ def _put_book_for(rows: list[dict], positions: list[dict], base: str, token: str
 
     def sector_down_pct_of(sym: str) -> float | None:
         try:
-            from ..sector_rs import get_sector_etf
-            etf, _fallback = get_sector_etf(sym)
+            from ..sector_rs import SYMBOL_SECTOR_ETF
+            etf = SYMBOL_SECTOR_ETF.get(sym.upper(), "SPY")
             t = bars_for(etf)
             return round((t["close"] / t["prev_close"] - 1) * 100, 2) if t and t.get("prev_close") else None
         except Exception:  # noqa: BLE001
             return None
 
+    # The owner's per-contract decisions (settings-kv put_overrides, written
+    # over MCP set_owner_input) sit BESIDE the engine's verdict, never over it.
+    try:
+        ovr = _kv_get(base, token or "", "put_overrides") or {}
+        ovr = ovr.get("value", ovr) if isinstance(ovr, dict) and "value" in ovr else ovr
+        ovr = json.loads(ovr) if isinstance(ovr, str) else ovr
+    except Exception as exc:  # noqa: BLE001
+        log.warning("put_overrides not readable (%s) — engine verdicts only", str(exc)[:80])
+        ovr = {}
     out = put_book(rows, positions=positions, kv=kv if isinstance(kv, dict) else {}, nav_usd=nav_usd,
-                   bars_for=bars_for, sector_down_pct_of=sector_down_pct_of)
+                   bars_for=bars_for, sector_down_pct_of=sector_down_pct_of,
+                   overrides=ovr if isinstance(ovr, dict) else {})
     return out
 
 
@@ -858,66 +869,40 @@ def _covered_calls_for(equity: list[dict], calls: list[dict], positions: list[di
     return covered_calls(equity, calls, kv=kv, spots=spots, cost_basis=basis, intraday_for=intraday_for,
                          legs_for=legs_for, expiry_for=expiry_for, call_greeks=call_greeks)
 def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
-    """Trade-fit scores (review item 19) for held names first, then the
-    want-to-own list, the sector-mapped universe and the income scan's names,
-    inside a time budget. Pure scoring in trade_fit.py; this only gathers."""
-    from ..events import events_between
-    from ..income_spreads import _kv_get
-    from ..live_exposure import ExposureConfig
-    from ..put_book import flag_for
-    from ..sector_rs import SYMBOL_SECTOR_ETF
-    from .. import trade_fit as TF
+    """HELD MODE (29 Nov 2026): this lane runs inside Lambda's 900 s and was at
+    652 s. The whole universe is scored after the daily harvest on Fargate
+    (cli/trade_fit_scan); here only held names and the market proxies are
+    re-scored — their blocks depend on the book — and merged into that latest
+    full artifact. Gathering lives in trade_fit_run (one definition)."""
+    from .. import trade_fit_run as R
+    fresh = R.score(art, base, token, mode="held")
+    return R.merge_into_latest(fresh, R._latest(base, token, TRADE_FIT_UNIVERSE))
 
+
+def _daily_pack_for(art: dict, tf: dict | None, base: str, token: str | None) -> dict:
+    """Gather the inputs for the daily analysis pack; composition is in daily_pack.py."""
+    from ..daily_pack import build_pack
+    from ..income_spreads import last_settled_session
     H = {"Authorization": f"Bearer {token}"} if token else {}
 
-    def kv_of(key: str) -> dict:
+    def latest(universe: str) -> dict:
         try:
-            v = _kv_get(base, token or "", key) or {}
-            v = v.get("value", v) if isinstance(v, dict) else v
-            return json.loads(v) if isinstance(v, str) else (v if isinstance(v, dict) else {})
-        except Exception:  # noqa: BLE001
+            r = requests.get(f"{base.rstrip('/')}/api/today-setups/{universe}/latest", headers=H, timeout=(5, 30))
+            if r.status_code != 200:
+                return {}
+            j = r.json()
+            a = dict(j.get("artifact") or {})
+            a.setdefault("published_at_utc", j.get("asOfUtc"))
+            return a
+        except Exception:  # noqa: BLE001 — a missing input is named by the pack's freshness block
             return {}
 
-    rg = kv_of("risk_guardrails")
-    kv = {"trade_fit": kv_of("trade_fit")}
     a = art.get("artifact") or {}
-    shares = {str(e.get("symbol") or "").upper(): float(e.get("qty") or 0) for e in a.get("equity") or [] if (e.get("qty") or 0) > 0}
-    short_puts = {str(r.get("symbol") or "").upper() for r in a.get("positions") or []}
-    naked = sum(1 for r in ((a.get("put_book") or {}).get("rows") or []) if r.get("structure") != "credit_spread")
-    income_rows: dict[str, dict] = {}
-    try:
-        r = requests.get(f"{base.rstrip('/')}/api/today-setups/income_put_spreads/latest", headers=H, timeout=(5, 30))
-        ia = (r.json().get("artifact") or {}) if r.status_code == 200 else {}
-        for row in (ia.get("rejected") or []) + (ia.get("candidates") or []):   # candidates win
-            income_rows[str(row.get("symbol") or "").upper()] = row
-    except Exception as exc:  # noqa: BLE001
-        log.warning("income scan not readable for trade fit (%s)", str(exc)[:80])
-    cc = {str(p.get("symbol") or "").upper(): p for p in ((a.get("covered_calls") or {}).get("proposals") or [])}
-    expo = a.get("exposure") or {}
-    seg_share = {s["segment"]: s.get("share_of_gross_long_pct") for s in expo.get("segments") or []}
-    cfg = ExposureConfig.from_kv(rg, sector_of=_sector_map())
-    want = rg.get("want_to_own") or {}
-    today = date.today()
-
-    def events_for(sym: str) -> list[dict]:
-        try:
-            return events_between(sym, today, today + timedelta(days=45), api_base=base, include_market=False).to_dict().get("events") or []
-        except Exception:  # noqa: BLE001
-            return []
-
-    def bars_for(sym: str):
-        from ..daily_bars import load_bars
-        return load_bars(sym, "1d", lookback_days=420, fetched_by="trade_fit")
-
-    held = sorted(set(shares) | short_puts)
-    universe = sorted(set(want) | set(SYMBOL_SECTOR_ETF) | set(income_rows))
-    return TF.build(universe, kv=kv, held_first=held, bars_for=bars_for, intraday_for=TF.intraday_read,
-                    events_for=events_for, etf_for=lambda s: SYMBOL_SECTOR_ETF.get(s.upper(), "SPY"),
-                    book_for=lambda s: {"shares": shares.get(s, 0.0), "short_put_open": s in short_puts,
-                                        "naked_short_puts": naked, "cash_available_usd": rg.get("cash_available_usd"),
-                                        "cash_reserve_usd": rg.get("cash_reserve_usd")},
-                    income_rows=income_rows, covered_calls=cc, segment_for=cfg.segment_for, segment_share=seg_share,
-                    cap_pct=expo.get("cap_pct"), want_for=lambda s: flag_for(s, want), today=today)
+    held = sorted({str(e.get("symbol") or "").upper() for e in a.get("equity") or [] if (e.get("qty") or 0) > 0}
+                  | {str(r.get("symbol") or "").upper() for r in a.get("positions") or []})
+    return build_pack(live=a, trade_fit=tf, income_scan=latest("income_put_spreads"),
+                      income_monitor=latest("income_put_spreads-monitor"),
+                      last_session=last_settled_session(), held_first=held)
 
 
 def _env_float(name: str) -> float | None:
@@ -1113,7 +1098,21 @@ def main() -> int:
                            json={"universe": TRADE_FIT_UNIVERSE, "label": "latest", "uploaded_by": "tradepro-live-risk", "artifact": tf}, headers=H, timeout=(5, 60))
         print(f"  trade fit pushed: HTTP {r2.status_code}")
     except Exception as exc:  # noqa: BLE001 — named, and the book push above stands
+        tf = None
         print(f"  FIT       not computed: {str(exc)[:160]}")
+    # DAILY ANALYSIS PACK (review item 18): this lane runs pre-market (07:20),
+    # midday (13:30) and after the close (22:50) — the pack is composed from
+    # the blocks just built plus the income artifacts, and published last.
+    try:
+        pack = _daily_pack_for(art, tf, base, token)
+        c = pack["counts"]
+        print(f"  PACK      {c['decisions']} decisions · {c['triggers']} triggers · {c['symbols']} symbols · {c['stale_sources']} stale source(s)")
+        r3 = requests.post(f"{base.rstrip('/')}/api/ingest/today-setups",
+                           json={"universe": DAILY_PACK_UNIVERSE, "label": "latest", "uploaded_by": "tradepro-live-risk", "artifact": pack},
+                           headers=H, timeout=(5, 60))
+        print(f"  daily pack pushed: HTTP {r3.status_code}")
+    except Exception as exc:  # noqa: BLE001 — named, and the book push above stands
+        print(f"  PACK      not built: {str(exc)[:160]}")
     return 0 if resp.status_code == 200 else 1
 
 
