@@ -111,6 +111,42 @@ def _apply_read_only(mcp) -> list[str]:
     return sorted(survivors)
 
 
+def _run_sync_tools_off_the_loop(mcp) -> None:
+    """ONE SLOW TOOL FROZE EVERY CALLER (30 Nov 2026). FastMCP (mcp 1.27)
+    calls a plain `def` tool directly ON the event loop, and every tool here
+    is a plain `def`. A 12-name on-demand income scan (~20 s a name) therefore
+    held the loop: get_health, quotes and every other agent's call timed out
+    for ~15 minutes while the API itself answered in 0.1 s.
+
+    Re-point `mcp.tool` so each sync tool is registered as an async wrapper
+    that runs it in a worker thread. functools.wraps keeps `__wrapped__`, so
+    FastMCP still reads the ORIGINAL signature for the tool's schema. Async
+    tools pass through untouched. The session trace is already lock-guarded."""
+    import functools
+    import inspect
+
+    import anyio
+
+    register = mcp.tool
+
+    def tool(*args: Any, **kwargs: Any):
+        reg = register(*args, **kwargs)
+
+        def deco(fn):
+            if inspect.iscoroutinefunction(fn):
+                return reg(fn)
+
+            @functools.wraps(fn)
+            async def off_loop(*a: Any, **k: Any) -> Any:
+                return await anyio.to_thread.run_sync(functools.partial(fn, *a, **k))
+
+            return reg(off_loop)
+
+        return deco
+
+    mcp.tool = tool
+
+
 def build_server(read_only: bool = False, **fastmcp_kwargs):
     """Construct and return the FastMCP server. Lazily imports so the
     package can be loaded without mcp installed (e.g. for tests).
@@ -122,6 +158,7 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     from mcp.server.fastmcp import FastMCP
 
     mcp = FastMCP("tradepro", **fastmcp_kwargs)
+    _run_sync_tools_off_the_loop(mcp)
     # Touch the session so its file exists from process start, even
     # before the LLM has called anything — gives the operator something
     # to tail while waiting for the first tool call.

@@ -41,7 +41,7 @@ DEFAULTS: dict = {
     "phase_1_total_max_loss_gbp": 6_000,
     "phase_1_exit_condition": "legacy short-put notional <= 50% of 23-Nov-2026 level",
     "universe_mix": {"index_share": 0.5, "single_name_share": 0.5},
-    "index_symbols": ["QQQ", "XSP", "IWM"],
+    "index_symbols": ["QQQ", "SPY", "IWM"],   # XSP→SPY 30 Nov 2026: no XSP bars in the store; chain cannot read XSP spot
     "single_name_seed": ["JPM", "V", "JNJ", "ABBV", "XOM", "ACN", "GOOGL", "PG", "KO", "PEP", "MRK", "UNH", "HD", "CAT"],
     "sectors": {"JPM": "Financials", "V": "Financials", "JNJ": "Health Care", "ABBV": "Health Care",
                 "XOM": "Energy", "ACN": "Information Technology", "GOOGL": "Communication Services",
@@ -95,6 +95,11 @@ DEFAULTS: dict = {
     # options must be CLOSED before expiry on this account (UK retail cannot
     # take the shares) — every ETF row says so.
     "index_scan_enabled": False,
+    # ON-DEMAND SCANS ARE CAPPED PER CALL (30 Nov 2026): ~20 s a name, and up
+    # to ~2 min for a name whose quotes are cold (3 × 120 s chain warm-ups).
+    # The MCP client gives a tool 300 s; 12 names ran past it and the call was
+    # abandoned with no result. More names → several calls of this many.
+    "on_demand_max_names": 4,
     # Low-volatility names could never pass "strike ≤ 30-day low AND Δ ≥ 0.15".
     # off = ignore; shadow = annotate what the 20-day-low / Δ ≥ 0.10 variant
     # would have picked (the forward record shows it before it gates — house
