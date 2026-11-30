@@ -396,7 +396,19 @@ def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
         try:
             from .. import income_spreads as I
             only = {x.strip().upper() for x in (symbols or "").split(",") if x.strip()} or None
-            art = I.scan(_api_base(), _resolve_api_token() or "", only=only)
+            base, token = _api_base(), _resolve_api_token() or ""
+            cap = int(I.settings(base, token).get("on_demand_max_names") or 4)
+            if only is None or len(only) > cap:
+                # Refuse up front, with the batches to send — a call that runs
+                # past the client's 300 s limit returns NOTHING (30 Nov 2026).
+                names = sorted(only) if only else None
+                return _err("income_scan", (
+                    f"on_demand scans at most {cap} names per call (~20 s a name, up to ~2 min when quotes are "
+                    f"cold; the client gives a tool 300 s). "
+                    + (f"Send these as separate calls: {[','.join(names[i:i + cap]) for i in range(0, len(names), cap)]}"
+                       if names else "Name the symbols (comma list); mode='latest' has the scheduled scan of every name.")
+                    + " Settings: income_engine.on_demand_max_names."), mode=mode)
+            art = I.scan(base, token, only=only)
         except Exception as e:  # noqa: BLE001
             return _err("income_scan", str(e), mode=mode)
         return {"_source": "live://income_spreads/scan(on_demand)", "fetched_at": _now_iso(), "ok": True,
