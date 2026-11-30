@@ -54,11 +54,17 @@ def _dates(path):
 
 def test_a_delta_on_an_empty_host_merges_with_the_month_in_s3(tmp_path, monkeypatch):
     harvester, fargate = _stores(tmp_path, monkeypatch)
+    # What S3 holds depends on the clock: the harvester's get() fills the
+    # month up to NOW (after the 30 Nov close it held 30 Nov too, and failed a
+    # hardcoded "last day == 27 Nov" on main). The claim is merge-not-replace,
+    # so assert exactly that: every day S3 held AND every day of the delta.
+    s3_days = set(_dates(harvester._partition_path("CRDO", "us_etf", "1d", "2026-11")))
     delta = _bars(datetime(2026, 11, 23, tzinfo=UTC), datetime(2026, 11, 28, tzinfo=UTC))
     p = _write_delta(fargate, delta)
-    got = _dates(p)
-    assert got[0] == "2026-11-02" and got[-1] == "2026-11-27"   # the month kept, the delta added
-    assert "2026-11-20" in got and "2026-11-24" in got
+    got = set(_dates(p))
+    assert "2026-11-02" in s3_days                                  # the month really was there
+    assert s3_days <= got, sorted(s3_days - got)                    # nothing S3 held was lost
+    assert {str(t)[:10] for t in delta.index} <= got                # the delta was added
 
 
 def test_a_month_the_manifest_says_exists_but_cannot_be_read_is_never_truncated(tmp_path, monkeypatch):
