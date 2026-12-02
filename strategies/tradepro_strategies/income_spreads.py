@@ -1068,14 +1068,24 @@ def monitor(rec: dict, base: str, token: str, s: dict, *, today: date | None = N
             legs, qnote = _live_chain(base, token, str(t["symbol"]), str(t["expiry"]), s)
             by_k = {float(l["strike"]): l for l in legs if l.get("strike") is not None}
             sh, lg = by_k.get(float(t["short_strike"])), by_k.get(float(t["long_strike"]))
+            mark_source = None
             if sh and lg:
                 mid = (float(sh["bid"]) + float(sh["ask"])) / 2 - (float(lg["bid"]) + float(lg["ask"])) / 2
                 natural = round(float(sh["ask"]) - float(lg["bid"]), 2)
             else:
-                note = f"spread not priced ({qnote})"
+                cap = captured_spread_mark(base, token, str(t["symbol"]), str(t["expiry"]),
+                                           float(t["short_strike"]), float(t["long_strike"]), today)
+                if cap:
+                    mid, natural, mark_source = cap["mid"], cap["natural"], cap["source"]
+                    note = (f"live quotes unavailable ({qnote}) — marked from TradePro's own in-session "
+                            f"capture: {cap['source']}")
+                else:
+                    note = f"spread not priced ({qnote}; no in-session capture for today either)"
         row = monitor_trade(t, close, close_as_of, mid, natural, s, today)
         if note:
             row["mark_note"] = note
+        if t.get("role", "income") == "income" and mid is not None:
+            row["mark_source"] = mark_source or "live IBKR chain"
         if df is None:
             row["note"] = "no settled bars for the exit check"
         elif settled and close_as_of and close_as_of < settled.isoformat():
@@ -1086,6 +1096,39 @@ def monitor(rec: dict, base: str, token: str, s: dict, *, today: date | None = N
                                   "the daily bar was not in the store yet (harvest 21:30 London); the exit check is a session late")
         out.append(row)
     return out
+
+
+def captured_spread_mark(base: str, token: str, sym: str, expiry: str, short_k: float, long_k: float,
+                         today: date) -> dict | None:
+    """The spread priced from TODAY's own in-session option capture
+    (option_quote_daily, IBKR chain rows only).
+
+    The monitor runs after the US close; IBKR serves no option quotes then, so
+    a held spread came back "spread not priced" on 27 Nov and 1 Dec while the
+    capture lane had stored both legs, two-sided, that afternoon. A mark
+    from the capture is labelled with its source; one from another day, or
+    from the yfinance fallback, is not used."""
+    import requests
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        r = requests.get(f"{base.rstrip('/')}/api/options/quotes-daily/{sym.upper()}",
+                         params={"days": 1}, headers=h, timeout=30)
+        rows = (r.json() or {}).get("quotes") or [] if r.status_code == 200 else []
+    except Exception:  # noqa: BLE001 — no capture is a stated gap, not an error
+        return None
+    legs: dict[float, dict] = {}
+    for q in rows:
+        if (str(q.get("expiry"))[:10] == expiry and str(q.get("right")).upper() == "P"
+                and str(q.get("capture_date"))[:10] == today.isoformat()
+                and str(q.get("source") or "").startswith("g3")
+                and q.get("bid") is not None and q.get("ask") is not None):
+            legs[float(q["strike"])] = q
+    sh, lg = legs.get(float(short_k)), legs.get(float(long_k))
+    if not sh or not lg:
+        return None
+    mid = (float(sh["bid"]) + float(sh["ask"])) / 2 - (float(lg["bid"]) + float(lg["ask"])) / 2
+    return {"mid": round(mid, 4), "natural": round(float(sh["ask"]) - float(lg["bid"]), 2),
+            "source": f"option_quote_daily {today.isoformat()} ({sh.get('source')})"}
 
 
 def unmonitored_positions(trades: list[dict], legs: list[dict]) -> list[dict]:

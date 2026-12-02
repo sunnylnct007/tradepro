@@ -153,3 +153,39 @@ def test_a_close_older_than_the_last_session_is_labelled_stale(monkeypatch):
     rec = {"trades": [{"id": "h", "symbol": "QQQ", "role": "hedge", "status": "open", "expiry": "2027-01-15"}]}
     rows = I.monitor(rec, "http://x", "", I.DEFAULTS, now_utc=now)
     assert "close is from 2026-11-25; the last session was 2026-11-27" in rows[0]["close_stale"]
+
+
+def test_after_the_close_the_spread_is_marked_from_todays_in_session_capture(monkeypatch):
+    """A held put spread read "spread not priced" after the close on 27 Nov and
+    1 Dec while the capture lane had stored both legs that afternoon (2 Dec 2026)."""
+    from datetime import date
+    import pandas as pd
+    import requests
+    from tradepro_strategies import income_spreads as I
+    df = pd.DataFrame({"close": [290.0]}, index=pd.to_datetime(["2026-12-02"]))
+    monkeypatch.setattr(I, "_bars", lambda sym, n=120: df)
+    monkeypatch.setattr(I, "_live_chain", lambda *a, **k: ([], "cold quotes"))
+
+    def q(k, b, a, src="g3_chain", day="2026-12-02"):
+        return {"expiry": "2027-01-15T00:00:00", "strike": k, "right": "P", "capture_date": f"{day}T00:00:00",
+                "bid": b, "ask": a, "source": src}
+
+    class R:
+        status_code = 200
+        def __init__(self, rows): self.rows = rows
+        def json(self): return {"quotes": self.rows}
+
+    rows = [q(100, 3.0, 3.2), q(90, 1.0, 1.2), q(90, 9.0, 9.9, src="yfinance_chain")]
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R(rows))
+    rec = {"trades": [{"id": "a", "symbol": "XYZ", "role": "income", "status": "open", "expiry": "2027-01-15",
+                       "short_strike": 100, "long_strike": 90, "credit": 2.50, "contracts": 1}]}
+    out = I.monitor(rec, "http://x", "", I.DEFAULTS, today=date(2026, 12, 2))
+    assert out[0]["spread_mid"] == 2.0
+    assert "option_quote_daily 2026-12-02" in out[0]["mark_source"]
+    assert "in-session capture" in out[0]["mark_note"]
+
+    # yesterday's capture is not today's mark
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R([q(100, 3.0, 3.2, day="2026-12-01"),
+                                                           q(90, 1.0, 1.2, day="2026-12-01")]))
+    out = I.monitor(rec, "http://x", "", I.DEFAULTS, today=date(2026, 12, 2))
+    assert out[0].get("spread_mid") is None and "no in-session capture" in out[0]["mark_note"]
