@@ -89,7 +89,64 @@ type Book = {
   pnl_usd: number; pnl_pct: number | null; up: number; down: number;
 };
 
-type Today = { as_of?: string; picks: string[]; entering: string[]; leaving: string[]; market_ok?: boolean; scores?: Record<string, number> };
+type BoardRow = { rank: number; symbol: string; sector?: string; score: number; picked: boolean; skip?: string | null;
+  held?: boolean; ret_3m_pct?: number | null; ret_6m_pct?: number | null; ret_12m_pct?: number | null;
+  vs_sma50_pct?: number | null; vs_sma200_pct?: number | null; in_top_n?: number };
+type Today = { as_of?: string; picks: string[]; entering: string[]; leaving: string[]; market_ok?: boolean; scores?: Record<string, number>;
+  eligible?: number; board?: BoardRow[]; history_sessions?: number; history_from?: string };
+
+/** THE DAILY BOARD (owner, 2 Dec 2026: "each day we run the momentum engine we
+ *  would get candidates ... we should have a daily board"). The engine ranks
+ *  every close; only the enter/leave diff was ever shown. Same ranking as the
+ *  monthly decision (select()), extended past the ten picks, with how many of
+ *  the last N closes each name would have been picked on — a steady leader vs
+ *  a one-day jump. Display only: holdings change on the decision date. */
+function DailyBoard({ T, onOpenSymbol }: { T: Today; onOpenSymbol?: (s: string) => void }) {
+  const rows = T.board ?? [];
+  if (!rows.length) return null;
+  const n = T.history_sessions ?? 0;
+  const p = (v?: number | null) => v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
+  const c = (v?: number | null) => v == null ? undefined : v >= 0 ? "#3fb950" : "#f85149";
+  return (
+    <details open style={{ marginTop: 10 }}>
+      <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+        Daily board — the ranking on the {day(T.as_of)} close
+        <span style={{ fontWeight: 400, color: "var(--text-muted)" }}> · top {rows.length} of {T.eligible ?? "?"} eligible · not an order</span>
+      </summary>
+      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
+        <thead><tr>
+          <th style={{ ...TH, textAlign: "left" }}>#</th><th style={{ ...TH, textAlign: "left" }}>Stock</th>
+          <th style={{ ...TH, textAlign: "left" }}>Sector</th><th style={TH}>Score</th>
+          <th style={TH}>3m</th><th style={TH}>6m</th><th style={TH}>12m</th>
+          <th style={TH}>vs 50d</th><th style={TH}>vs 200d</th>
+          <th style={TH} title={`closes out of the last ${n} on which the rule would have picked it`}>Top-10 days</th>
+          <th style={{ ...TH, textAlign: "left" }}>Status</th>
+        </tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.symbol} style={{ opacity: r.picked ? 1 : 0.7 }}>
+              <td style={{ ...TD, textAlign: "left" }}>{r.rank}</td>
+              <td style={{ ...TD, textAlign: "left", fontWeight: 700 }}><SymbolLink symbol={r.symbol} onOpen={onOpenSymbol} /></td>
+              <td style={{ ...TD, textAlign: "left", color: "var(--text-muted)", fontSize: 12 }}>{r.sector ?? "—"}</td>
+              <td style={TD}>{r.score.toFixed(2)}</td>
+              <td style={{ ...TD, color: c(r.ret_3m_pct) }}>{p(r.ret_3m_pct)}</td>
+              <td style={{ ...TD, color: c(r.ret_6m_pct) }}>{p(r.ret_6m_pct)}</td>
+              <td style={{ ...TD, color: c(r.ret_12m_pct) }}>{p(r.ret_12m_pct)}</td>
+              <td style={{ ...TD, color: c(r.vs_sma50_pct) }}>{p(r.vs_sma50_pct)}</td>
+              <td style={{ ...TD, color: c(r.vs_sma200_pct) }}>{p(r.vs_sma200_pct)}</td>
+              <td style={TD}>{r.in_top_n ?? 0}/{n}</td>
+              <td style={{ ...TD, textAlign: "left", fontSize: 12 }}>
+                {r.picked ? (r.held ? <span style={{ color: "#8b949e" }}>top 10 · held</span>
+                                    : <b style={{ color: "#3fb950" }}>top 10 · would come in</b>)
+                          : <span style={{ color: "var(--text-muted)" }}>{r.held ? "held · " : ""}{r.skip}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
+}
 
 type Board = {
   strategy: string;
@@ -494,6 +551,7 @@ export function SignalBoard({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) 
       ) : (
         <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 12 }}>No holdings.</div>
       )}
+      {board.today && <DailyBoard T={board.today} onOpenSymbol={onOpenSymbol} />}
       {by("BUY").length === 0 && by("SELL").length === 0 && (
         <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8 }}>
           No trades due. Next decision {day(board.next_signal_date)}.
