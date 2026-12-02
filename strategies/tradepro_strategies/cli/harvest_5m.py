@@ -36,6 +36,16 @@ log = logging.getLogger("tradepro.harvest_5m")
 #: run uses REPAIR_WINDOW_DAYS so a gap left by a killed cycle is still healed.
 WINDOW_DAYS = 2
 REPAIR_WINDOW_DAYS = 7
+
+#: TIME LIMITS (2 Dec 2026). The session lane starts every 10 minutes; a run
+#: must stop STARTING symbols well before the next one begins, or runs stack.
+#: On 30 Nov they did: rate-limit back-offs stretched each run to hours, ~30
+#: ran at once, the account's Fargate vCPU limit filled, and AWS refused the
+#: 21:30 daily harvest a slot — the daily bar store missed a whole session.
+#: Held names go first (see scope), so a run cut short still covers the book;
+#: the limit is reported as 'partial', never as ok.
+SESSION_MAX_SECONDS = 420
+REPAIR_MAX_SECONDS = 1800
 BOARDS = ("swing", "momentum", "preearnings")
 
 
@@ -100,10 +110,15 @@ def scope(base: str, token: str, store_dir=None) -> list[str]:
     return syms
 
 
+def max_seconds_for(window_days: int) -> int:
+    return REPAIR_MAX_SECONDS if window_days > WINDOW_DAYS else SESSION_MAX_SECONDS
+
+
 def harvest_argv(symbols: list[str], today: date | None = None, window_days: int = WINDOW_DAYS) -> list[str]:
     today = today or date.today()
     return ["--resolution", "5m", "--asset", "us_etf", "--allow-partial", "--verbose",
             "--from", str(today - timedelta(days=window_days)), "--to", str(today),
+            "--max-seconds", str(max_seconds_for(window_days)),
             "--symbols", ",".join(symbols)]
 
 

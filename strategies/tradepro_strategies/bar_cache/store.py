@@ -1293,11 +1293,23 @@ class BarStore:
         start_utc: datetime,
         end_utc: datetime,
     ) -> list[str]:
-        """Months crossed by ``[start, end]``. Iterates month-by-month
-        so multi-year ranges work without per-day stepping."""
+        """Months crossed by the HALF-OPEN range ``[start, end)`` — the same
+        convention every reader uses (``index < end_utc``, see _slice_range).
+        Iterates month-by-month so multi-year ranges work without per-day
+        stepping.
+
+        30 Nov 2026: this used to read ``[start, end]``. The harvest passes
+        ``--to today`` as end = tomorrow 00:00, so on the LAST DAY OF EVERY
+        MONTH every run also fetched next month — a partition that cannot hold
+        a bar yet. Each 5-minute run spent three failed IBKR requests per
+        symbol on it, the runs backed off for hours, piled up to the account's
+        Fargate vCPU limit, and the 21:30 daily harvest was refused a slot."""
         out: list[str] = []
+        if end_utc <= start_utc:
+            return out
         cur = datetime(start_utc.year, start_utc.month, 1, tzinfo=timezone.utc)
-        last = datetime(end_utc.year, end_utc.month, 1, tzinfo=timezone.utc)
+        _last_instant = end_utc - timedelta(microseconds=1)
+        last = datetime(_last_instant.year, _last_instant.month, 1, tzinfo=timezone.utc)
         while cur <= last:
             out.append(plugin.partition_key(cur))
             # Next month

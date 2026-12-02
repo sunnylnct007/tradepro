@@ -74,3 +74,10 @@ def test_held_names_are_harvested_first(monkeypatch):
     monkeypatch.setattr(J, "candidate_symbols", lambda b, t: {"AMD", "TGT"})
     monkeypatch.setattr(J, "held_symbols", lambda b, t: {"TGT", "VLO"})
     assert J.scope("http://x", "t") == ["TGT", "VLO", "AAPL", "AMD", "QQQ", "ZTS"]
+
+
+def test_session_runs_carry_a_time_limit_shorter_than_the_10_minute_cadence():
+    a = J.harvest_argv(["QQQ"], today=date(2026, 11, 21))
+    assert 0 < float(a[a.index("--max-seconds") + 1]) < 600
+    r = J.harvest_argv(["QQQ"], today=date(2026, 11, 21), window_days=J.REPAIR_WINDOW_DAYS)
+    assert float(r[r.index("--max-seconds") + 1]) == J.REPAIR_MAX_SECONDS
