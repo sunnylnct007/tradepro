@@ -82,6 +82,10 @@ export function LiveBookCard() {
   }, []);
 
   const rows: any[] = art?.positions ?? [];
+  const byContract = new Map<string, any>(rows.map((r) => [r.contract, r]));
+  // The put book IS the list of short puts when it is there; the older
+  // per-put list below is drawn only as a fallback if the put book failed.
+  const putBookShown = !!(art?.put_book && !art.put_book.error);
   const counts = art?.counts ?? {};
   const age = hoursSince(asOf ?? art?.as_of_utc);
 
@@ -123,17 +127,34 @@ export function LiveBookCard() {
           </span>
         )}
         <span style={{ marginLeft: "auto", fontSize: 12 }}>
-          {counts.close ? (
+          {art?.put_book?.counts && !art.put_book.error ? (
+            <span style={{ color: (art.put_book.counts.CLOSE ?? 0) ? TONE.act : TONE.muted }}>
+              {Object.entries(art.put_book.counts).map(([k, v]) => `${v} ${k}`).join(" · ")}
+              <span style={{ color: TONE.muted }}> (your put policy)</span>
+            </span>
+          ) : counts.close ? (
             <b style={{ color: TONE.act }}>{counts.close} to close</b>
           ) : (
             <span style={{ color: TONE.ok }}>nothing needs action</span>
           )}
+          {!(art?.put_book?.counts && !art.put_book.error) && (
           <span style={{ color: TONE.muted }}>
             {" "}· {counts.watch ?? 0} watch · {counts.hold ?? 0} hold
             {counts.unknown ? ` · ${counts.unknown} unassessed` : ""}
-          </span>
+          </span>)}
         </span>
       </div>
+
+      {/* TRADES SINCE THE STATEMENT ARE NOT HERE (owner, 2 Dec 2026): a
+          stock stopped out in the afternoon still showed as held, because the
+          card is IBKR's close-of-day statement for the previous session.
+          Said at the top, every day the statement is not today's. */}
+      {art?.report_date && art.report_date < new Date().toISOString().slice(0, 10) && (
+        <div style={{ marginTop: 6, fontSize: 12, color: TONE.watch }}>
+          Positions as at IBKR's close on <b>{new Date(`${art.report_date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</b>
+          {" "}— trades since then (fills, stops, closes) are <b>not shown</b> until tonight's statement.
+        </div>
+      )}
 
       {(why || (age != null && age > 74)) && (
         <div role="alert" style={{ marginTop: 8, padding: "8px 10px", borderRadius: 6, fontSize: 12.5,
@@ -335,7 +356,7 @@ export function LiveBookCard() {
       {art.put_book && !art.put_book.error && (
         <div style={{ marginTop: 10, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6 }}>
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "baseline", fontSize: 12 }}>
-            <b>Put book — the policy on every short put</b>
+            <b>Short puts — your policy on each</b>
             <span style={{ color: TONE.dim }}>
               {Object.entries(art.put_book.counts ?? {}).map(([k, v]) => `${v} ${k}`).join(" · ")}
             </span>
@@ -354,11 +375,14 @@ export function LiveBookCard() {
               <span style={{ color: TONE.muted }}> · set via MCP set_owner_input</span>
             </div>
           )}
+          <MarketEventsStrip windows={[art?.events, ...rows.map((x) => x.events)]} />
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 6 }}>
             <thead>
               <tr style={{ color: TONE.muted }}>
                 <th style={{ textAlign: "left", padding: "2px 4px" }}>policy</th>
                 <th style={{ textAlign: "left", padding: "2px 4px" }}>put</th>
+                <th style={{ textAlign: "right", padding: "2px 4px" }}>days</th>
+                <th style={{ textAlign: "right", padding: "2px 4px" }}>P&amp;L</th>
                 <th style={{ textAlign: "right", padding: "2px 4px" }}>eff. cost</th>
                 <th style={{ textAlign: "right", padding: "2px 4px" }}>gap</th>
                 <th style={{ textAlign: "left", padding: "2px 4px" }}>flag</th>
@@ -369,6 +393,14 @@ export function LiveBookCard() {
             <tbody>
               {(art.put_book.rows ?? []).map((r: any) => {
                 const tone = r.policy === "CLOSE" ? TONE.act : r.policy === "REPAIR" ? TONE.watch : r.policy === "HOLD/ACCEPT" ? TONE.ok : undefined;
+                // ONE TABLE, ONE ACTION (owner, 2 Dec 2026: "repeated info").
+                // This card also drew the 7 Nov rule's list under the events
+                // strip — the same puts, a second verdict, and on some rows a
+                // different one (REPAIR here, CLOSE there). The policy is the
+                // action; where the older rule disagrees it is NAMED on the row.
+                const old = byContract.get(r.contract);
+                const oldAct = (old?.action ?? r.verdict ?? "").toUpperCase();
+                const disagrees = oldAct === "CLOSE" && r.policy !== "CLOSE";
                 return (
                   <tr key={r.contract ?? `${r.symbol}-${r.expiry}-${r.strike}`} style={{ borderTop: "1px solid var(--border)" }}
                       title={[r.policy_reason, r.cheap_exit?.reasons?.length ? `cheap exit: ${r.cheap_exit.reasons.join("; ")}` : null,
@@ -376,8 +408,17 @@ export function LiveBookCard() {
                     <td style={{ padding: "3px 4px", fontWeight: 700, color: tone }}>
                       {r.policy}
                       {r.owner && <div style={{ fontSize: 10.5, color: TONE.ok, fontWeight: 600 }} title={r.owner.reason}>{r.owner.label}</div>}
+                      {disagrees && <div style={{ fontSize: 10.5, color: TONE.muted, fontWeight: 400 }}
+                        title={old?.why ?? r.verdict_rule}>7-Nov rule: CLOSE{r.verdict_rule ? ` (${r.verdict_rule})` : ""}</div>}
                     </td>
-                    <td style={{ padding: "3px 4px", fontFamily: "var(--font-mono)" }}>{r.symbol} {String(r.expiry).slice(5)} {r.strike}P{r.structure === "credit_spread" ? " (spread)" : ""}</td>
+                    <td style={{ padding: "3px 4px", fontFamily: "var(--font-mono)" }}>
+                      {r.symbol} {String(r.expiry).slice(5)} {r.strike}P{r.structure === "credit_spread" ? " (spread)" : ""}
+                      {old?.events && <EventChips w={old.events} compact only="own" />}
+                    </td>
+                    <td style={{ padding: "3px 4px", textAlign: "right", fontFamily: "var(--font-mono)" }}>{r.dte ?? "—"}</td>
+                    <td style={{ padding: "3px 4px", textAlign: "right", fontFamily: "var(--font-mono)",
+                                 color: (old?.unrealised ?? r.hold_pnl_usd ?? 0) < 0 ? TONE.act : TONE.ok }}
+                        title="unrealised, at the statement's marks">{usd(old?.unrealised ?? r.hold_pnl_usd)}</td>
                     <td style={{ padding: "3px 4px", textAlign: "right", fontFamily: "var(--font-mono)" }}>{r.effective_cost ?? "—"}</td>
                     <td style={{ padding: "3px 4px", textAlign: "right", color: r.gap_pct != null && r.gap_pct < 0 ? TONE.act : TONE.ok }}>{r.gap_pct != null ? `${r.gap_pct > 0 ? "+" : ""}${r.gap_pct}%` : "—"}</td>
                     <td style={{ padding: "3px 4px", color: TONE.dim }}>{r.flag}</td>
@@ -511,6 +552,7 @@ export function LiveBookCard() {
         </div>
       )}
 
+      {!putBookShown && (<>
       {rows.length === 0 && (
             <div style={{ fontSize: 12, color: TONE.dim, padding: "6px 0" }}>
               No short puts in the live book.
@@ -572,6 +614,7 @@ export function LiveBookCard() {
             </div>
           )}
 
+      </>)}
           {/* THE REST OF THE BOOK. Owner: "it only shows the put position and
               not the equity position". The artifact always carried the stock
               rows; the card never drew them — so a screen titled "what you are
