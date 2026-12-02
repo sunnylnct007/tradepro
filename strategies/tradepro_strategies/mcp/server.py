@@ -1317,6 +1317,21 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         so you can decide 'are analysts piling in or fleeing?'"""
         return _json(t.get_analyst_upgrades(symbol, days))
 
+    # ---- Spread check (spec T4, 2 Dec 2026) ----
+
+    @mcp.tool()
+    @instrumented("spread_check")
+    def spread_check(symbol: str, expiry: str, short_strike: float, long_strike: float,
+                     right: str = "P") -> str:
+        """Run BEFORE proposing any credit spread — owner rule: no coin-flip
+        trades. Live credit + share of width, and this distance/DTE replayed
+        over the symbol's history: P(ITM), P(touch), average loss as a share
+        of width (the break-even credit), expectancy per spread at the live
+        mid, events inside the life. PASS needs credit >= 30% of width AND a
+        positive history in full and in each half. right: P (put spread) or C
+        (call spread). Places nothing."""
+        return _json(t.spread_check(symbol, expiry, short_strike, long_strike, right))
+
     # ---- Raw market data: candles ----
 
     @mcp.tool()
@@ -1327,12 +1342,21 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         to_date: str | None = None,
         interval: str = "1d",
         provider: str | None = None,
+        format: str = "rows",
+        fields: str = "",
+        max_bars: int = 500,
+        indicators: str = "",
+        adjusted: bool = False,
     ) -> str:
-        """Raw OHLCV candles for `symbol` between two dates. Default
-        interval `1d`. Prefer get_hypothetical_return for 'what would
-        I have made' questions — this tool is for callers that need
-        the bar-by-bar series."""
-        return _json(t.get_candles(symbol, from_date, to_date, interval, provider))
+        """OHLCV candles for `symbol` between two dates (default `1d`).
+        Keep replies small: format="columnar", fields="t,c", max_bars=N
+        (last N bars; default 500, 0 = all; a cut reply says
+        truncated_from), indicators="ema20,ema50,ema200,sma50,sma200,
+        rsi14,atr14" (computed over the WHOLE range, returned for the kept
+        bars), adjusted=True to split-adjust. Prefer
+        get_hypothetical_return for 'what would I have made'."""
+        return _json(t.get_candles(symbol, from_date, to_date, interval, provider,
+                                   format, fields, max_bars, indicators, adjusted))
 
     # ---- Settings + control plane ----
 
