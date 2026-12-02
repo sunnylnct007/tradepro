@@ -35,6 +35,37 @@ public static class DataReadinessEndpoints
         string Key, string Label, string Purpose, double MaxAgeHours, bool MarketHoursOnly);
 
     /// <summary>
+    /// The start of the most recent scheduled run that should have REPORTED by
+    /// now: the latest weekday whose <paramref name="localTime"/> (in
+    /// <paramref name="timeZoneId"/>) plus <paramref name="grace"/> is at or
+    /// before <paramref name="nowUtc"/>. Null when none in the last 8 days.
+    ///
+    /// 30 Nov 2026 the 21:30 London daily harvest never started (AWS refused
+    /// the task: the account's Fargate vCPU limit was full). This lane was
+    /// graded on "weekday hours since the last run ≤ 30", which stayed green
+    /// until ~05:00 the next morning — after every evening screen had already
+    /// been built on Friday's closes. The question that catches it within the
+    /// hour is "has tonight's scheduled run reported?", and it needs no market
+    /// calendar: the schedule fires Mon–Fri, holidays included.
+    /// </summary>
+    public static DateTime? LastDueRunUtc(DateTime nowUtc, TimeSpan localTime,
+                                          string timeZoneId, TimeSpan grace)
+    {
+        var tz = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), tz);
+        for (var i = 0; i <= 8; i++)
+        {
+            var day = nowLocal.Date.AddDays(-i);
+            if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
+            var startUtc = TimeZoneInfo.ConvertTimeToUtc(
+                DateTime.SpecifyKind(day + localTime, DateTimeKind.Unspecified), tz);
+            if (startUtc + grace <= nowUtc) return startUtc;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Pick which run in a lane's history should GRADE the lane, given each
     /// run's covered-symbol count, newest first.
     ///
@@ -250,7 +281,8 @@ public static class DataReadinessEndpoints
 
             async Task AddLaneAsync(string key, string label, string purpose,
                                     string process, string match, double maxAgeH,
-                                    bool weekdayOnly = false, bool sessionOnly = false)
+                                    bool weekdayOnly = false, bool sessionOnly = false,
+                                    TimeSpan? dueLondon = null)
             {
                 var lane = (await conn.QueryAsync(@"
                     SELECT status, summary, created_at_utc
@@ -361,11 +393,24 @@ public static class DataReadinessEndpoints
                 // Unusable only when the data is genuinely absent for a
                 // meaningful slice, or the lane has stopped running.
                 var missingShare = totalSyms > 0 ? (double)(missing ?? 0) / totalSyms : 0.0;
+                // MISSED TONIGHT'S RUN (2 Dec 2026). See LastDueRunUtc.
+                DateTime? dueStart = dueLondon is null ? null
+                    : LastDueRunUtc(now, dueLondon.Value, "Europe/London", TimeSpan.FromMinutes(75));
+                var missedDue = dueStart is not null && newest < dueStart.Value;
+                if (missedDue) ranRecently = false;
                 var usable = ranRecently && (missing is null || missingShare <= 0.10);
 
                 string detail;
                 string? since = null;
-                if (!ranRecently)
+                if (missedDue)
+                {
+                    detail = $"the {dueLondon:hh\\:mm} London run due {dueStart:yyyy-MM-dd HH:mm}Z has NOT reported "
+                           + $"(last run {newest:yyyy-MM-dd HH:mm}Z, status '{lane[0].status}') — "
+                           + "the last session's bars are not in the store; check the jobs cluster "
+                           + "(a refused or crashed task writes no run_log row)";
+                    since = dueStart.Value.ToString("u");
+                }
+                else if (!ranRecently)
                 {
                     // SAY WHAT IS TRUE. When partials were skipped, the lane
                     // HAS run — repeatedly — and only its last full-lane
@@ -448,7 +493,7 @@ public static class DataReadinessEndpoints
             // symbols, 0 failed). Corrected to 30h + weekday-only, matching 1d.
             await AddLaneAsync("bars_1d", "Daily bars (1d)",
                 "every regime, Ichimoku, HV and backtest figure", "bar-cache-harvest", "1d", 30,
-                weekdayOnly: true);
+                weekdayOnly: true, dueLondon: new TimeSpan(21, 30, 0));
             // weekdayOnly: no 5m bars exist on a weekend, so weekend hours must
             // not age the lane. Sunday 15 Nov it read "has not run for 3h" while
             // the Mac slept between runs on a closed market.

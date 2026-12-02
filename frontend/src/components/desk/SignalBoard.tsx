@@ -177,12 +177,30 @@ const TH: React.CSSProperties = { textAlign: "right", padding: "6px 8px", fontSi
 const TD: React.CSSProperties = { textAlign: "right", padding: "7px 8px", fontSize: 13, whiteSpace: "nowrap",
   fontVariantNumeric: "tabular-nums", borderBottom: "1px solid var(--border)" };
 
+/** How old the NOW price is, said where the price is (2 Dec 2026). The board
+ *  is a snapshot the rotation lane publishes every 15 minutes; its prices are
+ *  IBKR's at that moment, not at page load. The cell used to say only "price
+ *  source: live" — read beside a broker screen 7 minutes later, the numbers
+ *  looked wrong. Amber past 15 minutes, red past 30, during the US session. */
+export function priceAge(pricedAt: string | undefined, sessionOpen: boolean, now: Date = new Date()):
+  { label: string; title: string; color?: string } {
+  if (!pricedAt) return { label: "", title: "price time unknown" };
+  const t = new Date(pricedAt);
+  const min = Math.max(0, Math.round((now.getTime() - t.getTime()) / 60000));
+  const hhmm = t.toISOString().slice(11, 16);
+  const color = !sessionOpen ? undefined : min > 30 ? "#f85149" : min > 15 ? "#d29922" : undefined;
+  return { label: `as of ${hhmm} UTC`,
+           title: `IBKR price at ${hhmm} UTC (${min} min ago) — the board refreshes every 15 minutes; it is not re-quoted when you open the page`,
+           color };
+}
+
 function pct(v: number | null | undefined, digits = 1): string {
   if (v == null) return "—";
   return `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${Math.abs(v).toFixed(digits)}%`;
 }
 
-function Holdings({ rows, onOpenSymbol }: { rows: Row[]; onOpenSymbol?: (s: string) => void }) {
+function Holdings({ rows, onOpenSymbol, pricedAt }: { rows: Row[]; onOpenSymbol?: (s: string) => void; pricedAt?: string }) {
+  const age = priceAge(pricedAt, usSessionOpen());
   const sorted = [...rows].sort((a, b) => (b.pnl_usd ?? -1e12) - (a.pnl_usd ?? -1e12));
   return (
     <div style={{ overflowX: "auto", marginTop: 12 }}>
@@ -192,7 +210,9 @@ function Holdings({ rows, onOpenSymbol }: { rows: Row[]; onOpenSymbol?: (s: stri
             <th style={{ ...TH, textAlign: "left" }}>Stock</th>
             <th style={TH}>Shares</th>
             <th style={TH}>Paid</th>
-            <th style={TH}>Now</th>
+            <th style={TH} title={age.title}>Now{age.label && (
+              <div style={{ fontSize: 10, fontWeight: 400, textTransform: "none", letterSpacing: 0,
+                            color: age.color ?? "var(--text-muted)" }}>{age.label}</div>)}</th>
             <th style={TH}>P&amp;L</th>
             <th style={TH}>P&amp;L %</th>
             <th style={{ ...TH, textAlign: "center" }}>Today (5-min)</th>
@@ -212,7 +232,7 @@ function Holdings({ rows, onOpenSymbol }: { rows: Row[]; onOpenSymbol?: (s: stri
                 </td>
                 <td style={TD}>{r.qty ?? "—"}</td>
                 <td style={TD}>{r.entry != null ? r.entry.toFixed(2) : "—"}</td>
-                <td style={TD} title={r.now_source ? `price source: ${r.now_source}` : undefined}>
+                <td style={{ ...TD, color: age.color }} title={age.title}>
                   {r.now != null ? r.now.toFixed(2) : <span style={{ color: "var(--text-muted)" }}>{r.pnl_note ?? "—"}</span>}
                 </td>
                 <td style={{ ...TD, fontWeight: 600, color: r.pnl_usd != null ? pnlColor(r.pnl_usd) : undefined }}>
@@ -470,7 +490,7 @@ export function SignalBoard({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) 
         </div>
       )}
       {(by("HOLD").length + by("SELL").length) > 0 ? (
-        <Holdings rows={[...by("SELL"), ...by("HOLD")]} onOpenSymbol={onOpenSymbol} />
+        <Holdings rows={[...by("SELL"), ...by("HOLD")]} onOpenSymbol={onOpenSymbol} pricedAt={board.generated_at_utc} />
       ) : (
         <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 12 }}>No holdings.</div>
       )}

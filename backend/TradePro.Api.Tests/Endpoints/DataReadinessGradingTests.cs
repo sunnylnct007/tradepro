@@ -141,3 +141,47 @@ public class DataReadinessGradingTests
         Assert.Equal(-1, DataReadinessEndpoints.PickGradedRun(null!).Index);
     }
 }
+
+/// <summary>
+/// 30 Nov 2026: the 21:30 London daily harvest was refused by AWS and wrote no
+/// run_log row. bars_1d stayed green until the next morning because it graded
+/// "hours since the last run". It now asks whether tonight's run reported.
+/// </summary>
+public class DailyHarvestDueTests
+{
+    static readonly System.TimeSpan At2130 = new(21, 30, 0);
+    static readonly System.TimeSpan Grace = System.TimeSpan.FromMinutes(75);
+
+    static System.DateTime Utc(int y, int mo, int d, int h, int mi) =>
+        new(y, mo, d, h, mi, 0, System.DateTimeKind.Utc);
+
+    [Fact]
+    public void AfterTheGrace_TonightsRunIsDue()
+    {
+        var due = DataReadinessEndpoints.LastDueRunUtc(Utc(2026, 11, 30, 22, 50), At2130, "Europe/London", Grace);
+        Assert.Equal(Utc(2026, 11, 30, 21, 30), due);
+    }
+
+    [Fact]
+    public void InsideTheGrace_LastSessionsRunIsStillTheOneDue()
+    {
+        // Monday 22:30Z: tonight's run may still be going — Friday's is what is due.
+        var due = DataReadinessEndpoints.LastDueRunUtc(Utc(2026, 11, 30, 22, 30), At2130, "Europe/London", Grace);
+        Assert.Equal(Utc(2026, 11, 27, 21, 30), due);
+    }
+
+    [Fact]
+    public void AtTheWeekend_FridaysRunIsDue()
+    {
+        var due = DataReadinessEndpoints.LastDueRunUtc(Utc(2026, 12, 5, 12, 0), At2130, "Europe/London", Grace);
+        Assert.Equal(Utc(2026, 12, 4, 21, 30), due);
+    }
+
+    [Fact]
+    public void InSummerTime_TheLondonClockIsUsed()
+    {
+        // 21:30 BST = 20:30Z; due once 21:45Z has passed.
+        var due = DataReadinessEndpoints.LastDueRunUtc(Utc(2026, 7, 1, 21, 50), At2130, "Europe/London", Grace);
+        Assert.Equal(Utc(2026, 7, 1, 20, 30), due);
+    }
+}

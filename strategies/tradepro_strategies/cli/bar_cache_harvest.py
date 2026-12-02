@@ -175,6 +175,15 @@ def main() -> int:
     )
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="INFO-level logging + per-partition paths")
+    parser.add_argument(
+        "--max-seconds", type=float, default=0.0,
+        help=(
+            "Stop starting new symbols after this many seconds (0 = no limit). "
+            "The 5-minute lane runs every 10 minutes; on 30 Nov 2026 its runs "
+            "backed off for hours, piled up to the account's Fargate vCPU "
+            "limit and the daily harvest was refused a slot. A run that hits "
+            "the limit NAMES the symbols it did not reach and logs 'partial'."),
+    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -355,7 +364,12 @@ def main() -> int:
     _circuit_open = False
     _skipped_fetches = 0
 
+    _t0_run = time.monotonic()
+    _not_reached: list[str] = []
     for idx, symbol in enumerate(symbols):
+        if args.max_seconds and (time.monotonic() - _t0_run) > args.max_seconds:
+            _not_reached = list(symbols[idx:])
+            break
         _probe = _circuit_open and (idx % _probe_every == 0)
         _skip = _circuit_open and not _probe
         if _pace_s and idx and not _skip:
@@ -625,6 +639,12 @@ def main() -> int:
 
     # ── Summary ────────────────────────────────────────────────
     print("-" * 70)
+    if _not_reached:
+        _shown = ", ".join(_not_reached[:12])
+        _more = f" (+{len(_not_reached) - 12} more)" if len(_not_reached) > 12 else ""
+        print(f"⏱ TIME LIMIT {args.max_seconds:.0f}s reached after "
+              f"{len(symbols) - len(_not_reached)}/{len(symbols)} symbols — "
+              f"NOT harvested this run: {_shown}{_more}")
     # "complete" here means the COVERAGE on disk is complete, which is a real and
     # useful thing to say. But printing "244 complete / 0 partial / 0 failed"
     # directly above "FORCE-REFRESH DID NOTHING for 244 of 244" reads as a
@@ -765,8 +785,11 @@ def main() -> int:
         # consecutive degraded runs" on a healthy lane (24 Nov 2026 review).
         _partial_tolerance = max(1, int(0.05 * len(symbols)))
         _rl_status = ("fail" if fail_count else
-                      "partial" if (_refresh_denied or partial_count > _partial_tolerance) else "ok")
+                      "partial" if (_refresh_denied or _not_reached
+                                    or partial_count > _partial_tolerance) else "ok")
         _rl_error = (f"{fail_count} symbol(s) missing" if fail_count else
+                     f"time limit {args.max_seconds:.0f}s: {len(_not_reached)} of "
+                     f"{len(symbols)} symbol(s) not reached" if _not_reached else
                      (f"force-refresh not honoured for {len(_refresh_denied)} "
                       f"symbol(s) — cache served, bars unchanged"
                       if _refresh_denied else None))
@@ -782,6 +805,8 @@ def main() -> int:
 
     if fail_count == len(symbols):
         return 2
+    if _not_reached:
+        return 1
     if (partial_count or fail_count) and not args.allow_partial:
         return 1
     return 0
