@@ -2524,23 +2524,83 @@ def get_analyst_upgrades(symbol: str, days: int = 30) -> dict:
 # Raw market data: candles
 # ---------------------------------------------------------------------------
 
+#: Columns get_candles can return, short name -> candle field.
+_CANDLE_FIELDS = {"t": "timestamp", "o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"}
+#: Indicators get_candles can compute server-side over the FULL fetched series.
+_CANDLE_INDICATORS = ("ema20", "ema50", "ema200", "sma50", "sma200", "rsi14", "atr14")
+#: Default bar cap (2 Dec 2026). Five years of daily rows came back as
+#: 250-330 KB per call — more than an agent's context can hold, so every
+#: backtest needed a scratch script. A capped reply says so (truncated_from).
+CANDLES_DEFAULT_MAX_BARS = 500
+
+
+def _candle_indicators(df, names: list[str]):
+    """Indicators on split-ADJUSTED prices, computed over the whole series so
+    the last bars carry fully warmed-up values. EMA: span n, adjust=False;
+    RSI and ATR: Wilder smoothing (alpha 1/n)."""
+    import pandas as pd
+    out = {}
+    c, h, l = df["c"], df["h"], df["l"]
+    for name in names:
+        if name.startswith("ema"):
+            out[name] = c.ewm(span=int(name[3:]), adjust=False).mean()
+        elif name.startswith("sma"):
+            out[name] = c.rolling(int(name[3:])).mean()
+        elif name == "rsi14":
+            d = c.diff()
+            up = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+            dn = (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+            out[name] = 100 - 100 / (1 + up / dn)
+        elif name == "atr14":
+            tr = pd.concat([h - l, (h - c.shift()).abs(), (l - c.shift()).abs()], axis=1).max(axis=1)
+            out[name] = tr.ewm(alpha=1 / 14, adjust=False).mean()
+    return out
+
+
 def get_candles(
     symbol: str,
     from_date: str,
     to_date: str | None = None,
     interval: str = "1d",
     provider: str | None = None,
+    format: str = "rows",
+    fields: str = "",
+    max_bars: int = CANDLES_DEFAULT_MAX_BARS,
+    indicators: str = "",
+    adjusted: bool = False,
 ) -> dict:
-    """Raw OHLCV candles for one symbol between two dates. Default
-    interval `1d` — for daily strategy work this is what you want.
-    Use `get_hypothetical_return` instead if you just want "return
-    if I'd bought on X" — this tool is for callers that need the
-    bar-by-bar series.
+    """OHLCV candles for one symbol between two dates. Default interval `1d`.
+
+    Size controls (2 Dec 2026 — full rows ran to 250-330 KB):
+      format="columnar"   one array per field instead of one object per bar
+      fields="t,c"        subset of t,o,h,l,c,v (columnar only)
+      max_bars=N          keep the LAST N bars (default 500; 0 = no cap);
+                          a cut reply carries `truncated_from`
+      indicators="ema20,ema50,ema200,sma50,sma200,rsi14,atr14"
+                          computed server-side over the WHOLE fetched range,
+                          returned for the kept bars (implies columnar)
+      adjusted=True       split-adjust o/h/l/c by adjOrClose/close
+
+    For a backtest, ask for 6+ years and indicators with max_bars small, or
+    use a backtest tool — do not page raw history into context.
 
     Cite as `tradepro://candles/{symbol}/{from}/{to}`.
     """
     if not symbol or not from_date:
         return _err("get_candles", "symbol and from_date are required")
+    fmt = (format or "rows").strip().lower()
+    if fmt not in ("rows", "columnar"):
+        return _err("get_candles", "format must be 'rows' or 'columnar'")
+    want_ind = [x.strip().lower() for x in (indicators or "").split(",") if x.strip()]
+    bad = [x for x in want_ind if x not in _CANDLE_INDICATORS]
+    if bad:
+        return _err("get_candles", f"unknown indicator(s) {bad}; known: {list(_CANDLE_INDICATORS)}")
+    want_fields = [x.strip().lower() for x in (fields or "").split(",") if x.strip()]
+    badf = [x for x in want_fields if x not in _CANDLE_FIELDS]
+    if badf:
+        return _err("get_candles", f"unknown field(s) {badf}; known: {list(_CANDLE_FIELDS)}")
+    if want_ind:
+        fmt = "columnar"
     params: dict[str, Any] = {
         "symbol": symbol,
         "from": from_date,
@@ -2556,7 +2616,10 @@ def get_candles(
     except Exception as e:  # noqa: BLE001
         return _err("get_candles", str(e), symbol=symbol)
     candles = payload.get("candles") if isinstance(payload, dict) else None
-    return {
+    candles = candles if isinstance(candles, list) else []
+    n_all = len(candles)
+    cap = int(max_bars or 0)
+    out: dict[str, Any] = {
         "_source": f"tradepro://candles/{symbol}/{from_date}/{to_date or 'today'}",
         "fetched_at": _now_iso(),
         "ok": True,
@@ -2564,9 +2627,60 @@ def get_candles(
         "from_date": from_date,
         "to_date": to_date,
         "interval": interval,
-        "count": len(candles) if isinstance(candles, list) else None,
-        "candles": candles or [],
+        "format": fmt,
+        "adjusted": bool(adjusted),
     }
+    if fmt == "rows" and not adjusted:
+        kept = candles[-cap:] if cap and n_all > cap else candles
+        out.update(count=len(kept), candles=kept)
+        if len(kept) < n_all:
+            out["truncated_from"] = n_all
+            out["note"] = f"kept the LAST {len(kept)} of {n_all} bars (max_bars); pass max_bars=0 for all"
+        return out
+
+    import pandas as pd
+    df = pd.DataFrame({
+        "t": [str(x.get("timestamp")) for x in candles],
+        "o": [x.get("open") for x in candles],
+        "h": [x.get("high") for x in candles],
+        "l": [x.get("low") for x in candles],
+        "c": [x.get("close") for x in candles],
+        "v": [x.get("volume") for x in candles],
+        "adj": [x.get("adjOrClose") if x.get("adjOrClose") is not None else x.get("close") for x in candles],
+    })
+    for col in ("o", "h", "l", "c", "v", "adj"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    if adjusted and n_all:
+        f = (df["adj"] / df["c"]).where(df["c"] > 0, 1.0).fillna(1.0)
+        for col in ("o", "h", "l", "c"):
+            df[col] = df[col] * f
+    ind = _candle_indicators(df, want_ind) if want_ind else {}
+    keep_from = n_all - cap if cap and n_all > cap else 0
+    if (interval or "1d").endswith("d"):
+        df["t"] = df["t"].str[:10]
+
+    def _col(series):
+        return [None if pd.isna(x) else round(float(x), 4) for x in series.iloc[keep_from:]]
+
+    if fmt == "rows":   # adjusted rows
+        kept = df.iloc[keep_from:]
+        rows = [{"timestamp": r.t, "open": r.o, "high": r.h, "low": r.l, "close": r.c, "volume": r.v}
+                for r in kept.itertuples()]
+        out.update(count=len(rows), candles=rows)
+    else:
+        cols = want_fields or list(_CANDLE_FIELDS)
+        data: dict[str, Any] = {}
+        for k in cols:
+            data[k] = list(df["t"].iloc[keep_from:]) if k == "t" else _col(df[k])
+        for k, series in ind.items():
+            data[k] = _col(series)
+        out.update(count=n_all - keep_from, columns=data)
+    if keep_from:
+        out["truncated_from"] = n_all
+        out["note"] = (f"kept the LAST {n_all - keep_from} of {n_all} bars (max_bars); indicators were "
+                       f"computed over all {n_all}" if ind else
+                       f"kept the LAST {n_all - keep_from} of {n_all} bars (max_bars); pass max_bars=0 for all")
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -4576,6 +4690,24 @@ def get_put_check(symbols: list[str], otm_pct: float = 0.10, dte: int = 30) -> d
         except Exception as exc:  # noqa: BLE001
             out[key] = f"unavailable: {str(exc)[:160]}"
     return {"count": len(out), "otm_pct": otm_pct, "dte": dte, "check": out}
+
+
+def spread_check(symbol: str, expiry: str, short_strike: float, long_strike: float, right: str = "P") -> dict:
+    """Run BEFORE proposing any credit spread (owner rule 2 Dec 2026: no
+    coin-flip trades). Live mid/natural credit and credit as a share of width;
+    the same %-distance and DTE replayed over every past session in the golden
+    store — P(short finished ITM), P(touched), P(full loss), the AVERAGE LOSS
+    as a share of width (= the credit needed just to break even) and the
+    expectancy per spread at the live mid; known events inside the life.
+    verdict PASS only if credit >= 30% of width AND history is positive over
+    the full record and each half. Hold-to-expiry, bars only; places nothing.
+    """
+    from .. import spread_check as _sc
+    try:
+        return _sc.check(symbol, expiry, float(short_strike), float(long_strike), right=right,
+                         base=_api_base(), token=_resolve_api_token())
+    except Exception as e:  # noqa: BLE001
+        return _err("spread_check", str(e)[:200], symbol=symbol)
 
 
 def get_post_earnings_puts() -> dict:

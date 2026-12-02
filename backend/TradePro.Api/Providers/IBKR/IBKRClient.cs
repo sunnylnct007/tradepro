@@ -56,6 +56,9 @@ public sealed class IBKRClient
     private static readonly ConcurrentDictionary<string, (DateTime AtUtc, IBKROptionMonthsResult R)> _monthsCache = new();
     private static readonly ConcurrentDictionary<string, (DateTime AtUtc, IBKROptionStrikesResult R)> _strikesCache = new();
     private static readonly ConcurrentDictionary<string, IBKROptionContractsResult> _optContractCache = new();
+    // strikes keys already re-primed once this TTL — bounds the re-prime to ONE
+    // extra search + strikes per (conid, month), never a loop.
+    private static readonly ConcurrentDictionary<string, DateTime> _reprimedStrikes = new();
 
     private readonly HttpClient _http;
     private readonly IBKROptions _options;
@@ -1181,6 +1184,35 @@ public sealed class IBKRClient
                 return new IBKROptionStrikesResult(Array.Empty<decimal>(), Array.Empty<decimal>(),
                     $"secdef/strikes failed for conid {underlyingConId} month {month}: {text}", (int)resp.StatusCode);
             var (calls, puts) = IBKRResponseParser.ParseStrikes(text);
+            var recentlyReprimed = _reprimedStrikes.TryGetValue(strikesKey, out var primedAt)
+                                   && DateTime.UtcNow - primedAt < _chainMetaTtl;
+            if (calls.Count == 0 && puts.Count == 0 && !recentlyReprimed)
+            {
+                // RE-PRIME WITH secdef/search, THEN ASK ONCE MORE (2 Dec 2026).
+                // IBKR's Client Portal flow is search → strikes → info, and the
+                // strikes call answers only for an underlying searched IN THIS
+                // SESSION. Our month list is cached for 12 h (_monthsCache), so
+                // after IBKR recycles the session a cache hit skips the search
+                // and strikes comes back empty — per symbol, on some days:
+                // MDB every month and ABBV JAN27 on 27 Nov, while the same
+                // calls worked for symbols searched since. One uncached search
+                // for this conid's symbol, then one retry. Never loops: the key
+                // is marked for the TTL whatever the retry returns.
+                _reprimedStrikes[strikesKey] = DateTime.UtcNow;
+                var symForConid = _monthsCache.FirstOrDefault(kv => kv.Value.R.ConId == underlyingConId).Key;
+                if (!string.IsNullOrEmpty(symForConid))
+                {
+                    _log.LogInformation("strikes empty for conid={ConId} month={Month} — re-priming secdef/search {Sym} and retrying once",
+                        underlyingConId, month, symForConid);
+                    using (await SendWithAuthAsync(HttpMethod.Get,
+                               $"v1/api/iserver/secdef/search?symbol={Uri.EscapeDataString(SearchSymbol(symForConid, "STK"))}",
+                               null, ct)) { }
+                    var again = await GetOptionStrikesAsync(underlyingConId, month, ct);
+                    if (again.Calls.Count > 0 || again.Puts.Count > 0)
+                        _reprimedStrikes.TryRemove(strikesKey, out _);
+                    return again;
+                }
+            }
             if (calls.Count == 0 && puts.Count == 0)
             {
                 // WHAT DID IBKR ACTUALLY SAY? On 8 Sep 2026 this returned
