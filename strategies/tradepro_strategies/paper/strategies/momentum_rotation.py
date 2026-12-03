@@ -448,7 +448,10 @@ class MomentumRotationStrategy(MeanReversionSwingStrategy):
             today = {"as_of": tr.get("date"), "picks": tr.get("picks", []),
                      "scores": tr.get("scores", {}), "market_ok": tr.get("market_ok"),
                      "entering": [x for x in tr.get("picks", []) if x not in cur],
-                     "leaving": [x for x in picks if x not in set(tr.get("picks", []))]}
+                     "leaving": [x for x in picks if x not in set(tr.get("picks", []))],
+                     "eligible": tr.get("eligible"),
+                     "board": [dict(r, held=r.get("symbol") in cur) for r in tr.get("board", [])],
+                     "history_sessions": tr.get("history_sessions"), "history_from": tr.get("history_from")}
         except Exception as exc:  # noqa: BLE001 — the daily view is extra; the board stands without it
             _log.info("no daily ranking for the board: %s", str(exc)[:100])
         # THE INPUTS, STATED. A list of ten names means little without "out of

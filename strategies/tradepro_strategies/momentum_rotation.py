@@ -285,10 +285,17 @@ def _sector_val(frame: pd.DataFrame | None, t, sector: str) -> float:
     return float(v) if v is not None else float("nan")
 
 
-def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float = 1.0) -> dict:
+def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float = 1.0,
+           board_n: int = 0) -> dict:
     """THE monthly decision for signal date t: picks, allocation, and why.
-    The backtest and the paper sleeve both call this, so they cannot drift."""
+    The backtest and the paper sleeve both call this, so they cannot drift.
+
+    board_n > 0 also returns `board`: the first board_n ELIGIBLE names in rank
+    order — picked or not, and if not, why (sector cap / correlation cap /
+    the top_n was full). The daily board reads it, so the board's ranking IS
+    the decision's ranking, never a second definition (2 Dec 2026)."""
     picks: list[str] = []
+    board: list[dict] = []
     scores: dict[str, float] = {}
     eligible = 0
     reason = "market filter: SPY below its trend -> cash"
@@ -325,16 +332,24 @@ def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float 
         rwin = D.daily_ret.loc[:t].tail(63) if p.corr_cap else None
         for s in cand.index:
             sec = P.sectors.get(s, "?")
-            if p.sector_cap and per_sector.get(sec, 0) >= p.sector_cap:
-                continue
-            if p.corr_cap and picks:
+            skip = None
+            if len(picks) >= p.top_n:
+                skip = f"top {p.top_n} already full"
+            elif p.sector_cap and per_sector.get(sec, 0) >= p.sector_cap:
+                skip = f"sector cap ({p.sector_cap} {sec} already picked)"
+            elif p.corr_cap and picks:
                 cs = rwin[picks].corrwith(rwin[s])
                 if (cs > p.corr_cap).any():
-                    continue
-            picks.append(s)
-            scores[s] = round(float(cand.at[s, "score"]), 4)
-            per_sector[sec] = per_sector.get(sec, 0) + 1
-            if len(picks) == p.top_n:
+                    skip = f"moves with {cs.idxmax()} (corr {cs.max():.2f} > {p.corr_cap})"
+            if board_n and len(board) < board_n:
+                board.append({"rank": len(board) + 1, "symbol": s, "sector": sec,
+                              "score": round(float(cand.at[s, "score"]), 4),
+                              "picked": skip is None, "skip": skip})
+            if skip is None:
+                picks.append(s)
+                scores[s] = round(float(cand.at[s, "score"]), 4)
+                per_sector[sec] = per_sector.get(sec, 0) + 1
+            if len(picks) >= p.top_n and (not board_n or len(board) >= board_n):
                 break
         eligible = int(elig.sum())
         reason = f"{len(picks)} picks from {eligible} eligible"
@@ -352,7 +367,8 @@ def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float 
             "allocation": round(alloc, 4), "weight_each": round(alloc / p.top_n, 4),
             "allocation_exact": alloc,
             "portfolio_vol": None if vol is None else round(vol, 4),
-            "market_ok": market, "eligible": eligible, "reason": reason}
+            "market_ok": market, "eligible": eligible, "reason": reason,
+            **({"board": board} if board_n else {})}
 
 
 def _market_exit_series(P: "Panels", p: Params) -> pd.Series | None:
@@ -670,15 +686,52 @@ def decide(today=None, p: Params = Params()) -> dict:
                                       "rebalance_every": p.rebalance_every}}
 
 
-def ranking_today(p: Params = Params()) -> dict:
+def ranking_today(p: Params = Params(), board_n: int = 25, history_sessions: int = 20) -> dict:
     """What the engine WOULD pick if it rebalanced on the latest close in the
     store. Display only (owner, 14 Nov: "I need to get signals everyday based on
     latest data"): holdings still change on the monthly decision date, but the
-    list's daily drift is visible."""
+    list's daily drift is visible.
+
+    THE DAILY BOARD (owner, 2 Dec 2026: "each day we run the momentum engine we
+    would get candidates ... we should have a daily board"). `board` is the
+    ranked list beyond the ten picks, from the SAME select() call; each row
+    carries its 3/6/12-month returns, distance from the 50/200-day averages,
+    and `in_top_n` — how many of the last `history_sessions` closes it would
+    have been picked on, so a steady leader reads differently from a one-day
+    jump. History is replayed from the store, not stored separately."""
     P = cached_panels(p.symbols, ttl_s=900)
+    D = derive(P, p)
     t = P.dates[-1]
-    dec = select(t, derive(P, p), P, p)
+    dec = select(t, D, P, p, board_n=board_n)
     dec.pop("allocation_exact", None)
+    hist_dates = list(P.dates[-history_sessions:])
+    counts: dict[str, int] = {}
+    for d in hist_dates:
+        for s in select(d, D, P, p).get("picks", []):
+            counts[s] = counts.get(s, 0) + 1
+    adj = D.adj_f
+
+    def _ret(s: str, n: int):
+        try:
+            a, b = float(adj.at[t, s]), float(adj[s].shift(n).at[t])
+            return None if not (a > 0 and b > 0) else round((a / b - 1) * 100, 1)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _vs(frame, s: str):
+        try:
+            a, m = float(adj.at[t, s]), float(frame.at[t, s])
+            return None if not (a > 0 and m > 0) else round((a / m - 1) * 100, 1)
+        except Exception:  # noqa: BLE001
+            return None
+
+    for row in dec.get("board", []):
+        s = row["symbol"]
+        row.update(ret_3m_pct=_ret(s, 63), ret_6m_pct=_ret(s, 126), ret_12m_pct=_ret(s, 252),
+                   vs_sma50_pct=_vs(D.sma50, s), vs_sma200_pct=_vs(D.sma200, s),
+                   in_top_n=counts.get(s, 0))
+    dec["history_sessions"] = len(hist_dates)
+    dec["history_from"] = str(hist_dates[0].date()) if hist_dates else None
     return dec
 
 
