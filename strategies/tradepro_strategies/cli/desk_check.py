@@ -55,6 +55,32 @@ BOARDS = {
     "momentum_rotation": ("Momentum rotation (core engine)", 6),
 }
 
+# Boards whose lane runs on WEEKDAYS only (3 Dec 2026: the rotation tick runs
+# 09:00–16:45 New York, Mon–Fri, for cost). Their age counts weekday hours, or
+# Friday's last run reads 48 h stale on Sunday.
+WEEKDAY_ONLY_BOARDS = {"momentum_rotation"}
+
+
+def _weekday_hours_since(iso: str | None, now=None) -> float | None:
+    import datetime as _dt
+    if not iso:
+        return None
+    try:
+        t = _dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=_dt.timezone.utc)
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    hours, cur = 0.0, t
+    while cur < now:
+        nxt = min(now, (cur + _dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0))
+        if cur.weekday() < 5:
+            hours += (nxt - cur).total_seconds() / 3600
+        cur = nxt
+    return hours
+
+
 # Live strategies whose execution we can verify against the OMS.
 LIVE_STRATEGIES = ("momentum_rotation_ibkr", "momentum_pullback_ibkr")
 
@@ -613,6 +639,8 @@ def check_boards(base: str, token: str | None) -> list[Check]:
                              f"could not be read ({str(exc)[:50]})"))
             continue
         age = _hours_since(d.get("asOfUtc"))
+        if label in WEEKDAY_ONLY_BOARDS and age is not None:
+            age = _weekday_hours_since(d.get("asOfUtc"))
         if age is None:
             out.append(Check(f"Board · {human}", UNKNOWN,
                              "published with no timestamp — age unknowable"))

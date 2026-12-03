@@ -358,6 +358,21 @@ function usSessionOpen(now = new Date()): boolean {
   return m >= 570 && m < 960;
 }
 
+/** The latest 15-minute tick at or before `now` on the rotation lane's
+ *  schedule: 09:00–16:45 New York, Monday–Friday. Holidays still fire. */
+export function lastScheduledTick(now: Date = new Date()): Date {
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short",
+    hour: "2-digit", minute: "2-digit", hour12: false });
+  let t = new Date(Math.floor(now.getTime() / 900_000) * 900_000);
+  for (let i = 0; i < 4 * 24 * 5; i++, t = new Date(t.getTime() - 900_000)) {
+    const parts = fmt.formatToParts(t);
+    const get = (k: string) => parts.find((p) => p.type === k)?.value ?? "";
+    const wd = get("weekday"), h = Number(get("hour")) % 24;
+    if (wd !== "Sat" && wd !== "Sun" && h >= 9 && h <= 16) return t;
+  }
+  return t;
+}
+
 export function SignalBoard({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) => void } = {}) {
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -393,7 +408,12 @@ export function SignalBoard({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) 
   // only mark was a grey "older than expected" after six hours. The lane runs
   // every 15 minutes; in the US session 40 minutes old means it has stopped.
   const ageMin = board.generated_at_utc ? (Date.now() - new Date(board.generated_at_utc).getTime()) / 60_000 : null;
-  const stale = ageMin != null && ageMin > (usSessionOpen() ? 40 : 180);
+  // STALE AGAINST THE SCHEDULE, NOT THE CLOCK (3 Dec 2026): the lane runs
+  // every 15 min 09:00–16:45 New York, Mon–Fri only (cost cut). Overnight and
+  // at the weekend the last run is the last SCHEDULED one, and that is not
+  // stale. Stale = older than the latest scheduled run by more than 25 min.
+  const lastDue = lastScheduledTick();
+  const stale = !!board.generated_at_utc && new Date(board.generated_at_utc).getTime() < lastDue.getTime() - 25 * 60_000;
 
   return (
     <div style={frame}>
@@ -409,9 +429,9 @@ export function SignalBoard({ onOpenSymbol }: { onOpenSymbol?: (symbol: string) 
       {stale && (
         <div role="alert" style={{ marginTop: 8, padding: "8px 10px", borderRadius: 6, fontSize: 12.5,
           border: "1px solid #d29922", color: "#d29922", lineHeight: 1.5 }}>
-          <b>LANE NOT RUNNING — last update {Math.round(ageMin!)} min ago</b> (it runs every 15 min).
-          Prices, P&amp;L and stop distances below are from then. Most likely the Mac that runs it is
-          asleep, off power or offline; no orders or stop exits happen until it runs again.
+          <b>LANE NOT RUNNING — last update {Math.round(ageMin!)} min ago</b> (it runs every 15 min, 09:00–16:45 New York, weekdays).
+          Prices, P&amp;L and stop distances below are from then; no orders or stop exits happen until it
+          runs again. It runs on AWS (jobs cluster, schedule rotation-tick) — check that schedule's last task.
         </div>
       )}
       {board.error ? (
