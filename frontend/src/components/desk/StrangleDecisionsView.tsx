@@ -112,6 +112,7 @@ export function StrangleDecisionsView() {
   const [fetchedAt, setFetchedAt] = useState<Date | null>(null);
   const [tick, setTick] = useState(0);
   const [err, setErr] = useState<string | null>(null);
+  const [expand, setExpand] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -172,6 +173,42 @@ export function StrangleDecisionsView() {
   // shadowed name there would silently read the wrong object.
   // The open book, from the SAME payload the hero figure uses.
   const openLegs: PnlLeg[] = pnl?.open.detail ?? [];
+
+  // ONE LINE WHILE EVERY MARKET STANDS ASIDE (owner, 2 Dec 2026: "the
+  // strangle screen seems to be dead so why are we still showing it"). Thirty
+  // days, eight markets, no trade: the volatility gate refused every day. The
+  // gate IS the strategy and its refusals are still recorded, so the screen is
+  // not removed — it collapses to the reason, per market, until a market
+  // qualifies or a position is open. "Show the full history" keeps it one click away.
+  const latest = new Map<string, Row>();
+  for (const r of rows) {
+    const cur = latest.get(r.market);
+    if (!cur || r.decided_at_utc > cur.decided_at_utc) latest.set(r.market, r);
+  }
+  const traded = rows.some((r) => r.placed || r.shadow || /trade/i.test(r.decision) && !/no.?trade|stand/i.test(r.decision));
+  const dormant = rows.length > 0 && !traded && openLegs.length === 0;
+  if (dormant && !expand) {
+    const mk = [...latest.values()].sort((a, b) => a.market.localeCompare(b.market));
+    return (
+      <div style={{ padding: 16, fontSize: 13 }}>
+        <div>
+          <b>Strangle: standing aside in all {mk.length} markets</b>
+          <span style={{ color: "var(--text-muted)" }}> · 0 trades in the last {days} days · the volatility gate is the strategy; each refusal is still recorded</span>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 6, color: "var(--text-dim)", fontSize: 12 }}>
+          {mk.map((r) => (
+            <span key={r.market} title={r.reason}>
+              {r.market}: {r.vol_symbol ?? "vol"} {r.vol_index != null ? r.vol_index.toFixed(1) : "?"}
+              {r.vol_threshold != null ? ` vs gate ${r.vol_threshold}` : ""}
+            </span>
+          ))}
+        </div>
+        <div onClick={() => setExpand(true)} style={{ marginTop: 8, fontSize: 12, cursor: "pointer", color: "var(--text-muted)" }}>
+          ▼ show the full decision history
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ padding: 16 }}>
