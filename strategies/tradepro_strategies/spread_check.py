@@ -17,9 +17,20 @@ What it does
             money, was touched, and the spread lost its full width — and the
             AVERAGE LOSS as a share of width, which is the credit needed just
             to break even
-  verdict   PASS only if credit ≥ the owner's bar (30% of width) AND the
-            historical expectancy at the live mid credit is positive over the
-            full record AND in each half. Anything else is FAIL, with reasons.
+  verdict   the owner's rule of 4 Dec 2026, "the trade makes money on
+            average" (replaces the fixed 30%-of-width bar). PASS only if ALL:
+              1. expectancy: live mid credit ≥ `expectancy_multiple` (1.5) ×
+                 the break-even credit (average historical loss as a share
+                 of width), over the full record AND in each half;
+              2. worth the ticket: credit ≥ `min_credit_share` (10%) of
+                 width AND ≥ `min_credit_usd` ($1.00) a share;
+              3. max loss per spread ≤ `max_loss_gbp` (£3,000).
+            The numbers live in settings-kv `spread_rule` (owner input
+            `spread_rule` over MCP). Anything else is FAIL, with reasons.
+            Shown, not graded: the owner's timing rule (open at the close of
+            a red day holding support; close at 50% of max profit or into the
+            next strong green day) and the one-semis-spread limit, which the
+            income scan's book checks enforce.
 
 Honest limits, stated on every reply:
   * bars only — no option prices before today; early exits (take-profit,
@@ -36,7 +47,28 @@ from typing import Any
 
 import numpy as np
 
-OWNER_MIN_CREDIT_TO_WIDTH = 0.30   # spec §3 T4, owner's bar
+#: the owner's rule, 4 Dec 2026 ("the trade makes money on average").
+#: Overridden key-by-key from settings-kv `spread_rule`.
+RULE_DEFAULTS: dict[str, float] = {
+    "expectancy_multiple": 1.5,   # live credit ≥ 1.5 × the historical break-even credit
+    "min_credit_share": 0.10,     # credit ≥ 10% of width ...
+    "min_credit_usd": 1.00,       # ... and ≥ $1.00 a share
+    "max_loss_gbp": 3000.0,       # per spread
+}
+TIMING_NOTE = ("owner timing rule (shown, not graded): open at the close of a red day with the stock "
+               "holding support; close at 50% of max profit or into the next strong green day")
+
+
+def rule_from_kv(kv: dict | None) -> tuple[dict[str, float], str]:
+    """The rule in force: defaults overridden by settings-kv `spread_rule`."""
+    r = dict(RULE_DEFAULTS)
+    src = "defaults (owner rule 4 Dec 2026)"
+    if isinstance(kv, dict) and kv:
+        for k in RULE_DEFAULTS:
+            if kv.get(k) is not None:
+                r[k] = float(kv[k])
+        src = "settings-kv spread_rule" + (f" (set {kv.get('as_of')})" if kv.get("as_of") else "")
+    return r, src
 
 
 def sessions_between(today: date, expiry: date) -> int:
@@ -84,30 +116,53 @@ def history_odds(close: np.ndarray, high: np.ndarray, low: np.ndarray, *, right:
     }
 
 
-def verdict(credit_to_width: float | None, full: dict, halves: list[dict]) -> tuple[str, list[str]]:
+def verdict(credit_to_width: float | None, full: dict, halves: list[dict], *, width: float | None = None,
+            rule: dict | None = None, fx_gbp_per_usd: float | None = None) -> tuple[str, list[str]]:
+    """The owner's rule (see the module docstring). Every failed part is named
+    with its numbers; a part that cannot be computed is a FAIL, never a pass."""
+    rule = rule or RULE_DEFAULTS
     why: list[str] = []
     if credit_to_width is None:
         return "FAIL", ["no live credit — the legs are not quoted"]
-    if credit_to_width < OWNER_MIN_CREDIT_TO_WIDTH:
-        why.append(f"credit {credit_to_width:.0%} of width < owner's {OWNER_MIN_CREDIT_TO_WIDTH:.0%}")
+    m = float(rule["expectancy_multiple"])
+    # 1. expectancy, full record and each half
     if not full.get("n"):
-        why.append("no history long enough for this DTE")
+        why.append("no history long enough for this DTE — expectancy cannot be computed")
     else:
-        e = credit_to_width - full["avg_loss_share_of_width"]
-        if e <= 0:
-            why.append(f"history: average loss {full['avg_loss_share_of_width']:.0%} of width ≥ credit "
-                       f"{credit_to_width:.0%} — negative expectancy (a coin flip or worse)")
-        for i, h in enumerate(halves, 1):
-            if h.get("n") and credit_to_width - h["avg_loss_share_of_width"] <= 0:
-                why.append(f"half {i} ({h['from']}→{h['to']}): average loss {h['avg_loss_share_of_width']:.0%} "
-                           f"of width ≥ credit — the edge does not hold in both halves")
+        parts = [("full record", full)] + [(f"half {i} ({h.get('from')}→{h.get('to')})", h)
+                                           for i, h in enumerate(halves, 1)]
+        for name, h in parts:
+            if not h.get("n"):
+                why.append(f"{name}: too short for this DTE — expectancy cannot be computed")
+                continue
+            be = float(h["avg_loss_share_of_width"])
+            if credit_to_width + 1e-9 < m * be:   # 1.5 × 0.20 is 0.30000000000000004
+                why.append(f"{name}: credit {credit_to_width:.1%} of width < {m:g} × break-even {be:.1%} "
+                           f"= {m * be:.1%} — does not make money on average by the owner's margin")
+    # 2. worth the ticket
+    if credit_to_width < float(rule["min_credit_share"]):
+        why.append(f"credit {credit_to_width:.1%} of width < {float(rule['min_credit_share']):.0%} — not worth the ticket")
+    if width:
+        credit = credit_to_width * width
+        if credit < float(rule["min_credit_usd"]):
+            why.append(f"credit ${credit:.2f} a share < ${float(rule['min_credit_usd']):.2f} — not worth the ticket")
+        # 3. max loss per spread
+        if fx_gbp_per_usd:
+            loss_gbp = (width - credit) * 100 * fx_gbp_per_usd
+            if loss_gbp > float(rule["max_loss_gbp"]):
+                why.append(f"max loss £{loss_gbp:,.0f} per spread > £{float(rule['max_loss_gbp']):,.0f}")
+        else:
+            why.append("no GBP/USD rate — the £ max-loss limit cannot be checked")
+    else:
+        why.append("no width — the $ and £ limits cannot be checked")
     return ("PASS" if not why else "FAIL"), why
 
 
 def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, right: str = "P",
           base: str, token: str, today: date | None = None,
-          bars=None, legs: list[dict] | None = None, events: dict | None = None) -> dict[str, Any]:
-    """The spread check. `bars`, `legs`, `events` are injectable for tests."""
+          bars=None, legs: list[dict] | None = None, events: dict | None = None,
+          rule_kv: dict | None = None, fx: tuple[float, str] | None = None) -> dict[str, Any]:
+    """The spread check. `bars`, `legs`, `events`, `rule_kv`, `fx` are injectable for tests."""
     from . import income_spreads as I
     today = today or date.today()
     sym, right = sym.upper(), (right or "P").upper()
@@ -176,8 +231,28 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
     # ── events inside the life (OWNER BASICS 3: name every one) ──
     out["events"] = events if events is not None else I.events_in_life(base, sym, expiry)
 
-    v, why = verdict(ctw, full, halves)
-    out.update(ok=True, verdict=v, reasons=why, owner_min_credit_share=OWNER_MIN_CREDIT_TO_WIDTH,
+    if rule_kv is None:
+        try:
+            raw = I._kv_get(base, token, "spread_rule") or {}
+            raw = raw.get("value", raw) if isinstance(raw, dict) else raw
+            import json as _json
+            rule_kv = _json.loads(raw) if isinstance(raw, str) else (raw or {})
+        except Exception:  # noqa: BLE001 — unreadable kv: the defaults, and the reply says so
+            rule_kv = {}
+    rule, rule_src = rule_from_kv(rule_kv)
+    if fx is None:
+        try:
+            fx = I._fx_gbp_per_usd(base, token, I.settings(base, token))
+        except Exception:  # noqa: BLE001
+            fx = (float(I.DEFAULTS["fx_gbp_per_usd_fallback"]), "fallback constant")
+    v, why = verdict(ctw, full, halves, width=width, rule=rule, fx_gbp_per_usd=fx[0])
+    be = full.get("avg_loss_share_of_width")
+    out["rule"] = {**rule, "source": rule_src, "fx_gbp_per_usd": fx[0], "fx_source": fx[1],
+                   "required_credit_share": (round(float(rule["expectancy_multiple"]) * max(
+                       [float(h["avg_loss_share_of_width"]) for h in [full, *halves] if h.get("n")] or [0.0]), 4)
+                       if be is not None else None),
+                   "timing": TIMING_NOTE}
+    out.update(ok=True, verdict=v, reasons=why,
                limits=["bars only: hold-to-expiry, no early exit modelled",
                        f"windows overlap: ~{full.get('n_independent', 0)} independent of {full.get('n', 0)}",
                        f"history {full.get('from')} → {full.get('to')} (the store's depth)"])

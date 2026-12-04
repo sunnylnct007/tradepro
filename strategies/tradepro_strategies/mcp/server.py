@@ -483,9 +483,12 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         """Record ONE owner input. field: cash_available_usd (US dollars) |
         fomc_hike_odds_pct (0–100) | trade_fit_symbol (a ticker to score and
         harvest daily; prefix '-' to remove) | put_override (value ACCEPT, CLOSE, HOLD,
-        ROLL or CLEAR; contract = the put-book row's contract). A reason is
-        required. Display-only inputs: the put book, cash calendar and stress
-        test read them; nothing that places an order does. Dated and
+        ROLL or CLEAR; contract = the put-book row's contract) | spread_rule
+        (an object of any of expectancy_multiple 1–5, min_credit_share 0–0.5,
+        min_credit_usd 0–20, max_loss_gbp 100–20000: the owner's "makes money
+        on average" rule that spread_check grades on). A reason is required.
+        Display-only / advisory inputs: the put book, cash calendar, stress
+        test and spread_check read them; nothing that places an order does. Dated and
         audit-logged; takes effect at the next live-risk publish."""
         return _json(t.set_owner_input(field, value, reason, contract))
 
@@ -1345,9 +1348,12 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         trades. Live credit + share of width, and this distance/DTE replayed
         over the symbol's history: P(ITM), P(touch), average loss as a share
         of width (the break-even credit), expectancy per spread at the live
-        mid, events inside the life. PASS needs credit >= 30% of width AND a
-        positive history in full and in each half. right: P (put spread) or C
-        (call spread). Places nothing."""
+        mid, events inside the life. PASS (owner rule 4 Dec 2026, "the trade
+        makes money on average") needs ALL: credit >= 1.5x the break-even
+        credit in full AND each half; credit >= 10% of width AND >= $1.00;
+        max loss <= £3,000 a spread. Numbers in the reply's `rule` block,
+        changeable with set_owner_input(field="spread_rule"). right: P (put
+        spread) or C (call spread). Places nothing."""
         return _json(t.spread_check(symbol, expiry, short_strike, long_strike, right))
 
     # ---- Raw market data: candles ----

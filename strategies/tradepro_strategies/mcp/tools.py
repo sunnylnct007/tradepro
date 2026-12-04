@@ -525,7 +525,8 @@ def owner_inputs() -> dict:
 
 def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> dict:
     """Record one OWNER input (the reviewing agent's route for the owner's
-    answers). Allowed: cash_available_usd, fomc_hike_odds_pct, put_override.
+    answers). Allowed: cash_available_usd, fomc_hike_odds_pct, trade_fit_symbol,
+    spread_rule, put_override.
     Display-only — nothing that places or sizes an order reads them. Requires
     a reason; dated; every change appended to settings-kv owner_inputs_log."""
     from .. import owner_inputs as OI
@@ -4757,8 +4758,10 @@ def spread_check(symbol: str, expiry: str, short_strike: float, long_strike: flo
     store — P(short finished ITM), P(touched), P(full loss), the AVERAGE LOSS
     as a share of width (= the credit needed just to break even) and the
     expectancy per spread at the live mid; known events inside the life.
-    verdict PASS only if credit >= 30% of width AND history is positive over
-    the full record and each half. Hold-to-expiry, bars only; places nothing.
+    verdict: the owner's rule of 4 Dec 2026 (spread_check.RULE_DEFAULTS, kv
+    `spread_rule`) — credit >= 1.5x break-even in full and each half, >= 10%
+    of width and >= $1.00, max loss <= £3,000. Hold-to-expiry, bars only;
+    places nothing.
     """
     from .. import spread_check as _sc
     try:
