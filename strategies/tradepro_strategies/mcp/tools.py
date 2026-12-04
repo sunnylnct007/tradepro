@@ -389,7 +389,8 @@ def get_shadow_books() -> dict:
 
 def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
     """Options Income Engine (INCOME_PUT_SPREADS_V1, spec §6 `income_scan`).
-    mode="latest": the last scheduled scan (13:45 / 16:30 London) as published
+    mode="latest": the last scheduled scan (15:00 and 20:00 UTC — after the US open,
+    never before it) as published
     — top candidates with every gate's number, the rejected list with reasons,
     the caps, and the cash-secured alternative beside each spread.
     mode="on_demand": run the scan NOW for `symbols` (comma list; all seed
@@ -417,13 +418,14 @@ def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
             return _err("income_scan", str(e), mode=mode)
         return {"_source": "live://income_spreads/scan(on_demand)", "fetched_at": _now_iso(), "ok": True,
                 "mode": "on_demand", "placed_orders": 0, **{k: art[k] for k in
-                ("as_of_utc", "candidates", "rejected", "caps", "fx", "held_live", "note")},
+                ("as_of_utc", "coverage", "market_session", "retry_later", "ibkr_session",
+                 "candidates", "rejected", "caps", "fx", "held_live", "note")},
                 "settings_source": art["settings"].get("source")}
     try:
         d = _get("/api/today-setups/income_put_spreads/latest")
     except Exception as e:  # noqa: BLE001
         if "404" in str(e):
-            return _err("income_scan", "no scheduled scan has been published yet (first at 13:45 London on a "
+            return _err("income_scan", "no scheduled scan has been published yet (first at 15:00 UTC on a "
                         "US trading day); use mode='on_demand' for a live run — this is NOT 'no candidates'", mode=mode)
         return _err("income_scan", str(e), mode=mode)
     art = d.get("artifact") or {}
@@ -431,7 +433,8 @@ def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
         return _err("income_scan", "no scan has been published yet — this is NOT 'no candidates'", mode=mode)
     return {"_source": "live://today-setups/income_put_spreads", "fetched_at": _now_iso(), "ok": True,
             "mode": "latest", "published_at_utc": d.get("asOfUtc"), "placed_orders": 0, **_freshness(d),
-            **{k: art.get(k) for k in ("as_of_utc", "candidates", "rejected", "caps", "fx", "held_live", "note")},
+            **{k: art.get(k) for k in ("as_of_utc", "coverage", "market_session", "retry_later", "ibkr_session",
+                 "candidates", "rejected", "caps", "fx", "held_live", "note")},
             "settings_source": (art.get("settings") or {}).get("source")}
 
 

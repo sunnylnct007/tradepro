@@ -805,15 +805,29 @@ def _live_chain(base: str, token: str, sym: str, expiry: str, s: dict) -> tuple[
     return quoted, (err or ("live" if quoted else "cold quotes"))
 
 
-def _expiries(base: str, token: str, sym: str) -> list[str]:
-    """Monthly expiries (third Fridays) of the months the chain route lists."""
+def _expiries(base: str, token: str, sym: str, *, tries: int = 3, pause_s: float = 5.0) -> list[str]:
+    """Monthly expiries (third Fridays) of the months the chain route lists.
+
+    EMPTY IS A DATA ERROR, NOT AN ANSWER (owner spec, 4 Dec 2026): PG, KO, JNJ
+    and six more came back "no monthly expiry (listed: )" — every one of them
+    lists monthly options. An empty month list means the lookup failed, so it
+    is retried, and if it stays empty the scan files the name under
+    `retry_later` (see `classify_data_gaps`), never as a gate fail."""
+    import time
+
     import requests
     h = {"Authorization": f"Bearer {token}"} if token else {}
-    try:
-        r = requests.get(f"{base.rstrip('/')}/api/ibkr/chain/{sym}/months", headers=h, timeout=60)
-        months = (r.json().get("months") or []) if r.status_code == 200 else []
-    except Exception:  # noqa: BLE001
-        months = []
+    months: list = []
+    for k in range(max(1, tries)):
+        try:
+            r = requests.get(f"{base.rstrip('/')}/api/ibkr/chain/{sym}/months", headers=h, timeout=60)
+            months = (r.json().get("months") or []) if r.status_code == 200 else []
+        except Exception:  # noqa: BLE001
+            months = []
+        if months:
+            break
+        if k + 1 < tries:
+            time.sleep(pause_s * (k + 1))
     out = []
     for m in months:
         try:
@@ -822,6 +836,80 @@ def _expiries(base: str, token: str, sym: str) -> list[str]:
         except ValueError:
             continue
     return out
+
+
+# ── data gaps are not gate fails (owner spec P0, 4 Dec 2026) ──────────────
+# On 4 Dec the 13:59 scan reported 0 of 25: 9 names "could not read spot",
+# 9 more "no monthly expiry (listed: )". Both were missing INPUTS, filed as if
+# the name had failed a rule. A row whose every rejection is one of these is
+# "retry later", reported apart, and counted in `coverage`.
+DATA_GAP_PREFIXES = ("stale_quote:", "data_error:")
+
+
+def is_data_gap(reason: str) -> bool:
+    r = str(reason or "")
+    if r.startswith(DATA_GAP_PREFIXES):
+        return True
+    if r.startswith("no_expiry:") and "(listed: )" in r:
+        return True
+    return r.startswith("error:") and any(w in r.lower() for w in ("timeout", "timed out", "connection", "502", "503", "504"))
+
+
+def classify_data_gaps(rows: list[dict]) -> tuple[list[dict], list[dict], dict]:
+    """(gate_rejected, retry_later, coverage). A row is `retry_later` when it
+    has rejections and EVERY one is a data gap; a single real gate fail (below
+    the 200-day, earnings inside expiry) makes it an honest rejection."""
+    gate, retry, priced = [], [], 0
+    for r in rows:
+        rej = list(r.get("rejected") or [])
+        if not rej:
+            priced += 1
+        elif all(is_data_gap(x) for x in rej):
+            retry.append(r)
+        else:
+            gate.append(r)
+    n = len(rows)
+    cov = {"names": n, "passed": priced, "gate_rejected": len(gate), "retry_later": len(retry),
+           "inputs_read": n - len(retry),
+           "inputs_read_pct": round(100 * (n - len(retry)) / n, 1) if n else None}
+    return gate, retry, cov
+
+
+def us_session_state(now_utc: datetime | None = None) -> dict:
+    """Where the US session stands: options priced before the open are cold
+    (the 4 Dec 13:59 UK scan). `minutes_since_open` is None outside a session."""
+    from zoneinfo import ZoneInfo
+    now = now_utc or datetime.now(timezone.utc)
+    et = now.astimezone(ZoneInfo("America/New_York"))
+    is_session = None
+    try:
+        from .bar_cache.asset_classes.us_etf import UsEtfPlugin
+        is_session = et.date() in set(UsEtfPlugin().expected_session_dates(now - timedelta(days=1), now + timedelta(days=1)))
+    except Exception:  # noqa: BLE001
+        is_session = et.weekday() < 5
+    open_et = et.replace(hour=9, minute=30, second=0, microsecond=0)
+    close_et = et.replace(hour=16, minute=0, second=0, microsecond=0)
+    if not is_session:
+        return {"state": "closed_day", "minutes_since_open": None, "et": et.isoformat(timespec="minutes")}
+    if et < open_et:
+        return {"state": "pre_open", "minutes_since_open": None, "et": et.isoformat(timespec="minutes")}
+    if et >= close_et:
+        return {"state": "after_close", "minutes_since_open": None, "et": et.isoformat(timespec="minutes")}
+    return {"state": "open", "minutes_since_open": int((et - open_et).total_seconds() // 60),
+            "et": et.isoformat(timespec="minutes")}
+
+
+def ibkr_session_status(base: str, token: str) -> dict:
+    """IBKR's own flags at scan time, so a run with missing quotes says whether
+    THIS session held the account's market-data slot (competing/connected)."""
+    import requests
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        r = requests.get(f"{base.rstrip('/')}/api/integrations/ibkr/status", headers=h, timeout=45)
+        j = r.json() if r.status_code == 200 else {}
+    except Exception as exc:  # noqa: BLE001
+        return {"error": str(exc)[:120]}
+    return {k: j.get(k) for k in ("authenticated", "competing", "connected", "marketDataSessionHeld", "authStatusAtUtc")}
 
 
 def _fx_gbp_per_usd(base: str, token: str, s: dict) -> tuple[float, str]:
@@ -932,6 +1020,7 @@ def sector_leader_names(base: str, token: str, s: dict, already: set[str]) -> li
 
 def scan(base: str, token: str, *, only: set[str] | None = None, today: date | None = None) -> dict:
     today = today or date.today()
+    session = us_session_state()
     s = settings(base, token)
     rec = record(base, token)
     fx, fx_src = _fx_gbp_per_usd(base, token, s)
@@ -954,6 +1043,11 @@ def scan(base: str, token: str, *, only: set[str] | None = None, today: date | N
             tech = technicals(df) if df is not None else {"error": "no settled daily bars held"}
             spot = float(tech.get("close") or 0)
             exps = _expiries(base, token, sym)
+            if not exps:
+                rows.append({"symbol": sym, "sector": sector, "bucket": bucket, "spot": spot,
+                             "rejected": ["data_error: the option month list came back empty after 3 tries — "
+                                          "a failed lookup (the name lists monthlies), not a gate fail"]})
+                continue
             exp_guess, _ = pick_expiry(exps, today, s)
             nxt, basis = _earnings(base, token, sym, exp_guess, s) if bucket == "single" else (None, "index")
             quote_notes: dict = {}
@@ -984,7 +1078,16 @@ def scan(base: str, token: str, *, only: set[str] | None = None, today: date | N
             row = {"symbol": sym, "sector": sector, "bucket": bucket, "rejected": [f"error: {exc}"[:200]]}
         rows.append(row)
     top = rank(rows, s)
+    gate_rows, retry_rows, coverage = classify_data_gaps(rows)
+    ibkr = ibkr_session_status(base, token) if retry_rows else None
+    coverage["note"] = (f"{coverage['inputs_read']} of {coverage['names']} names had their option inputs read"
+                        + (f"; {coverage['retry_later']} are RETRY LATER (data missing, not a rule fail)" if retry_rows else ""))
+    if session.get("state") != "open":
+        coverage["note"] += f" — run while the US market was {session.get('state')}: option quotes are cold before the open"
     return {"strategy": STRATEGY, "spec": SPEC, "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "market_session": session, "coverage": coverage, "ibkr_session": ibkr,
+            "retry_later": [{"symbol": r["symbol"], "reasons": r["rejected"], "quote_source": r.get("quote_source")}
+                            for r in retry_rows],
             "settings": s, "fx": {"gbp_per_usd": fx, "source": fx_src},
             "caps": {"open_total_gbp": round(total, 2), "open_by_sector_gbp": {k: round(v, 2) for k, v in per_sector.items()},
                      "total_cap_gbp": s["phase_1_total_max_loss_gbp"], "sector_cap_gbp": s["max_loss_per_sector_gbp"],
@@ -994,7 +1097,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, today: date | N
                           "expiry": r.get("expiry"), "short_strike": r.get("short_strike"), "long_strike": r.get("long_strike"),
                           "credit_mid": r.get("credit_mid"), "p_full_profit_iv": r.get("p_full_profit_iv"),
                           "quote_source": r.get("quote_source"), "events": r.get("events")}
-                         for r in rows if r.get("rejected")],
+                         for r in gate_rows],
             "held_live": sorted(held), "held_live_as_of": held_live_as_of(base, token), "placed_orders": 0,
             "note": "TradePro creates no order. Stage G (the IBKR instruction) is on approval, by the owner's agent."}
 

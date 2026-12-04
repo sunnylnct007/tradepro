@@ -348,7 +348,7 @@ Two Lambda jobs on the same image, no orders:
 
 | job | command | §8 schedule (London, US trading days) | EventBridge (UTC while GMT; shift in BST) |
 |---|---|---|---|
-| `income_scan` | `tradepro-income-spreads scan --push` | 13:45 and 16:30 | `cron(45 13 ? * MON-FRI *)`, `cron(30 16 ? * MON-FRI *)` |
+| `income_scan` | `tradepro-income-spreads scan --push` | 15:00 and 20:00 UTC (moved 4 Dec 2026: 13:45 priced cold quotes before the open) | `cron(0 15 ? * MON-FRI *)` (rule tradepro-income-scan-1500), `cron(0 20 ? * MON-FRI *)` (tradepro-income-scan-2000) |
 | `income_monitor` | `tradepro-income-spreads monitor --push` | 22:15 UTC (after the 21:30 London daily harvest) | `cron(15 22 ? * MON-FRI *)` — moved 28 Nov 2026: at 21:15 it ran before the harvest and graded every exit on the previous session |
 
 Live quotes come through the API's IBKR chain route (`/api/ibkr/chain/{sym}?month=&expiry=`,
