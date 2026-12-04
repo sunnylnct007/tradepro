@@ -1,5 +1,5 @@
 import { PutLimitBanner, usePutLimit, weekdayHoursSince } from "./PutLimit";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type OptionsPaperPosition, type RecordOptionsPositionBody } from "../../api/client";
 import { OptionsPayoff, type PayoffSeed, type PayoffPlacement } from "./OptionsPayoff";
 import { WheelBoardTable } from "./WheelBoardTable";
@@ -427,7 +427,12 @@ export function OptionsDesk() {
       )}
 
       {/* ── Candidate screen ───────────────────────────────────── */}
-      <SectionTitle>Full candidate screen</SectionTitle>
+      {/* No separate "Full candidate screen" heading (owner, 4 Dec 2026: "option
+          screen completely broken"). The table lives in Today's candidates above
+          and shows eligible rows only (14 Nov ruling), so this heading sat EMPTY
+          on every load — and with nothing eligible the 100 screened names
+          vanished without a reason. The rejections are now counted by reason in
+          the panel above; loading and errors still show here. */}
       {/* "Best to trade now" removed 13 Nov 2026: it named a cash-secured put the
           engine had already routed to a spread, on prices ~30 h old, while the
           live book was over the short-put limit. The table below carries the
@@ -738,6 +743,17 @@ function MorningCandidatesPanel({ candidates, all, onAnalyze, onRecord, busy }: 
     .sort((a, b) => (a.blocks!.length - b.blocks!.length)
       || ((b.annualized_yield_pct ?? 0) - (a.annualized_yield_pct ?? 0)))
     .slice(0, 3);
+  // Every rejection counted by its FIRST block's reason code, so "0 of 100"
+  // says why instead of leaving a blank screen.
+  const rejectReasons = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const c of all) {
+      if (c.eligible) continue;
+      const first = (c.blocks?.[0] ?? "no reason recorded").split(/[—:(]/)[0].trim() || "no reason recorded";
+      n.set(first, (n.get(first) ?? 0) + 1);
+    }
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  }, [all]);
   return (
     <div style={{ marginBottom: 18 }}>
       <SectionTitle>
@@ -766,6 +782,16 @@ function MorningCandidatesPanel({ candidates, all, onAnalyze, onRecord, busy }: 
                  {medianRatio < 1 ? " — sellers aren't being paid for realised risk; the correct wheel action is to wait" : ""}).</>
               : <>Vega-edge data is dark (market closed) — gates re-evaluate in-session.</>}
           </div>
+          {rejectReasons.length > 0 && (
+            <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
+              <span style={{ textTransform: "uppercase", fontSize: 10, letterSpacing: "0.05em", color: "var(--text-muted)" }}>
+                Why {all.length} screened, 0 pass:{" "}
+              </span>
+              {rejectReasons.map(([why, n], i) => (
+                <span key={why}>{i > 0 && " · "}<b>{n}</b> × {why}</span>
+              ))}
+            </div>
+          )}
           {nearMisses.length > 0 && (
             <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
               <span style={{ textTransform: "uppercase", fontSize: 10, letterSpacing: "0.05em", color: "var(--text-muted)" }}>Closest to clearing: </span>
