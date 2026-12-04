@@ -367,6 +367,14 @@ def main() -> int:
     _t0_run = time.monotonic()
     _not_reached: list[str] = []
     for idx, symbol in enumerate(symbols):
+        # an intraday backfill starts at the symbol's listing, not before it
+        sym_from = listing_start(store, symbol, args.asset, args.resolution, from_date) \
+            if args.from_date else from_date
+        if sym_from >= to_date:
+            print(f"  · {symbol:<8s} listed {sym_from.date()}, after this range — nothing to fetch")
+            continue
+        if sym_from > from_date:
+            print(f"  · {symbol:<8s} listed {sym_from.date()} — backfill starts there, not {from_date.date()}")
         if args.max_seconds and (time.monotonic() - _t0_run) > args.max_seconds:
             _not_reached = list(symbols[idx:])
             break
@@ -394,7 +402,7 @@ def main() -> int:
                         canonical=symbol,
                         asset_class=args.asset,
                         resolution=args.resolution,
-                        start=from_date,
+                        start=sym_from,
                         end=to_date,
                         allow_partial=True,   # always read what's there; we report below
                         force_refresh=args.force_refresh,
@@ -589,7 +597,7 @@ def main() -> int:
             try:
                 _cached = store.get(
                     canonical=symbol, asset_class=args.asset,
-                    resolution=args.resolution, start=from_date, end=to_date,
+                    resolution=args.resolution, start=sym_from, end=to_date,
                     allow_partial=True, fetched_by="harvest-fallback-read",
                 )
             except Exception:  # noqa: BLE001 — genuinely nothing there
@@ -818,6 +826,42 @@ def main() -> int:
 # no longer duplicated.
 _quality_tier = fetch_tier
 _tier_icon = fetch_tier_icon
+
+
+def listing_start(store, symbol: str, asset: str, resolution: str, from_date: datetime) -> datetime:
+    """Where an intraday BACKFILL should start for one symbol: the later of the
+    requested --from and the symbol's first daily bar (its listing).
+
+    4 Dec 2026: a 2016-2024 5m backfill asked MRNA (listed Dec 2018) for
+    Jan 2016 first. IBKR has nothing there, and the store, seeing a failed
+    first month and history that starts in 2024-08, skipped ALL 102 months in
+    between, including the five years MRNA traded. Every name listed after the
+    --from date lost its whole history the same way. The daily store's first
+    bar is the listing date (checked against the 31 intraday names), so start
+    there. Daily resolution, or a symbol with no daily bars, keeps --from."""
+    if resolution == "1d":
+        return from_date
+    try:
+        months = store.stored_partitions(symbol, asset, "1d")
+    except Exception:  # noqa: BLE001
+        return from_date
+    if not months:
+        return from_date
+    y, m = (int(x) for x in str(months[0]).split("-")[:2])
+    month_start = datetime(y, m, 1, tzinfo=from_date.tzinfo)
+    if month_start + timedelta(days=31) <= from_date:
+        return from_date                       # listed well before --from
+    try:
+        r = store.get(canonical=symbol, asset_class=asset, resolution="1d",
+                      start=month_start, end=month_start + timedelta(days=32),
+                      allow_partial=True, fetched_by="harvest-listing", skip_fetch=True)
+        first = r.df.index[0] if r is not None and r.df is not None and len(r.df) else None
+    except Exception:  # noqa: BLE001
+        first = None
+    if first is None:
+        return max(from_date, month_start)
+    first = datetime(first.year, first.month, first.day, tzinfo=from_date.tzinfo)
+    return max(from_date, first)
 
 
 def _parse_date(s: str) -> datetime:
