@@ -133,3 +133,26 @@ def test_run_end_to_end_with_injected_bars_places_nothing():
 def test_macro_calendar_is_loaded_and_sorted():
     m = B.load_macro()
     assert len(m) == 103 + 155 and m == sorted(m) and str(m[0].date()) == "2014-01-16"
+
+
+def test_v2_placements_pick_the_strike_the_rule_names():
+    T = 30
+    d20 = B.choose_short("d20", 450, 430, 1.0, 0.25, 1.0, 1.1, T)
+    d30 = B.choose_short("d30", 450, 430, 1.0, 0.25, 1.0, 1.1, T)
+    assert d30[0] > d20[0]                                   # 30-delta sits closer to spot
+    assert abs(B._put_delta(450, d30[0], T / 252, 0.25) + 0.30) < 0.05
+    assert B.choose_short("support", 450, 431, 1.0, 0.25, 1.0, 1.1, T)[0] == 430.0
+    k15, k20 = (B.choose_short(p, 450, 430, 1.0, 0.25, 1.0, 1.1, T)[0] for p in ("cr15", "cr20"))
+    assert k20 >= k15                                        # more credit needs a closer strike
+    assert B.choose_short("cr20", 450, 430, 1.0, 0.01, 1.0, 1.0, T) is None   # no vol, no credit → no trade
+
+
+def test_v2_stop_levels_and_the_t_bar():
+    assert B.stop_level("support", 430, 425) == 430 and B.stop_level("strike", 430, 425) == 425
+    assert B.stop_level("none", 430, 425) == 0.0
+    good = {"n": 40, "mean_credit_share": 0.20, "break_even_share": 0.10, "edge_per_trade_share": 0.05,
+            "trigger_minus_baseline": 0.01}
+    cell = {"verdict": "PASS", "why": [], "full": dict(good, edge_t=1.9)}
+    v, why = B.verdict_v2(cell)
+    assert v == "FAIL" and "15-cell" in why[0]
+    assert B.verdict_v2(dict(cell, full=dict(good, edge_t=2.5)))[0] == "PASS"
