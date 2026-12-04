@@ -184,6 +184,41 @@ def test_check_and_repair_reads_the_record_only_for_candidates(store):
     assert _all(store, "ZZSPL")["close"].tolist() == pytest.approx([94.375, 90, 88])
 
 
+def test_5m_put_back_in_old_units_after_1d_was_repaired_is_caught_a_later_night(store):
+    """The writer race: the 5m repair lane merged pre-split rows back after the
+    1d harvest had repaired the daily series. 1d shows no jump any more; the 5m
+    session closes sit ×8 off the daily closes, so 5m is still a candidate."""
+    _seed(store, "ZZRACE", _daily([("2026-11-18", 97), ("2026-11-19", 94.4), ("2026-11-20", 90), ("2026-11-23", 88)]))
+    _seed(store, "ZZRACE", _intraday([("2026-11-18T20:55Z", 776), ("2026-11-19T20:55Z", 755),
+                                      ("2026-11-20T20:55Z", 90), ("2026-11-23T20:55Z", 88)]), resolution="5m")
+    asked = []
+
+    def source(sym):
+        asked.append(sym)
+        return [SPLIT]
+
+    rep = S.check_and_repair(store, ["ZZRACE"], "us_etf", resolutions=["1d", "5m"],
+                             split_source=source, today=date(2026, 11, 24))
+    assert asked == ["ZZRACE"]
+    assert [(a["symbol"], a["resolution"]) for a in rep["applied"]] == [("ZZRACE", "5m")]
+    assert _all(store, "ZZRACE", "5m")["close"].tolist() == pytest.approx([97, 94.375, 90, 88])
+    assert _all(store, "ZZRACE", "1d")["close"].tolist() == pytest.approx([97, 94.4, 90, 88])   # untouched
+    # and once repaired, a later night finds nothing to do and costs no lookup
+    asked.clear()
+    rep2 = S.check_and_repair(store, ["ZZRACE"], "us_etf", resolutions=["1d", "5m"],
+                              split_source=source, today=date(2026, 11, 25))
+    assert asked == [] and rep2["applied"] == []
+
+
+def test_intraday_matching_its_daily_closes_is_not_a_candidate_even_across_a_hole():
+    """A real −32% move across a gap in the 5m data must not trigger a lookup
+    every night when the daily closes agree."""
+    five = _intraday([("2026-10-30T20:55Z", 143.75), ("2026-11-18T20:55Z", 98)])
+    daily = _daily([("2026-10-30", 143.8), ("2026-11-18", 97.9)])
+    assert not S.intraday_off_daily(five, daily)
+    assert S.intraday_off_daily(five, pd.DataFrame())     # no daily to compare: jump fallback
+
+
 def test_an_unreadable_split_record_is_an_error_not_a_pass(store):
     _seed(store, "ZZERR", _daily([("2026-11-19", 755), ("2026-11-20", 90)]))
 

@@ -218,13 +218,55 @@ def fetch_splits(symbol: str) -> list[Split]:
 SplitSource = Callable[[str], list[Split]]
 
 
+def intraday_off_daily(bars: pd.DataFrame, daily: pd.DataFrame, *,
+                       min_ratio: float = CANDIDATE_RATIO) -> bool:
+    """True when an intraday series looks split-broken over its window.
+
+    Primary test: a session-last close ×``min_ratio`` away from the 1d close of
+    the same session (a session's last 5m close and its daily close differ by
+    cents, never by 40%). Only when no session overlaps the daily series does
+    it fall back to session-to-session jumps; that fallback would also fire on
+    a real move across a hole in the intraday data, nightly, for nothing."""
+    if bars is None or bars.empty or "close" not in bars.columns:
+        return False
+    b = bars.sort_index()["close"].astype(float)
+    last = b.groupby(_dates(b.index)).last()
+    last = last[last > 0]
+    if daily is not None and not daily.empty and "close" in daily.columns:
+        d = daily.sort_index()["close"].astype(float)
+        dl = d.groupby(_dates(d.index)).last()
+        both = pd.concat([last.rename("i"), dl.rename("d")], axis=1, join="inner")
+        both = both[(both["i"] > 0) & (both["d"] > 0)]
+        if len(both):
+            x = both["i"] / both["d"]
+            return bool(((x > min_ratio) | (x < 1 / min_ratio)).any())
+    if len(last) >= 2:
+        r = (last / last.shift(1)).dropna()
+        return bool(((r > min_ratio) | (r < 1 / min_ratio)).any())
+    return False
+
+
 def check_and_repair(store, symbols: Iterable[str], asset_class: str, *,
                      window_days: int = 45, resolutions: Optional[Iterable[str]] = None,
                      split_source: SplitSource = fetch_splits, dry_run: bool = False,
                      today: Optional[date] = None) -> dict:
-    """The nightly check. For each symbol: scan the last ``window_days`` of 1d
-    bars; on a candidate jump, read its split record and repair every stored
-    resolution; then list the >50% moves no split explains.
+    """The nightly check. For each symbol, CANDIDACY IS DECIDED PER RESOLUTION:
+
+    * 1d: a ×1.4 jump between consecutive closes in the last ``window_days``;
+    * each intraday resolution: its session-last closes over the same window
+      either jump ×1.4, or sit ×1.4 away from the stored 1d close of the same
+      session.
+
+    The second test matters because writers race. The 5m repair lane runs in
+    the same minute as the nightly 1d harvest and rewrites recent 5m months by
+    merge. If it saves last it can put pre-split 5m rows back; the next night
+    1d shows no jump (already repaired), and a 1d-only test would never look
+    at 5m again. Compared with the daily close, a 5m month in old units is
+    caught on any later night.
+
+    For a candidate the split record is read (once per symbol) and only the
+    candidate resolutions are repaired. Then the >50% daily moves no split
+    explains are listed.
 
     Returns a report: ``applied`` (per symbol and resolution), ``unexplained``,
     ``errors`` (a split record that could not be read is an error, not a pass).
@@ -234,6 +276,8 @@ def check_and_repair(store, symbols: Iterable[str], asset_class: str, *,
     today = today or datetime.now(timezone.utc).date()
     since = datetime.combine(today - timedelta(days=window_days), datetime.min.time(), tzinfo=timezone.utc)
     report: dict = {"checked": 0, "candidates": [], "applied": [], "unexplained": [], "errors": []}
+    intraday = [r for r in (resolutions or ("1d", "5m", "1m")) if r != "1d"]
+    want_daily = resolutions is None or "1d" in resolutions
     for sym in symbols:
         try:
             recent = store.read(sym, asset_class, "1d", since=since, fetched_by="split_check").df
@@ -243,7 +287,18 @@ def check_and_repair(store, symbols: Iterable[str], asset_class: str, *,
         if recent is None or recent.empty:
             continue
         report["checked"] += 1
-        if not scan_jumps(recent):
+        todo: list[str] = ["1d"] if want_daily and scan_jumps(recent) else []
+        for res in intraday:
+            try:
+                if not store.stored_partitions(sym, asset_class, res):
+                    continue
+                bars = store.read(sym, asset_class, res, since=since, fetched_by="split_check").df
+            except Exception as exc:  # noqa: BLE001
+                report["errors"].append({"symbol": sym, "stage": f"read {res}", "error": str(exc)[:200]})
+                continue
+            if intraday_off_daily(bars, recent):
+                todo.append(res)
+        if not todo:
             continue
         report["candidates"].append(sym)
         try:
@@ -252,7 +307,7 @@ def check_and_repair(store, symbols: Iterable[str], asset_class: str, *,
             report["errors"].append({"symbol": sym, "stage": "split_record", "error": str(exc)[:200]})
             splits = []
         if splits:
-            for res in (resolutions or ("1d", "5m", "1m")):
+            for res in todo:
                 try:
                     changed = store.apply_splits(sym, asset_class, res, splits, dry_run=dry_run)
                 except Exception as exc:  # noqa: BLE001
