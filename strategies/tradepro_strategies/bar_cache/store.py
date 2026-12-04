@@ -104,6 +104,10 @@ class BarFrame:
     notes: list[str] = field(default_factory=list)
 
 
+#: written beside a series' partitions when closed months are rewritten in place
+REWRITE_MARKER = "_rewritten.json"
+
+
 class BarStore:
     """Composable, asset-class-agnostic bar cache.
 
@@ -209,6 +213,78 @@ class BarStore:
         if not root.is_dir():
             return []
         return sorted(p.name for p in root.iterdir() if p.is_dir())
+
+    def apply_splits(
+        self, canonical: str, asset_class: str, resolution: str,
+        splits: list, *, dry_run: bool = False,
+    ) -> dict:
+        """Rewrite the stored months still in PRE-SPLIT units (4 Dec 2026).
+
+        Providers adjust for splits as of the fetch; months written before a
+        split are never fetched again, so they keep the old units. This is the
+        one place the store corrects that — in the data, so every reader (this
+        class and the API's parquet reader) sees the same adjusted bars.
+        Rows already adjusted are detected by continuity and left alone (see
+        ``splits.adjust_for_splits``). Row counts never change, so the shrink
+        guards stand. Returns {} when nothing changed."""
+        from .splits import adjust_for_splits
+
+        parts = self.stored_partitions(canonical, asset_class, resolution)
+        if not parts or not splits:
+            return {}
+        plugin = get_asset_class(asset_class)
+        full, _read = self._read_partitions(
+            canonical, asset_class, resolution, parts,
+            datetime(1900, 1, 1, tzinfo=timezone.utc),
+            datetime(2200, 1, 1, tzinfo=timezone.utc))
+        if full.empty:
+            return {}
+        witness = None
+        if resolution != "1d":
+            # intraday rows are judged against their session's DAILY close,
+            # adjusted here in memory (so a dry run or an unrepaired 1d still works)
+            dparts = self.stored_partitions(canonical, asset_class, "1d")
+            if dparts:
+                daily, _ = self._read_partitions(
+                    canonical, asset_class, "1d", dparts,
+                    datetime(1900, 1, 1, tzinfo=timezone.utc),
+                    datetime(2200, 1, 1, tzinfo=timezone.utc))
+                if not daily.empty:
+                    witness = adjust_for_splits(daily, splits)[0]["close"]
+        adjusted, applied = adjust_for_splits(full, splits, witness=witness)
+        if not applied:
+            return {}
+        changed = (adjusted["close"].astype(float) != full.sort_index()["close"].astype(float))
+        months = sorted({f"{t.year:04d}-{t.month:02d}" for t in adjusted.index[changed.to_numpy()]})
+        if not dry_run:
+            for partition in months:
+                start, end = self._partition_range(plugin, partition)
+                part_df = adjusted[(adjusted.index >= start) & (adjusted.index < end)]
+                mpath = self._manifest_path(canonical, asset_class, resolution, partition)
+                try:
+                    prov = Manifest.read(mpath).provider_used if self._ensure_local(mpath) else "unknown"
+                except Exception:  # noqa: BLE001
+                    prov = "unknown"
+                self._write_partition(
+                    df=part_df, plugin=plugin, canonical=canonical,
+                    asset_class=asset_class, resolution=resolution,
+                    partition=partition, partition_start=start, partition_end=end,
+                    partition_path=self._partition_path(canonical, asset_class, resolution, partition),
+                    manifest_path=mpath, provider_used=prov,
+                    provider_meta={"interval": f"split-adjusted {applied}"[:200]},
+                    fetched_by="split_repair", merge=False,
+                )
+            # mark the series so warm mirrors re-read the rewritten closed months
+            import json as _json
+            marker = self.base_dir / asset_class / canonical / resolution / REWRITE_MARKER
+            marker.write_text(_json.dumps({"rewritten_at_utc": Manifest.now_iso(),
+                                           "reason": "split_repair", "partitions": months,
+                                           "splits": applied}, default=str))
+            if self._s3 is not None:
+                self._s3.upload(marker)
+            _log.warning("bar_cache: SPLIT-ADJUSTED %s %s %s — %d month(s) rewritten: %s",
+                         canonical, asset_class, resolution, len(months), applied)
+        return {"partitions": months, "splits": applied, "dry_run": dry_run}
 
     def _chain_for(
         self, asset_class: str, resolution: str,
@@ -1223,10 +1299,36 @@ class BarStore:
         if path.exists():
             if self._s3 is not None and _is_open_partition(path):
                 self._s3.refresh_if_newer(path)
+            elif self._s3 is not None and self._series_rewritten_since(path):
+                # a CLOSED month rewritten in place (split repair): the warm
+                # copy here predates it, so fetch the corrected one
+                self._s3.refresh_if_newer(path)
             return True
         if self._s3 is not None and self._s3.download(path):
             return True
         return path.exists()
+
+    def _series_rewritten_since(self, path: Path) -> bool:
+        """True when the series' rewrite marker (written by ``apply_splits``)
+        is newer than this local file. Closed months are otherwise cached
+        forever on a warm mirror (Fargate EFS, the Mac), which would keep
+        serving pre-split units after the repair. One HEAD per series per
+        10 minutes per process."""
+        if path.name == REWRITE_MARKER:
+            return False
+        directory = Path(path).parent
+        memo = self.__dict__.setdefault("_marker_memo", {})
+        now = time.time()
+        hit = memo.get(directory)
+        if hit is None or now - hit[0] > 600:
+            probe = getattr(self._s3, "remote_mtime", None)   # a mirror without HEAD: no marker
+            hit = (now, probe(directory / REWRITE_MARKER) if probe else None)
+            memo[directory] = hit
+        marker = hit[1]
+        if marker is None:
+            return False
+        local = datetime.fromtimestamp(Path(path).stat().st_mtime, tz=timezone.utc)
+        return marker > local
 
     def _read_partitions(
         self,
