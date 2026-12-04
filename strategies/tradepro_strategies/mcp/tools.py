@@ -4281,6 +4281,35 @@ def get_data_readiness() -> dict:
     return {"ok": True, **d}
 
 
+def data_reload(resolution: str, from_date: str, to_date: str, symbols: str = "") -> dict:
+    """Reload or backfill the golden bar store for a date range — the desk's
+    "Reload data for a range" button (4 Dec 2026). Starts a one-off harvester
+    run on AWS Fargate, IBKR only; one reload at a time. resolution: 1d | 5m.
+    symbols: comma-separated, blank = the harvest list. Nothing is traded."""
+    body = {"resolution": resolution, "from": from_date, "to": to_date}
+    if symbols.strip():
+        body["symbols"] = symbols
+    try:
+        return _post("/api/data/reload", body, timeout=60)
+    except ApiUnreachable as exc:
+        return _unreachable_envelope("data_reload", exc)
+    except requests.HTTPError as exc:   # 400 bad range / 409 one already running: the reason is in the body
+        try:
+            return {"ok": False, "status": exc.response.status_code, **exc.response.json()}
+        except ValueError:
+            return {"ok": False, "status": exc.response.status_code, "error": exc.response.text[:300]}
+
+
+def data_reload_status() -> dict:
+    """Recent desk reloads (running first): range, symbols, outcome
+    (running / complete / partial — see the log) and the CloudWatch log stream.
+    AWS keeps finished runs for about an hour."""
+    try:
+        return _get("/api/data/reload")
+    except ApiUnreachable as exc:
+        return _unreachable_envelope("data_reload_status", exc)
+
+
 # ── Swing / Scanner (added 23 Aug 2026) ────────────────────────────────────
 # Everything the desk's Scanner and Swing screens show, exposed so the owner
 # can interrogate it from Claude rather than only through the UI. These read

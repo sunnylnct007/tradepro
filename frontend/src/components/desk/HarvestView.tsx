@@ -15,6 +15,7 @@ import { RES_OPTS, TF_FOR_RES, rangeFor } from "./chartResolutions";
 import { api } from "../../api/client";
 import { CandleIchimokuChart } from "./CandleIchimokuChart";
 import { RunLogCard } from "./RunLogCard";
+import { DataReloadCard } from "./DataReloadCard";
 
 type Row = Awaited<ReturnType<typeof api.barCacheHealth>>["health"][number];
 type Quality = Awaited<ReturnType<typeof api.barCacheQuality>>;
@@ -382,6 +383,8 @@ export function HarvestView() {
       </div>
 
       <DataReadinessBanner />
+
+      <DataReloadCard />
 
       <div style={{ fontSize: 12, color: "var(--text-dim)", margin: "6px 0 10px", lineHeight: 1.5 }}>
         {scopeNote ? (
