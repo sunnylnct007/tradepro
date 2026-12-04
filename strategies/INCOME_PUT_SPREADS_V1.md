@@ -46,7 +46,8 @@ income_engine:
   no_two_names_same_sector: true   # within single-name bucket
   dte_min: 25
   dte_max: 60                    # prefer monthly expiries
-  earnings_inside_expiry: forbidden
+  earnings_inside_spread: warn        # owner 4 Dec 2026: allowed for a spread (loss capped), named on the row
+  earnings_inside_csp: forbidden      # the cash-secured put may not carry earnings
   require_above_200dma: true
   require_above_ichimoku_cloud: true      # warn-only for indices
   short_strike_below_30d_low: true        # short strike must sit below the 30-day closing low
@@ -93,7 +94,7 @@ Reject and log the reason if any gate fails.
 
 | Gate | Rule | Data |
 |---|---|---|
-| Earnings | Next earnings date must be after the candidate expiry | Earnings calendar (existing TradePro get_earnings_calendar) |
+| Earnings | Spread: earnings inside the life is NAMED as a warning, not a rejection (owner, 4 Dec 2026: "no earnings inside the trade is for cash secured put and not spread"). Cash-secured put: next earnings must be after the expiry. Unknown date = rejection for both. | Earnings calendar (existing TradePro get_earnings_calendar) |
 | Trend | Last close > 200-day SMA | Daily bars |
 | Cloud | Price above Ichimoku cloud (hard for single names, warn for indices) | Daily bars |
 | Falling knife | Reject if 10-day return < −8% and price < 200-day (QCOM/ORCL lesson) | Daily bars |

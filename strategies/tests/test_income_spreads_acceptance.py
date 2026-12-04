@@ -64,11 +64,25 @@ def test_golden_replay_abbv_jan_270_260_four_contracts():
     assert 0 < r["score"] <= 1
 
 
-def test_earnings_inside_expiry_rejects_acn():
-    r = I.evaluate("ACN", bucket="single", sector="Information Technology", spot=300.0, tech=ABBV_TECH,
-                   expiries=EXPIRIES, puts_for=lambda e: ABBV_PUTS, next_earnings="2026-12-17",
-                   earnings_basis="scheduled", held=set(), sector_open_gbp=0.0, total_open_gbp=0.0,
-                   fx_gbp_per_usd=FX, s=S, today=TODAY)
+def _with_earnings_inside(settings):
+    return I.evaluate("ABBV", bucket="single", sector="Health Care", spot=ABBV_TECH["close"], tech=ABBV_TECH,
+                      expiries=EXPIRIES, puts_for=lambda e: ABBV_PUTS, next_earnings="2026-12-17",
+                      earnings_basis="scheduled", held=set(), sector_open_gbp=0.0, total_open_gbp=0.0,
+                      fx_gbp_per_usd=FX, s=settings, today=TODAY)
+
+
+def test_earnings_inside_is_named_on_a_spread_and_blocks_only_the_cash_secured_put():
+    # owner, 4 Dec 2026: "no earnings inside the trade is for cash secured put and not spread"
+    r = _with_earnings_inside(S)
+    assert not any(x.startswith("earnings_inside_expiry") for x in r["rejected"])
+    assert any(w.startswith("earnings_inside_expiry") and "allowed for a spread" in w for w in r["warnings"])
+    if r.get("csp"):
+        assert r["csp"]["eligible"] is False and "earnings_inside_expiry" in r["csp"]["why"]
+        assert "instruction_hint" not in r["csp"]
+
+
+def test_earnings_inside_spread_can_still_be_forbidden_by_settings():
+    r = _with_earnings_inside(dict(S, earnings_inside_spread="forbidden"))
     assert any(x.startswith("earnings_inside_expiry") for x in r["rejected"])
 
 
