@@ -4771,6 +4771,32 @@ def spread_check(symbol: str, expiry: str, short_strike: float, long_strike: flo
         return _err("spread_check", str(e)[:200], symbol=symbol)
 
 
+def spread_backtest(symbols: str = "", mode: str = "latest") -> dict:
+    """SPREAD_BACKTEST_V1 (pre-registered, strategies/SPREAD_BACKTEST_GATES_V1.md):
+    a put credit spread sold below a trend name's support range on a red day
+    that holds the top half of the range; exits at 50% of credit, a close below
+    the range, 5 sessions before expiry, or expiry. Credits are MODELLED
+    (Black-Scholes on realised vol x the name's IV/HV ratio from stored chains),
+    compared with the same spread opened on random days. mode="latest" = the
+    published full run (both models, per half, FOMC/CPI split, worst trades);
+    mode="run" = run now for up to 6 `symbols` (comma list). Places nothing."""
+    from .. import spread_backtest as _sb
+    base, token = _api_base(), _resolve_api_token()
+    try:
+        if mode != "run":
+            from ..income_spreads import _kv_get
+            v = _kv_get(base, token, _sb.KV_KEY)
+            return v or {"ok": False, "error": f"no published run in settings-kv {_sb.KV_KEY}; "
+                                                "run `python -m tradepro_strategies.spread_backtest --publish`"}
+        syms = [x.strip().upper() for x in symbols.split(",") if x.strip()]
+        if not syms or len(syms) > _sb.MAX_ON_DEMAND:
+            return {"ok": False, "error": f"mode=run needs 1-{_sb.MAX_ON_DEMAND} symbols"}
+        return {"runs": {m: _sb.slim(_sb.run(syms, base=base, token=token, adjust=adj))
+                         for m, adj in (("iv_hv_adjusted", True), ("hv_only", False))}}
+    except Exception as e:  # noqa: BLE001
+        return _err("spread_backtest", str(e)[:200], symbols=symbols)
+
+
 def get_post_earnings_puts() -> dict:
     """TODAY's post-earnings PUT candidates — sell a put after an earnings drop.
 
@@ -5560,13 +5586,29 @@ def get_option_chain_context(symbol: str, anchor_date: str | None = None) -> dic
     sym = symbol.upper()
     base = _api_base()
     token = _resolve_api_token()
+    import datetime as _d
     anchor = anchor_date
+    as_of = None
+    if anchor:
+        try:
+            ad = _d.date.fromisoformat(str(anchor)[:10])
+        except ValueError:
+            return {"symbol": sym, "error": f"anchor_date must be YYYY-MM-DD, got {anchor!r}"}
+        if ad <= _d.date.today():
+            # A date in the past (or today) means "the chain AS CAPTURED on that
+            # day". It used to be read as a print date for the event premium,
+            # while the chain itself was always the latest capture, so the
+            # answer silently ignored the date that was asked for.
+            as_of = ad.isoformat()
+            anchor = "9999-12-31"
     if not anchor:
         prints = _confirmed_print(base, token, sym)
         anchor = prints[0][0] if len(prints) == 1 else "9999-12-31"
-    out = _options_context(base, token, sym, anchor)
+    out = _options_context(base, token, sym, anchor, as_of=as_of)
     out["symbol"] = sym
-    out["anchor_date"] = anchor
+    out["anchor_date"] = anchor_date or anchor
+    out["anchor_meaning"] = ("chain as captured on or before this date" if as_of
+                             else "print date for the event premium")
     out["note"] = ("captured daily by the chain lane (mostly ibkr-sourced); "
                    "large OI is positioning context, not support/resistance")
     return out

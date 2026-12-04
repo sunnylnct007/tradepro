@@ -111,3 +111,14 @@ Anything else is FAIL. A FAIL is reported as a FAIL, with the numbers.
 - Earnings are NOT excluded (the owner's live rule excludes them), so earnings
   gaps are inside the result. That is conservative for the live rule.
 - Early assignment and dividends are ignored.
+
+## Dated note — 4 Dec 2026, after a 2-name smoke run (HD, JPM), before the full run
+
+The smoke run showed that early-history spreads on low-priced names come out
+$1–2 wide with credits near 10c, where the fixed per-leg costs swamp the trade.
+The owner would never take those: their live ticket rule (settings-kv
+`spread_rule`, set 4 Dec, before this study) needs credit ≥ 10% of width and
+≥ $1.00 a share. The output therefore ALSO reports `owner_ticket_rule_view`:
+the same trades filtered by that rule, with the verdict it would give. That
+view is SECONDARY and was added after seeing the smoke run. The verdict above
+is unchanged and remains the rule as pre-registered.
