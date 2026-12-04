@@ -533,6 +533,38 @@ def _evaluate_expiry(sym: str, expiry: str, why_e: str, *, bucket: str, sector: 
                        next_earnings=next_earnings)
 
 
+def _csp_verdict(short: dict, *, spot: float, dte: int, tech: dict, expiry: str, next_earnings: str | None,
+                 fx_gbp_per_usd: float, csp_open_notional_gbp: float, s: dict) -> dict:
+    """The cash-secured put on this short strike, judged on its OWN terms (cash
+    caps, CSP odds floor, the owner's earnings rule) — never on the spread's
+    credit rule. Owner, 4 Dec 2026: show both structures side by side."""
+    iv = short.get("iv")
+    iv = float(iv) if iv else None
+    if iv and iv > 3:
+        iv = iv / 100.0
+    out = cash_secured_put(short, spot, dte, iv, tech.get("hv_30d"), fx_gbp_per_usd, csp_open_notional_gbp, s)
+    if (next_earnings is not None and next_earnings <= expiry
+            and str(s.get("earnings_inside_csp") or "forbidden") == "forbidden"):
+        out.update(eligible=False, why=f"earnings_inside_expiry: reports {next_earnings}, expiry {expiry} "
+                                       "— a cash-secured put may not carry earnings (owner rule)")
+        out.pop("instruction_hint", None)
+    return out
+
+
+def _long_for(puts_by_k: dict, short_strike: float, s: dict) -> float | None:
+    """The spread alternative's long leg: short − each configured width in
+    turn, nearest listed strike within half a width (pick_strikes' rule)."""
+    lower = [k for k in puts_by_k if k < short_strike]
+    for w in s["spread_width_preference"]:
+        target = short_strike - float(w)
+        if not lower:
+            return None
+        k = min(lower, key=lambda x: abs(x - target))
+        if abs(k - target) <= float(w) * 0.5:
+            return k
+    return None
+
+
 def _judge_legs(row: dict, legs: dict, *, sym: str, expiry: str, spot: float, tech: dict, s: dict,
                 sector_open_gbp: float, total_open_gbp: float, fx_gbp_per_usd: float,
                 csp_open_notional_gbp: float = 0.0, next_earnings: str | None = None) -> dict:
@@ -585,13 +617,9 @@ def _judge_legs(row: dict, legs: dict, *, sym: str, expiry: str, spot: float, te
     if _total_credit < float(s.get("min_credit_usd") or 0):
         row["rejected"].append(f"tiny_credit: ${_total_credit:,.0f} total < ${float(s['min_credit_usd']):,.0f}"); return row
     if s.get("csp_enabled"):
-        row["csp"] = cash_secured_put(legs["short"], spot, row["dte"], iv, hv, fx_gbp_per_usd,
-                                      csp_open_notional_gbp, s)
-        if (next_earnings is not None and next_earnings <= expiry
-                and str(s.get("earnings_inside_csp") or "forbidden") == "forbidden"):
-            row["csp"].update(eligible=False, why=f"earnings_inside_expiry: reports {next_earnings}, expiry {expiry} "
-                                                  "— a cash-secured put may not carry earnings (owner rule)")
-            row["csp"].pop("instruction_hint", None)
+        row["csp"] = _csp_verdict(legs["short"], spot=spot, dte=row["dte"], tech=tech, expiry=expiry,
+                                  next_earnings=next_earnings, fx_gbp_per_usd=fx_gbp_per_usd,
+                                  csp_open_notional_gbp=csp_open_notional_gbp, s=s)
     row["id"] = f"{sym}-{expiry.replace('-', '')}-{legs['short_strike']:g}-{legs['long_strike']:g}"
     row["exit_rule"] = f"close next session if {sym} closes < {tech['swing_low_30d']}"
     row["take_profit_at"] = round(px["credit_mid"] * float(s["take_profit_pct_of_credit"]), 2)
@@ -690,9 +718,11 @@ def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: flo
     bucket = bucket or ("index" if sym in set(s.get("index_symbols") or []) else "single")
     sector = s["sectors"].get(sym, "?") if bucket == "single" else "Index"
     row = {"symbol": sym, "sector": sector, "bucket": bucket, "expiry": expiry, "gates": {}, "rejected": [], "warnings": []}
-    if long_strike is None:
-        row["rejected"].append("naked: no long put — defined risk only (OWNER BASICS 6)")
-        return row
+    # A put with no long leg is NOT rejected as "naked" (it was, 29 Nov – 4 Dec,
+    # which emptied the wheel board). Owner, 4 Dec 2026: show both structures
+    # side by side — the spread alternative is built below and the cash-secured
+    # put is judged on cash (OWNER BASICS 6: backed by cash, not margin).
+    row["asked"] = "CASH_SECURED_PUT" if long_strike is None else "BULL_PUT_SPREAD"
     row["rejected"] += book_blocks(sym, ctx)
     df = _bars(sym)
     tech = technicals(df) if df is not None else {"error": "no settled daily bars held"}
@@ -709,19 +739,55 @@ def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: flo
     row["rejected"] += hard
     attach_events(row, base, sym)
     if row["rejected"]:
-        return row
+        return with_structures(row)
     puts, _note = _live_chain(base, token, sym, expiry, s)
     by_k = {float(l["strike"]): l for l in puts if l.get("strike") is not None}
-    sh, lg = by_k.get(float(short_strike)), by_k.get(float(long_strike))
-    if not sh or not lg:
-        row["rejected"].append(f"stale_quote: {short_strike:g}/{long_strike:g} not quoted for {expiry} ({_note})")
-        return row
-    legs = {"short": dict(sh, symbol=sym), "long": lg, "short_strike": float(short_strike),
-            "long_strike": float(long_strike), "width": float(short_strike) - float(long_strike)}
-    return _judge_legs(row, legs, sym=sym, expiry=expiry, spot=spot, tech=tech, s=s,
-                       sector_open_gbp=ctx["per_sector"].get(sector, 0.0), total_open_gbp=ctx["total"],
-                       fx_gbp_per_usd=ctx["fx"], csp_open_notional_gbp=ctx["csp_open"],
-                       next_earnings=nxt)
+    sh = by_k.get(float(short_strike))
+    if not sh:
+        row["rejected"].append(f"stale_quote: short {short_strike:g} not quoted for {expiry} ({_note})")
+        return with_structures(row)
+    if long_strike is None:
+        long_strike = _long_for(by_k, float(short_strike), s)
+        row["spread_alternative"] = ({"long_strike": long_strike} if long_strike is not None else None)
+    lg = by_k.get(float(long_strike)) if long_strike is not None else None
+    if lg is None:
+        row["rejected"].append(f"no_long_leg: no quoted long put at a configured width "
+                               f"{s['spread_width_preference']} below {short_strike:g}" if long_strike is None
+                               else f"stale_quote: long {long_strike:g} not quoted for {expiry} ({_note})")
+    else:
+        legs = {"short": dict(sh, symbol=sym), "long": lg, "short_strike": float(short_strike),
+                "long_strike": float(long_strike), "width": float(short_strike) - float(long_strike)}
+        row = _judge_legs(row, legs, sym=sym, expiry=expiry, spot=spot, tech=tech, s=s,
+                          sector_open_gbp=ctx["per_sector"].get(sector, 0.0), total_open_gbp=ctx["total"],
+                          fx_gbp_per_usd=ctx["fx"], csp_open_notional_gbp=ctx["csp_open"],
+                          next_earnings=nxt)
+    if "csp" not in row and s.get("csp_enabled"):
+        # the spread stopped early (credit, odds, size …) — the cash-secured put
+        # is still judged on its own terms
+        row["csp"] = _csp_verdict(dict(sh, symbol=sym), spot=spot, dte=row["dte"], tech=tech, expiry=expiry,
+                                  next_earnings=nxt, fx_gbp_per_usd=ctx["fx"],
+                                  csp_open_notional_gbp=ctx["csp_open"], s=s)
+    return with_structures(row)
+
+
+def with_structures(row: dict) -> dict:
+    """Both verdicts in one place: `structures.spread` (the income rules) and
+    `structures.csp` (cash). A gate before the chain (trend, held, caps, book)
+    blocks both and says so."""
+    csp = row.get("csp")
+    row["structures"] = {
+        "spread": {"eligible": not row["rejected"], "why": list(row["rejected"]),
+                   "short_strike": row.get("short_strike"), "long_strike": row.get("long_strike"),
+                   "credit_mid": row.get("credit_mid"), "credit_to_width": row.get("credit_to_width"),
+                   "contracts": row.get("contracts"), "max_loss_gbp": row.get("max_loss_gbp")},
+        "csp": ({"eligible": bool(csp.get("eligible")), "why": csp.get("why"),
+                 "credit_mid": csp.get("credit_mid"), "contracts": csp.get("contracts"),
+                 "cash_required_usd": csp.get("cash_required_usd"),
+                 "annualised_pct_of_cash": csp.get("annualised_pct_of_cash")}
+                if csp else {"eligible": False, "why": "not judged: " + (row["rejected"][0] if row["rejected"]
+                                                                          else "cash-secured puts disabled")}),
+    }
+    return row
 
 # ── live data adapters ────────────────────────────────────────────────────
 
