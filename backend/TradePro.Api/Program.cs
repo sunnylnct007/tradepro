@@ -470,6 +470,7 @@ api.MapDataReadinessEndpoints();
 api.MapStrangleDecisionLogEndpoints();
 api.MapStrangleManualTradeEndpoints();
 api.MapJobsEndpoints();
+api.MapDataReloadEndpoints();
 api.MapStrangleOrderEndpoints();
 
 // SSE event stream — AllowAnonymous (EventSource can't send auth headers).

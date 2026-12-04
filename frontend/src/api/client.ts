@@ -13,6 +13,12 @@ async function authHeaders(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+export type DataReloadRun = {
+  id: string; status: string; resolution: string | null; from: string | null; to: string | null;
+  symbols: string; startedAt: string | null; stoppedAt: string | null; exitCode: number | null;
+  stoppedReason: string | null; outcome: string; log: string;
+};
+
 async function get<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
   const url = new URL(path, config.apiBaseUrl);
   if (params) {
@@ -709,6 +715,14 @@ export const api = {
       }>;
       note: string;
     }>("/api/data-readiness"),
+
+  // The desk's "reload a range" button (4 Dec 2026): a one-off harvester run on
+  // AWS Fargate for a date range, IBKR only. One at a time.
+  dataReloads: () => get<{ ok: boolean; error?: string; runs: DataReloadRun[];
+    limits: { resolutions: string[]; maxSymbols: number; max5mYears: number } }>("/api/data/reload"),
+  startDataReload: (body: { resolution: string; from: string; to: string; symbols?: string }) =>
+    post<{ ok: boolean; run?: DataReloadRun; error?: string }, typeof body>("/api/data/reload", body),
+  stopDataReload: (id: string) => post<{ ok: boolean }, Record<string, never>>(`/api/data/reload/${id}/stop`, {}),
 
   // `resolution` defaults to 1d server-side (migration 064 gave each harvest
   // lane its own row). Pass "all" only when you intend to render a mixed table.

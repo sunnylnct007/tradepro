@@ -763,6 +763,22 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_data_readiness())
 
     @mcp.tool()
+    @instrumented("data_reload")
+    def data_reload(resolution: str, from_date: str, to_date: str, symbols: str = "") -> str:
+        """Reload or backfill the bar store for a date range on AWS (IBKR
+        only, one at a time). resolution 1d | 5m; dates YYYY-MM-DD; symbols
+        comma-separated or blank for the harvest list. 5m reaches back to 2016.
+        Check progress with data_reload_status."""
+        return _json(t.data_reload(resolution, from_date, to_date, symbols))
+
+    @mcp.tool()
+    @instrumented("data_reload_status")
+    def data_reload_status() -> str:
+        """Recent bar-store reloads started from the desk or data_reload:
+        range, symbols, running / complete / partial, and the log stream."""
+        return _json(t.data_reload_status())
+
+    @mcp.tool()
     @instrumented("get_wheel_candidate")
     def get_wheel_candidate(symbol: str) -> str:
         """Drill-down on ONE wheel candidate: every figure WITH the arithmetic
