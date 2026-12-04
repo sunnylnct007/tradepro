@@ -35,6 +35,8 @@ FIELDS: dict[str, dict] = {
                            "read_by": "the FOMC stress test (display)"},
     "trade_fit_symbol": {"key": "trade_fit", "path": "extra_symbols", "as_of": "extra_symbols_as_of",
                          "read_by": "the trade-fit scan scores it and the daily harvest keeps its bars current (display only)"},
+    "spread_rule": {"key": "spread_rule", "path": None, "as_of": "as_of",
+                    "read_by": "spread_check's verdict (owner rule 4 Dec 2026: the trade makes money on average) — advisory, places nothing"},
     "put_override": {"key": "put_overrides", "path": None, "as_of": None,
                      "read_by": "put book row (shown beside the engine's verdict) and the cash calendar's 'after planned closes'"},
 }
@@ -42,6 +44,15 @@ FIELDS: dict[str, dict] = {
 
 class OwnerInputError(ValueError):
     pass
+
+
+#: spread_rule parts and their allowed ranges (inclusive)
+SPREAD_RULE_RANGES = {
+    "expectancy_multiple": (1.0, 5.0),
+    "min_credit_share": (0.0, 0.5),
+    "min_credit_usd": (0.0, 20.0),
+    "max_loss_gbp": (100.0, 20_000.0),
+}
 
 
 def validate(field: str, value: Any, reason: str, contract: str | None) -> Any:
@@ -71,6 +82,29 @@ def validate(field: str, value: Any, reason: str, contract: str | None) -> Any:
         if not sym or not sym.replace(".", "").replace("-", "").isalnum() or len(sym) > 12:
             raise OwnerInputError(f"trade_fit_symbol must be a ticker (prefix '-' to remove), got {value!r}")
         return v
+    if field == "spread_rule":
+        import json as _json
+        v = value
+        if isinstance(v, str):
+            try:
+                v = _json.loads(v)
+            except ValueError:
+                raise OwnerInputError('spread_rule must be an object, e.g. {"expectancy_multiple": 1.5}') from None
+        if not isinstance(v, dict) or not v:
+            raise OwnerInputError(f"spread_rule must be a non-empty object of {', '.join(SPREAD_RULE_RANGES)}")
+        out = {}
+        for k, x in v.items():
+            if k not in SPREAD_RULE_RANGES:
+                raise OwnerInputError(f"spread_rule has no part '{k}'; allowed: {', '.join(SPREAD_RULE_RANGES)}")
+            try:
+                f = float(x)
+            except (TypeError, ValueError):
+                raise OwnerInputError(f"spread_rule.{k} must be a number, got {x!r}") from None
+            lo, hi = SPREAD_RULE_RANGES[k]
+            if not lo <= f <= hi:
+                raise OwnerInputError(f"spread_rule.{k} must be between {lo:g} and {hi:g}, got {f:g}")
+            out[k] = f
+        return out
     # put_override
     if not (contract or "").strip():
         raise OwnerInputError("put_override needs the contract (the OCC symbol on the put-book row)")
@@ -103,6 +137,12 @@ def apply(field: str, value: Any, *, reason: str, contract: str | None = None,
             new = {"decision": v, "reason": reason.strip(), "date": today.isoformat(), "via": via}
             doc[c] = new
         target = f"put_overrides.{c}"
+    elif field == "spread_rule":
+        old = {k: doc.get(k) for k in v}
+        doc.update(v)
+        doc["as_of"] = today.isoformat()
+        new = {k: doc[k] for k in v}
+        target = "spread_rule." + ",".join(sorted(v))
     elif field == "trade_fit_symbol":
         old = list(doc.get("extra_symbols") or [])
         cur = [x for x in old if x != v.lstrip("-")]
