@@ -402,7 +402,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     def get_option_chain_context(symbol: str, anchor_date: str = "") -> str:
         """Captured option chain, aggregated: per-expiry ATM IV + implied
         move (term structure), event premium vs the next confirmed print,
-        P/C OI ratio, top OI strikes near spot. Context, never direction."""
+        P/C OI ratio, top OI strikes near spot. Context, never direction.
+        anchor_date (YYYY-MM-DD): today or earlier = the chain AS CAPTURED on
+        or before that day (store keeps ~90 days readable); a future date =
+        the print date for the event premium."""
         return _json(t.get_option_chain_context(symbol, anchor_date or None))
 
     @mcp.tool()
@@ -1355,6 +1358,18 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         changeable with set_owner_input(field="spread_rule"). right: P (put
         spread) or C (call spread). Places nothing."""
         return _json(t.spread_check(symbol, expiry, short_strike, long_strike, right))
+
+    @mcp.tool()
+    @instrumented("spread_backtest")
+    def spread_backtest(symbols: str = "", mode: str = "latest") -> str:
+        """SPREAD_BACKTEST_V1 (pre-registered): put credit spread below a trend
+        name's support range on a red day holding the top half of the range;
+        exits 50% credit / close below range / 5 sessions left / expiry.
+        Modelled credits (BS on HV x the name's IV/HV from stored chains) vs the
+        same spread on random days; PASS = credit >= 1.5x break-even in both
+        halves AND beats random days. mode="latest" = published full run;
+        mode="run" = run now for up to 6 comma-separated `symbols`. Places nothing."""
+        return _json(t.spread_backtest(symbols, mode))
 
     # ---- Raw market data: candles ----
 

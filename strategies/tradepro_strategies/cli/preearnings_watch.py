@@ -289,7 +289,15 @@ def _sessions_between(d0: _dt.date, d1: _dt.date, holidays: set | None = None) -
     return n
 
 
-def _options_context(base, token, sym, print_date):
+def _capture_window(as_of):
+    """Days of captures to ask for: 4 for 'latest', else back to `as_of` + 4
+    (the endpoint clamps at 90 and says so)."""
+    if not as_of:
+        return 4
+    return min(90, max(4, (_dt.date.today() - _dt.date.fromisoformat(as_of)).days + 4))
+
+
+def _options_context(base, token, sym, print_date, as_of=None):
     """§13/§7: how the market is PLACING it — context, never direction.
 
     Reads the chain the capture lane already stores daily (option_quote_daily,
@@ -303,11 +311,15 @@ def _options_context(base, token, sym, print_date):
     try:
         r = requests.get(f"{base}/api/options/quotes-daily/{sym}",
                          headers={"Authorization": f"Bearer {token}"} if token else {},
-                         params={"days": 4}, timeout=30)
+                         params={"days": _capture_window(as_of)}, timeout=30)
         body = r.json() if r.status_code == 200 else {}
         legs = body if isinstance(body, list) else (body.get("quotes") or [])
+        if as_of:
+            legs = [x for x in legs if str(x.get("capture_date"))[:10] <= as_of]
         if not legs:
-            return {"status": "INSUFFICIENT", "reason": "no captured chain"}
+            return {"status": "INSUFFICIENT",
+                    "reason": (f"no captured chain on or before {as_of} inside the store's "
+                               f"90-day read window" if as_of else "no captured chain")}
         cap = max(str(x.get("capture_date"))[:10] for x in legs)
         legs = [x for x in legs if str(x.get("capture_date"))[:10] == cap]
         spot = next((float(x["spot"]) for x in legs if x.get("spot")), None)
@@ -357,7 +369,7 @@ def _options_context(base, token, sym, print_date):
             mv = straddle_move(near_exp)
             if mv:
                 # daily-ize the straddle move over its remaining sessions
-                dsess = max(1, _sessions_between(_dt.date.today(),
+                dsess = max(1, _sessions_between(_dt.date.fromisoformat(cap),
                                                  _dt.date.fromisoformat(near_exp)))
                 implied_daily = round(100 * mv / (dsess ** 0.5), 2)
                 implied_daily_src = "straddle"
