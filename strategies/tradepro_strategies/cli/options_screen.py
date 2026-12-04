@@ -2526,13 +2526,31 @@ def _apply_income_gates(rows: list[dict], *, judge=None, ctx=None) -> dict:
         seen["judged"] += 1
         r["income_gate"] = {k_: v.get(k_) for k_ in ("rejected", "warnings", "credit_mid", "credit_natural", "credit_to_width",
                                                      "credit_rule_owner", "p_full_profit_iv", "p_max_loss_iv", "contracts",
-                                                     "max_loss_gbp", "score", "events", "instruction_hint")}
-        if v.get("rejected"):
-            r["eligible"] = False
-            r.setdefault("blocks", []).extend(f"income_rules: {x}" for x in v["rejected"])
-            seen["rejected"] += 1
-        else:
+                                                     "max_loss_gbp", "score", "events", "instruction_hint",
+                                                     "structures", "asked", "spread_alternative", "csp")}
+        # BOTH STRUCTURES, SIDE BY SIDE (owner, 4 Dec 2026). The row stays a
+        # candidate if EITHER the spread (income rules) or the cash-secured put
+        # (cash caps, CSP floor, earnings) passes; each verdict is on the row.
+        st = v.get("structures") or {}
+        spread_ok = not v.get("rejected")
+        csp_ok = bool((st.get("csp") or {}).get("eligible"))
+        r["structures_ok"] = {"spread": spread_ok, "csp": csp_ok}
+        if spread_ok or csp_ok:
             seen["passed"] += 1
+            if not spread_ok:
+                r.setdefault("warnings", []).append(
+                    "spread fails the income rules (" + "; ".join(v.get("rejected") or [])[:160]
+                    + ") — the cash-secured put passes")
+            elif not csp_ok:
+                r.setdefault("warnings", []).append(
+                    f"cash-secured put not offered: {(st.get('csp') or {}).get('why')} — the spread passes")
+        else:
+            r["eligible"] = False
+            r.setdefault("blocks", []).extend(f"income_rules (spread): {x}" for x in v["rejected"])
+            why_c = (st.get("csp") or {}).get("why")
+            if why_c and not str(why_c).startswith("not judged"):
+                r["blocks"].append(f"income_rules (cash-secured): {why_c}")
+            seen["rejected"] += 1
         for w in v.get("warnings") or []:
             if str(w).startswith(("macro_event_inside_expiry", "below_owner_credit_rule")):
                 r.setdefault("warnings", []).append(w)

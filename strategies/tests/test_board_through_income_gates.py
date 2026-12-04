@@ -44,9 +44,51 @@ def _judge(ctx, monkeypatch, sym, legs, long_k=100.0):
     return I.judge_spread("http://x", "t", sym, EXP, 105.0, long_k, ctx, today=TODAY)
 
 
-def test_a_naked_put_is_never_a_candidate(ctx, monkeypatch):
+def test_a_put_with_no_long_leg_gets_both_verdicts_not_a_naked_rejection(ctx, monkeypatch):
+    # owner, 4 Dec 2026: show the spread and the cash-secured put side by side
     v = _judge(ctx, monkeypatch, "AAA", _legs(2.5, 2.6, 1.0, 1.1), long_k=None)
-    assert v["rejected"][0].startswith("naked")
+    assert not any(r.startswith("naked") for r in v["rejected"])
+    assert v["asked"] == "CASH_SECURED_PUT" and v["spread_alternative"] == {"long_strike": 100.0}
+    st = v["structures"]
+    assert set(st) == {"spread", "csp"} and st["spread"]["long_strike"] == 100.0
+    assert isinstance(st["csp"]["eligible"], bool) and st["csp"]["why"]
+
+
+def test_the_cash_secured_put_is_judged_even_when_the_spread_fails(ctx, monkeypatch):
+    v = _judge(ctx, monkeypatch, "AAA", _legs(1.05, 1.15, 0.35, 0.45))      # thin spread credit
+    assert v["rejected"] and v["structures"]["spread"]["eligible"] is False
+    assert "csp" in v and v["structures"]["csp"]["why"] and not v["structures"]["csp"]["why"].startswith("not judged")
+
+
+def test_with_no_long_leg_listed_the_spread_says_so_and_the_csp_still_stands(ctx, monkeypatch):
+    only_short = [_legs(2.5, 2.6, 1.0, 1.1)[0]]
+    v = _judge(ctx, monkeypatch, "AAA", only_short, long_k=None)
+    assert any(r.startswith("no_long_leg") for r in v["rejected"])
+    assert v["structures"]["csp"]["why"] and not v["structures"]["csp"]["why"].startswith("not judged")
+
+
+def test_a_gate_before_the_chain_blocks_both_structures(ctx, monkeypatch):
+    v = _judge(ctx, monkeypatch, "NOMO", _legs(2.5, 2.6, 1.0, 1.1), long_k=None)
+    assert v["structures"]["spread"]["eligible"] is False and v["structures"]["csp"]["eligible"] is False
+    assert v["structures"]["csp"]["why"].startswith("not judged: no_more_list")
+
+
+def test_the_board_keeps_a_row_when_only_the_cash_secured_put_passes():
+    rows = [{"symbol": "CSP", "eligible": True, "expiry": EXP, "economics": {"short_strike": 105, "long_strike": None},
+             "blocks": [], "warnings": []},
+            {"symbol": "NONE", "eligible": True, "expiry": EXP, "economics": {"short_strike": 105, "long_strike": None},
+             "blocks": [], "warnings": []}]
+    verdicts = {"CSP": {"rejected": ["below_owner_credit_rule: 13% < 20%"], "warnings": [],
+                        "structures": {"spread": {"eligible": False}, "csp": {"eligible": True, "why": "cash permits"}}},
+                "NONE": {"rejected": ["low_pop: 60% < 70%"], "warnings": [],
+                         "structures": {"spread": {"eligible": False}, "csp": {"eligible": False, "why": "per_name_cap: £0"}}}}
+    O._apply_income_gates(rows, judge=lambda sym, exp, k, lk: verdicts[sym], ctx={"live_book_read": True})
+    by = {r["symbol"]: r for r in rows}
+    assert by["CSP"]["eligible"] is True and by["CSP"]["structures_ok"] == {"spread": False, "csp": True}
+    assert any("cash-secured put passes" in w for w in by["CSP"]["warnings"])
+    assert by["NONE"]["eligible"] is False
+    assert by["NONE"]["blocks"] == ["income_rules (spread): low_pop: 60% < 70%",
+                                    "income_rules (cash-secured): per_name_cap: £0"]
 
 
 def test_the_book_blocks_a_name_past_the_cap_and_one_on_the_no_more_list(ctx, monkeypatch):
@@ -83,7 +125,7 @@ def test_the_board_drops_unpriced_and_rejected_rows_and_keeps_the_reason():
     out = O._apply_income_gates(rows, judge=lambda sym, exp, k, lk: verdicts[sym], ctx={"live_book_read": True})
     by = {r["symbol"]: r for r in rows}
     assert by["UNP"]["eligible"] is False and "max loss not priced" in by["UNP"]["blocks"][0]
-    assert by["BAD"]["eligible"] is False and by["BAD"]["blocks"] == ["income_rules: below_owner_credit_rule: 13% < 20%"]
+    assert by["BAD"]["eligible"] is False and by["BAD"]["blocks"] == ["income_rules (spread): below_owner_credit_rule: 13% < 20%"]
     assert by["OK"]["eligible"] is True and by["OK"]["income_gate"]["credit_to_width"] == 0.31
     assert "macro_event_inside_expiry: FOMC 2026-12-09" in by["OK"]["warnings"]
     assert out == {"judged": 2, "passed": 1, "rejected": 1, "unpriced": 1, "live_book_read": True}

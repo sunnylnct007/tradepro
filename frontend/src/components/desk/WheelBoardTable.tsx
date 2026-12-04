@@ -124,6 +124,42 @@ export interface WheelRow {
   ref_close?: number | null;
   provenance?: ProvenanceBlock | null;
   forward_price?: number | null;
+  /** BOTH STRUCTURES, SIDE BY SIDE (owner, 4 Dec 2026): the spread verdict
+   *  (income rules) and the cash-secured put verdict (cash caps, CSP floor,
+   *  earnings), from the income engine. */
+  income_gate?: {
+    structures?: {
+      spread?: { eligible?: boolean; why?: string[]; short_strike?: number | null; long_strike?: number | null;
+                 credit_mid?: number | null; credit_to_width?: number | null } | null;
+      csp?: { eligible?: boolean; why?: string | null; credit_mid?: number | null;
+              cash_required_usd?: number | null; annualised_pct_of_cash?: number | null } | null;
+    } | null;
+  } | null;
+}
+
+/** "✓ spread · ✗ CSP" — a word on each, never colour alone. */
+function StructuresCell({ r }: { r: WheelRow }) {
+  const st = r.income_gate?.structures;
+  if (!st) return <span style={{ color: MUTED }}>—</span>;
+  const one = (label: string, ok: boolean | undefined, why: string) => (
+    <span title={why} style={{ color: ok ? OK : MUTED, fontWeight: ok ? 600 : 400 }}>
+      {ok ? "✓" : "✗"} {label}
+    </span>
+  );
+  const sp = st.spread, cs = st.csp;
+  const spWhy = sp?.eligible
+    ? `Spread ${sp.short_strike ?? "?"}/${sp.long_strike ?? "?"} passes the income rules`
+      + (sp.credit_to_width != null ? ` (credit ${(sp.credit_to_width * 100).toFixed(0)}% of width)` : "")
+    : `Spread: ${(sp?.why ?? []).join("; ") || "not judged"}`;
+  const csWhy = cs?.eligible
+    ? `Cash-secured put passes: ${cs.why ?? ""}`
+      + (cs.cash_required_usd != null ? ` · cash $${cs.cash_required_usd.toLocaleString()}` : "")
+    : `Cash-secured put: ${cs?.why ?? "not judged"}`;
+  return (
+    <span style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+      {one("spread", sp?.eligible, spWhy)}{" · "}{one("CSP", cs?.eligible, csWhy)}
+    </span>
+  );
 }
 
 /**
@@ -301,6 +337,7 @@ export function WheelBoardTable<T extends WheelRow>({ rows, onAnalyze, onRecord,
                   0.4σ from spot with a 1-in-3 chance of finishing through. */}
               {th("σ out", "sigma", true)}
               {th("Assign", "assign", true)}
+              {th("Spread · CSP")}
               {th("Status")}
             </tr>
           </thead>
@@ -391,6 +428,7 @@ export function WheelBoardTable<T extends WheelRow>({ rows, onAnalyze, onRecord,
                       </span>
                     ) : <span style={{ color: MUTED }}>—</span>}
                   </td>
+                  <td style={{ padding: "7px 8px" }}><StructuresCell r={r} /></td>
                   <td style={{ padding: "7px 8px", whiteSpace: "nowrap" }}>
                     {/* Icon + WORD, never colour alone. */}
                     {/* A GREEN TICK ON UNVERIFIED DATA IS A FALSE POSITIVE.
@@ -413,13 +451,25 @@ export function WheelBoardTable<T extends WheelRow>({ rows, onAnalyze, onRecord,
                 </tr>,
                 isOpen && (
                   <tr key={`${r.symbol}-why`} style={{ background: "var(--surface-2)" }}>
-                    <td colSpan={12} style={{ padding: "10px 12px", fontSize: 12,
+                    <td colSpan={13} style={{ padding: "10px 12px", fontSize: 12,
                                               color: "var(--text-muted)", lineHeight: 1.6 }}>
                       {/* The prose still exists and is worth reading — it just
                           does not shout at you 36 times at once. */}
                       {r.blocks?.length ? (
                         <div><b style={{ color: "var(--text)" }}>Why not:</b> {r.blocks.join(" ")}</div>
                       ) : <div><b style={{ color: OK }}>Passes every gate.</b></div>}
+                      {r.income_gate?.structures && (
+                        <div style={{ marginTop: 6 }}>
+                          <b style={{ color: "var(--text)" }}>Spread:</b>{" "}
+                          {r.income_gate.structures.spread?.eligible
+                            ? `passes (${r.income_gate.structures.spread.short_strike}/${r.income_gate.structures.spread.long_strike})`
+                            : (r.income_gate.structures.spread?.why ?? []).join("; ") || "not judged"}
+                          {"  ·  "}
+                          <b style={{ color: "var(--text)" }}>Cash-secured put:</b>{" "}
+                          {r.income_gate.structures.csp?.eligible ? "passes — " : ""}
+                          {r.income_gate.structures.csp?.why ?? "not judged"}
+                        </div>
+                      )}
                       {r.warnings?.length ? (
                         <div style={{ marginTop: 6 }}>
                           <b style={{ color: WARN }}>Warnings:</b> {r.warnings.join(" ")}
