@@ -1355,8 +1355,11 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         makes money on average") needs ALL: credit >= 1.5x the break-even
         credit in full AND each half; credit >= 10% of width AND >= $1.00;
         max loss <= £3,000 a spread. Numbers in the reply's `rule` block,
-        changeable with set_owner_input(field="spread_rule"). right: P (put
-        spread) or C (call spread). Places nothing."""
+        changeable with set_owner_input(field="spread_rule"). `cross_checks`
+        (do not change the verdict): credit at the NATURAL price and against
+        a break-even from past days with today's level of vol; `gaps` names
+        any view under the margin, e.g. "PASS at mid, but only 1.3x at
+        natural". right: P (put spread) or C (call spread). Places nothing."""
         return _json(t.spread_check(symbol, expiry, short_strike, long_strike, right))
 
     @mcp.tool()

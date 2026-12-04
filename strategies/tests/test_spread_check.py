@@ -124,3 +124,54 @@ def test_owner_input_spread_rule_validates_and_merges():
     for bad in ('{"expectancy_multiple": 0.5}', '{"credit": 0.3}', "not json", "{}"):
         with pytest.raises(OI.OwnerInputError):
             OI.apply("spread_rule", bad, reason="x", read=store.get, write=store.__setitem__)
+
+
+def test_similar_vol_breakeven_uses_only_days_with_todays_vol():
+    rng = np.random.default_rng(5)
+    calm = rng.normal(0, 0.005, 1500)
+    wild = rng.normal(0, 0.03, 300)
+    c = 100 * np.exp(np.cumsum(np.r_[calm, wild]))
+    loss = np.r_[np.zeros(1500), np.full(300 - 20, 0.5)]        # losses only happen in wild times
+    r = S.similar_vol_breakeven(c, loss)
+    assert r["hv30_now_vs_median"] > 3 and r["avg_loss_share_of_width"] > 0.3
+    assert loss.mean() < r["avg_loss_share_of_width"]            # the plain average understates today
+
+
+def test_cross_checks_name_the_gap_without_changing_the_verdict():
+    live = {"credit_share_of_width": 0.20, "natural_credit": 1.4}      # width 10 → natural 14%
+    full = {"avg_loss_share_of_width": 0.12}
+    x = S.cross_checks(live, 10.0, full, {"avg_loss_share_of_width": 0.15}, 1.5, "PASS")
+    assert x["mid_vs_breakeven"] == 1.67 and x["natural_vs_breakeven"] == 1.17
+    assert any("natural price" in g for g in x["gaps"]) and any("similar-vol" in g for g in x["gaps"])
+    clean = S.cross_checks({"credit_share_of_width": 0.30, "natural_credit": 2.8}, 10.0, full,
+                           {"avg_loss_share_of_width": 0.13}, 1.5, "PASS")
+    assert clean["gaps"] == [] and clean["read"].startswith("all views")
+
+
+def test_check_carries_similar_vol_and_cross_checks():
+    rng = np.random.default_rng(0)
+    c = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 1200)))
+    bars = _bars(c)
+    spot = float(c[-1])
+    ks, kl = round(spot * 0.9), round(spot * 0.9) - 5
+    legs = [{"strike": ks, "bid": 1.9, "ask": 2.1, "delta": -0.15}, {"strike": kl, "bid": 0.4, "ask": 0.6}]
+    r = S.check("XYZ", "2027-01-15", ks, kl, base="http://x", token="t", today=date(2026, 12, 2),
+                bars=bars, legs=legs, events={"events": [], "names": "none"}, rule_kv={}, fx=(FX, "injected"))
+    assert "similar_vol" in r["history"] and r["history"]["similar_vol"]["n"] > 0
+    assert r["cross_checks"]["natural_credit_share_of_width"] == 0.26     # (1.9 − 0.6) / 5
+
+
+def test_outside_the_session_natural_is_not_called_a_gap():
+    live = {"credit_share_of_width": 0.20, "natural_credit": 0.4}
+    x = S.cross_checks(live, 10.0, {"avg_loss_share_of_width": 0.12}, {"n": 0}, 1.5, "PASS", session="after_close")
+    assert not any("natural" in g for g in x["gaps"]) and "not a fill price" in x["natural_note"]
+    assert "NOT checked" in x["read"] and "natural" in x["read"]
+    y = S.cross_checks(live, 10.0, {"avg_loss_share_of_width": 0.12}, {"n": 0}, 1.5, "PASS", session="open")
+    assert any("natural price" in g for g in y["gaps"])
+
+
+def test_similar_vol_counts_episodes_not_just_days():
+    rng = np.random.default_rng(5)
+    c = 100 * np.exp(np.cumsum(np.r_[rng.normal(0, 0.005, 1500), rng.normal(0, 0.03, 300)]))
+    r = S.similar_vol_breakeven(c, np.zeros(1780))
+    assert 1 <= r["episodes"] <= 3 and r["n"] > r["episodes"]
