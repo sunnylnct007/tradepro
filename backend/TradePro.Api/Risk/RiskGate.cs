@@ -469,7 +469,9 @@ public sealed class RiskGate
         return ny.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
     }
 
-    private static bool UsEquityMarketOpenUtc(DateTime nowUtc)
+    /// <summary>Public so the desk's data-reload guard asks the SAME session
+    /// question as the order gate — one definition, not two.</summary>
+    public static bool UsEquityMarketOpenUtc(DateTime nowUtc)
     {
         DateTime ny;
         if (_nyTz is not null)
