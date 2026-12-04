@@ -169,9 +169,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("get_swing_candidates")
     def get_swing_candidates() -> str:
-        """TODAY's Swing candidates — the mean-reversion sleeve now paper-trading
-        on IBKR. Each row is placeable as one bracket order. An EMPTY list is
-        normal, not a fault: the rule fires ~7 times a week across 244 names."""
+        """Swing (mean-reversion) candidates. The strategy is STOPPED (owner,
+        14 Nov 2026) and nothing publishes the list: the response says
+        retired/stale with the reason and carries NO candidates. Read `stale`
+        first. For what it used to say, see the archive (get_candidate_log)."""
         return _json(t.get_swing_candidates())
 
     @mcp.tool()
@@ -290,9 +291,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("get_momentum_candidates")
     def get_momentum_candidates() -> str:
-        """TODAY's Momentum candidates — the longer-hold sleeve (~35 sessions).
-        Its MEDIAN trade LOSES money; the positive average is carried by the
-        tail, so it needs many trades taken mechanically, not one picked."""
+        """Momentum pullback candidates. The strategy is STOPPED (14 Nov 2026,
+        winding down open positions only) and nothing publishes the list: the
+        response says retired/stale with the reason and carries NO candidates.
+        Read `stale` first. Not the momentum ROTATION engine (get_momentum_signal)."""
         return _json(t.get_momentum_candidates())
 
     @mcp.tool()

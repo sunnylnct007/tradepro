@@ -358,7 +358,11 @@ def get_intraday_setups() -> dict:
     art = d.get("artifact") or {}
     if not art:
         return _err("get_intraday_setups", "intraday-setups has never been published — NOT 'no setups'")
-    return {"_source": "live://today-setups/intraday-setups", "fetched_at": _now_iso(), "ok": True, **art}
+    # the artifact's own "stale" is a LIST of symbols with old bars; the
+    # top-level "stale" is the list-freshness verdict every list tool carries
+    art = {("stale_symbols" if k == "stale" else k): v for k, v in art.items()}
+    return {"_source": "live://today-setups/intraday-setups", "fetched_at": _now_iso(), "ok": True,
+            **art, **_freshness(d)}
 
 
 def get_shadow_books() -> dict:
@@ -426,7 +430,7 @@ def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
     if not art:
         return _err("income_scan", "no scan has been published yet — this is NOT 'no candidates'", mode=mode)
     return {"_source": "live://today-setups/income_put_spreads", "fetched_at": _now_iso(), "ok": True,
-            "mode": "latest", "published_at_utc": d.get("asOfUtc"), "placed_orders": 0,
+            "mode": "latest", "published_at_utc": d.get("asOfUtc"), "placed_orders": 0, **_freshness(d),
             **{k: art.get(k) for k in ("as_of_utc", "candidates", "rejected", "caps", "fx", "held_live", "note")},
             "settings_source": (art.get("settings") or {}).get("source")}
 
@@ -3365,6 +3369,29 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _freshness(d: dict | None) -> dict:
+    """The API's freshness verdict for a /today-setups/{x}/latest envelope, in
+    the tool's own keys. The API owns the definition (TodaySetupsEndpoints.
+    Freshness); this only relays it. An envelope from an API without the field
+    says so, rather than implying "fresh"."""
+    d = d or {}
+    f = d.get("freshness") or {}
+    if "stale" not in d:
+        return {"stale": None, "age_sessions": None,
+                "freshness_note": "the API did not report freshness; check as_of_utc yourself"}
+    out = {"stale": bool(d.get("stale")), "age_sessions": d.get("ageSessions"),
+           "freshness_note": f.get("note") or d.get("status")}
+    if d.get("retired"):
+        out["retired"] = True
+        out["status"] = d.get("status")
+    return out
+
+
+def _with_freshness(d: dict) -> dict:
+    """Put the freshness verdict FIRST in a whole-envelope response."""
+    return {**_freshness(d), **d} if isinstance(d, dict) else d
+
+
 def _safe_num(x: Any) -> float | None:
     """Coerce a numeric to a JSON-safe float; returns None for NaN /
     inf / non-numeric values so the regime envelope never breaks JSON
@@ -4317,13 +4344,12 @@ def data_reload_status() -> dict:
 # answer here cannot disagree with what is trading.
 
 def get_swing_candidates() -> dict:
-    """TODAY's Swing candidates — the mean-reversion sleeve now paper-trading.
-
-    Returns the published list with its evidence and its stated limits. An
-    EMPTY list is the normal case and is not a fault: the rule fires about 7
-    times a week across 244 names, so most days produce nothing.
+    """Swing candidates. Swing was STOPPED by the owner on 14 Nov 2026 (#406),
+    and nothing has published the list since. The API returns
+    stale/retired with the reason and no artifact, so the last list can never
+    be read as today's (4 Dec 2026: an agent did exactly that).
     """
-    return _get("/api/today-setups/swing/latest")
+    return _with_freshness(_get("/api/today-setups/swing/latest"))
 
 
 def get_symbol_outlook(symbols: list[str]) -> dict:
@@ -4780,13 +4806,11 @@ def get_candidate_log(strategy: str, days: int = 90) -> dict:
 
 
 def get_momentum_candidates() -> dict:
-    """TODAY's Momentum candidates — the longer-hold sleeve (~35-session hold).
-
-    NOT the same shape of trade as Swing. Its MEDIAN trade loses money; the
-    positive average comes from the tail, so it needs many trades taken
-    mechanically rather than one picked.
+    """Momentum pullback candidates. Stopped on 14 Nov 2026 (#410): no new
+    entries, open positions are being run down, and nothing publishes the list.
+    The API returns stale/retired with the reason and no artifact.
     """
-    return _get("/api/today-setups/momentum/latest")
+    return _with_freshness(_get("/api/today-setups/momentum/latest"))
 
 
 def get_tradeable_universe() -> dict:

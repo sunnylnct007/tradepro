@@ -22,7 +22,7 @@ public static class TodaySetupsEndpoints
 
         // GET /api/today-setups/{universe}/latest
         group.MapGet("/{universe}/latest", async (
-            string universe, string? label, NpgsqlDataSource db) =>
+            string universe, string? label, NpgsqlDataSource db, IConfiguration cfg) =>
         {
             var l = string.IsNullOrWhiteSpace(label) ? "latest" : label;
             await using var conn = await db.OpenConnectionAsync();
@@ -41,10 +41,33 @@ public static class TodaySetupsEndpoints
                     hint = "run `tradepro-today-setups --push` on the worker host",
                 });
             }
+            var fresh = Freshness(row.as_of_utc, DateTime.UtcNow, cfg[$"TodaySetups:Retired:{universe}"]);
+            // A STOPPED strategy presents no list (owner, 14 Nov: "only show
+            // what we can trust"). The last list stays readable in the archive
+            // (/{strategy}/history, /{strategy}/on/{date}), never as "latest".
+            if (fresh.Retired is not null)
+                return Results.Ok(new
+                {
+                    universe,
+                    label = l,
+                    stale = true,
+                    ageSessions = fresh.AgeSessions,
+                    retired = true,
+                    status = $"strategy stopped — list not published. {fresh.Retired}",
+                    freshness = fresh,
+                    lastPublishedUtc = row.as_of_utc,
+                    artifact = (object?)null,
+                    archive = $"/api/today-setups/{universe}/history",
+                });
             return Results.Ok(new
             {
                 universe,
                 label = l,
+                // Read these FIRST (4 Dec 2026): an agent read the swing and
+                // momentum lists from 14 Nov as if they were today's.
+                stale = fresh.Stale,
+                ageSessions = fresh.AgeSessions,
+                freshness = fresh,
                 asOfUtc = row.as_of_utc,
                 uploadedAtUtc = row.uploaded_at_utc,
                 uploadedBy = row.uploaded_by,
@@ -332,6 +355,45 @@ public static class TodaySetupsEndpoints
         });
 
         return app;
+    }
+
+    /// <summary>How old a published list is, counted in US sessions.</summary>
+    public sealed record ListFreshness(
+        DateOnly CoversSession, DateOnly LastCompletedSession, int AgeSessions,
+        bool Stale, string? Retired, string Note);
+
+    /// <summary>
+    /// Freshness of a published list. Pure function, covered by tests.
+    ///
+    /// Why (4 Dec 2026): the swing and momentum lists had last been published
+    /// on 14 Nov, from the laptop. Both strategies had been closed that day
+    /// (#406, #410). Three weeks later an agent read them as today's lists,
+    /// and nothing in the response said otherwise.
+    ///
+    /// CoversSession is the last US session completed when the list was
+    /// built. A list built at 06:40Z on a Saturday covers Friday.
+    /// AgeSessions counts the sessions completed since then, so 0 means
+    /// current. Stale means at least one completed session is missing from
+    /// the list, or the list is retired (TodaySetups:Retired:{universe}).
+    /// Holidays are not modelled (DataTrustEndpoints.SessionsBehind): the day
+    /// after a holiday can read one session old. That errs towards "stale",
+    /// which is the safe direction.
+    /// </summary>
+    public static ListFreshness Freshness(DateTime asOfUtc, DateTime nowUtc, string? retired = null)
+    {
+        var covers = DataTrustEndpoints.LastCompletedUsSession(
+            DateTime.SpecifyKind(asOfUtc, DateTimeKind.Utc));
+        var last = DataTrustEndpoints.LastCompletedUsSession(nowUtc);
+        var age = DataTrustEndpoints.SessionsBehind(
+            covers.ToDateTime(TimeOnly.MinValue), last.ToDateTime(TimeOnly.MinValue));
+        var retiredReason = string.IsNullOrWhiteSpace(retired) ? null : retired;
+        var stale = age >= 1 || retiredReason is not null;
+        var note = retiredReason is not null
+            ? $"RETIRED, not today's list. {retiredReason} It covers {covers:yyyy-MM-dd}, {age} session(s) ago."
+            : age >= 1
+                ? $"STALE: this list covers {covers:yyyy-MM-dd}, {age} session(s) behind the last completed session ({last:yyyy-MM-dd}). Do not read it as today's list."
+                : $"current: covers the last completed session ({last:yyyy-MM-dd})";
+        return new ListFreshness(covers, last, age, stale, retiredReason, note);
     }
 
     private sealed record ArchiveRow(

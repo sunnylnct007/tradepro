@@ -93,7 +93,7 @@ public static class DataTrustEndpoints
     /// following Monday); holidays are not modelled (over-counts by at most the
     /// rare holiday, absorbed by the 1-session grace). 0 when coverage is at/after
     /// the last session.</summary>
-    private static int SessionsBehind(DateTime coverageEnd, DateTime lastSession)
+    public static int SessionsBehind(DateTime coverageEnd, DateTime lastSession)
     {
         var c = coverageEnd.Date; var l = lastSession.Date;
         if (c >= l) return 0;
