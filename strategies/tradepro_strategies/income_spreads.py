@@ -51,7 +51,12 @@ DEFAULTS: dict = {
     "excluded_sectors_phase_1": ["semiconductors", "memory_storage"],
     "no_two_names_same_sector": True,
     "dte_min": 25, "dte_max": 60,
-    "earnings_inside_expiry": "forbidden",
+    # Owner, 4 Dec 2026: "no earnings inside the trade is for cash secured put
+    # and not spread". A spread's loss is capped at its width, so earnings inside
+    # its life is named on the row, not a rejection; the cash-secured put
+    # (loss to zero) still may not carry one. "forbidden" | "warn".
+    "earnings_inside_spread": "warn",
+    "earnings_inside_csp": "forbidden",
     "require_above_200dma": True, "require_above_ichimoku_cloud": True,
     "falling_knife_10d_return": -0.08,
     "short_strike_below_30d_low": True,
@@ -221,7 +226,12 @@ def stage_a(sym: str, bucket: str, tech: dict, next_earnings: str | None, earnin
         if next_earnings is None:
             hard.append(f"earnings_unknown: {earnings_basis}")
         elif next_earnings <= expiry:
-            hard.append(f"earnings_inside_expiry: reports {next_earnings}, expiry {expiry} ({earnings_basis})")
+            msg = f"earnings_inside_expiry: reports {next_earnings}, expiry {expiry} ({earnings_basis})"
+            if str(s.get("earnings_inside_spread") or "warn") == "forbidden":
+                hard.append(msg)
+            else:
+                warn.append(msg + " — allowed for a spread (loss capped at the width); "
+                            "the cash-secured alternative is not offered")
     if s["require_above_200dma"] and not tech["above_200dma"]:
         hard.append(f"below_200dma: close {tech['close']} < {tech['sma200']}")
     if s["require_above_ichimoku_cloud"] and not tech["above_cloud"]:
@@ -519,12 +529,13 @@ def _evaluate_expiry(sym: str, expiry: str, why_e: str, *, bucket: str, sector: 
         row["rejected"].append(f"no_strike: {why_k}"); return row
     return _judge_legs(row, legs, sym=sym, expiry=expiry, spot=spot, tech=tech, s=s,
                        sector_open_gbp=sector_open_gbp, total_open_gbp=total_open_gbp,
-                       fx_gbp_per_usd=fx_gbp_per_usd, csp_open_notional_gbp=csp_open_notional_gbp)
+                       fx_gbp_per_usd=fx_gbp_per_usd, csp_open_notional_gbp=csp_open_notional_gbp,
+                       next_earnings=next_earnings)
 
 
 def _judge_legs(row: dict, legs: dict, *, sym: str, expiry: str, spot: float, tech: dict, s: dict,
                 sector_open_gbp: float, total_open_gbp: float, fx_gbp_per_usd: float,
-                csp_open_notional_gbp: float = 0.0) -> dict:
+                csp_open_notional_gbp: float = 0.0, next_earnings: str | None = None) -> dict:
     """Stages C–F on a CHOSEN pair of legs: credit (the owner's class rule),
     odds, size, score. ONE definition — the engine calls it on the strikes it
     picks, and `judge_spread` calls it on a spread chosen elsewhere (the
@@ -576,6 +587,11 @@ def _judge_legs(row: dict, legs: dict, *, sym: str, expiry: str, spot: float, te
     if s.get("csp_enabled"):
         row["csp"] = cash_secured_put(legs["short"], spot, row["dte"], iv, hv, fx_gbp_per_usd,
                                       csp_open_notional_gbp, s)
+        if (next_earnings is not None and next_earnings <= expiry
+                and str(s.get("earnings_inside_csp") or "forbidden") == "forbidden"):
+            row["csp"].update(eligible=False, why=f"earnings_inside_expiry: reports {next_earnings}, expiry {expiry} "
+                                                  "— a cash-secured put may not carry earnings (owner rule)")
+            row["csp"].pop("instruction_hint", None)
     row["id"] = f"{sym}-{expiry.replace('-', '')}-{legs['short_strike']:g}-{legs['long_strike']:g}"
     row["exit_rule"] = f"close next session if {sym} closes < {tech['swing_low_30d']}"
     row["take_profit_at"] = round(px["credit_mid"] * float(s["take_profit_pct_of_credit"]), 2)
@@ -704,7 +720,8 @@ def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: flo
             "long_strike": float(long_strike), "width": float(short_strike) - float(long_strike)}
     return _judge_legs(row, legs, sym=sym, expiry=expiry, spot=spot, tech=tech, s=s,
                        sector_open_gbp=ctx["per_sector"].get(sector, 0.0), total_open_gbp=ctx["total"],
-                       fx_gbp_per_usd=ctx["fx"], csp_open_notional_gbp=ctx["csp_open"])
+                       fx_gbp_per_usd=ctx["fx"], csp_open_notional_gbp=ctx["csp_open"],
+                       next_earnings=nxt)
 
 # ── live data adapters ────────────────────────────────────────────────────
 
