@@ -158,6 +158,43 @@ def verdict(credit_to_width: float | None, full: dict, halves: list[dict], *, wi
     return ("PASS" if not why else "FAIL"), why
 
 
+SIMILAR_VOL_BAND = 0.25      # past start days with HV30 within ±25% of today's
+HV_WINDOW = 30
+
+
+def similar_vol_breakeven(c: np.ndarray, loss: np.ndarray, *, band: float = SIMILAR_VOL_BAND,
+                          window: int = HV_WINDOW, min_days: int = 50) -> dict[str, Any]:
+    """Break-even from past start days whose realised vol was like today's.
+
+    The plain break-even averages every day of the record, most of them calm.
+    When vol is high today the strikes sit farther away in % terms, and calm
+    days rarely reach them, so the plain figure understates today's risk. This
+    restricts the same replay to days with HV30 within ±`band` of today's.
+    `loss[i]` is the replay's loss for a start on day i (history_odds `_loss`)."""
+    lr = np.diff(np.log(c))
+    if len(lr) < window + 10 or not len(loss):
+        return {"n": 0, "note": "not enough history for a vol match"}
+    hv = np.full(len(c), np.nan)
+    cs = np.convolve(lr, np.ones(window), "valid") / window
+    cs2 = np.convolve(lr ** 2, np.ones(window), "valid") / window
+    hv[window:] = np.sqrt(np.maximum(cs2 - cs ** 2, 0) * window / (window - 1)) * np.sqrt(252)
+    now = hv[-1]
+    starts = hv[:len(loss)]
+    ok = np.isfinite(starts)
+    m = ok & (starts >= now * (1 - band)) & (starts <= now * (1 + band))
+    out = {"hv30_now": round(float(now), 3),
+           "hv30_now_vs_median": round(float(now / np.nanmedian(starts)), 2) if ok.any() else None,
+           "band": f"±{int(band * 100)}% of today's HV30", "n": int(m.sum())}
+    if m.sum() < min_days:
+        out["note"] = f"only {int(m.sum())} past days with similar vol; no figure"
+        return out
+    out["avg_loss_share_of_width"] = round(float(loss[m].mean()), 4)
+    # matching days come in clusters (a vol spike lasts weeks): count the episodes
+    idx = np.flatnonzero(m)
+    out["episodes"] = int(1 + (np.diff(idx) > window).sum()) if len(idx) else 0
+    return out
+
+
 def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, right: str = "P",
           base: str, token: str, today: date | None = None,
           bars=None, legs: list[dict] | None = None, events: dict | None = None,
@@ -192,6 +229,7 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
     if sd <= 0:
         out.setdefault("warnings", []).append("the short strike is AT or IN the money")
     full = history_odds(c, h, l, right=right, short_dist=sd, long_dist=ld, sessions=sess)
+    similar = similar_vol_breakeven(c, full.get("_loss", np.array([])))
     mid = len(c) // 2
     halves = []
     for a, b in ((0, mid), (mid, len(c))):
@@ -202,7 +240,8 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
     full.pop("_loss", None)
     full.update({"from": str(bars.index[0])[:10], "to": str(bars.index[-1])[:10]})
     out["history"] = {"full": full, "halves": halves,
-                      "breakeven_credit_share_of_width": full.get("avg_loss_share_of_width")}
+                      "breakeven_credit_share_of_width": full.get("avg_loss_share_of_width"),
+                      "similar_vol": similar}
 
     # ── live legs ──
     if legs is None:
@@ -252,11 +291,64 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
                        [float(h["avg_loss_share_of_width"]) for h in [full, *halves] if h.get("n")] or [0.0]), 4)
                        if be is not None else None),
                    "timing": TIMING_NOTE}
+    try:
+        from datetime import datetime as _dt, timezone as _tz
+        session = I.us_session_state(_dt.now(_tz.utc))["state"]
+    except Exception:  # noqa: BLE001 — no session read: say nothing rather than guess
+        session = None
+    out["cross_checks"] = cross_checks(out.get("live") or {}, width, full, similar,
+                                       float(rule["expectancy_multiple"]), v, session=session)
     out.update(ok=True, verdict=v, reasons=why,
                limits=["bars only: hold-to-expiry, no early exit modelled",
                        f"windows overlap: ~{full.get('n_independent', 0)} independent of {full.get('n', 0)}",
                        f"history {full.get('from')} → {full.get('to')} (the store's depth)"])
     return out
+
+
+def cross_checks(live: dict, width: float, full: dict, similar: dict, multiple: float,
+                 verdict_: str, session: str | None = None) -> dict[str, Any]:
+    """Two harder views next to the verdict (owner, 4 Dec 2026). They do NOT
+    change PASS/FAIL: the mid credit against the plain break-even is the rule.
+    natural = sell the bid, buy the ask; similar_vol = break-even from past days
+    with today's level of realised vol."""
+    be = full.get("avg_loss_share_of_width")
+    be_v = similar.get("avg_loss_share_of_width")
+    mid = live.get("credit_share_of_width")
+    nat = (live["natural_credit"] / width) if live.get("natural_credit") is not None and width else None
+
+    def ratio(cr, b):
+        return round(cr / b, 2) if cr is not None and b else None
+
+    views = {"mid_vs_breakeven": ratio(mid, be), "natural_vs_breakeven": ratio(nat, be),
+             "mid_vs_similar_vol_breakeven": ratio(mid, be_v),
+             "natural_vs_similar_vol_breakeven": ratio(nat, be_v),
+             "natural_credit_share_of_width": round(nat, 3) if nat is not None else None,
+             "required_multiple": multiple}
+    gaps = []
+    if verdict_ == "PASS":
+        for k, label in (("natural_vs_breakeven", "at the natural price (bid/ask)"),
+                         ("mid_vs_similar_vol_breakeven", "against similar-vol days"),
+                         ("natural_vs_similar_vol_breakeven", "at natural against similar-vol days")):
+            r = views[k]
+            if r is not None and r < multiple:
+                gaps.append(f"PASS at mid, but only {r}× break-even {label} (needs {multiple}×)")
+    if session and session != "open":
+        gaps = [g for g in gaps if "natural" not in g]
+        views["natural_note"] = (f"US market {session.replace('_', ' ')}: bid/ask widen outside the "
+                                 "session, so the natural price is not a fill price — re-run in the session")
+    if be_v is not None and similar.get("episodes", 99) < 10:
+        views["similar_vol_note"] = (f"{similar.get('n')} matching days but only {similar.get('episodes')} "
+                                     "separate episodes — a thin comparison")
+    views["gaps"] = sorted(set(gaps))
+    unchecked = [n for n, flag in (("the natural price (market shut)", "natural_note" in views),
+                                   (f"similar-vol days ({similar.get('note') or 'not computed'})",
+                                    be_v is None)) if flag]
+    views["read"] = (("clears the margin on the views checked; NOT checked: " + ", ".join(unchecked))
+                     if verdict_ == "PASS" and not gaps and unchecked else
+                     "all views clear the margin" if verdict_ == "PASS" and not gaps else
+                     "the margin depends on a mid fill or a calm-years average — see gaps" if gaps else
+                     "verdict is FAIL; views shown for reference")
+    return views
 
 
 def _chain(base: str, token: str, sym: str, expiry: str, right: str) -> tuple[list[dict], str]:
