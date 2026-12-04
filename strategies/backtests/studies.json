@@ -686,6 +686,38 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "momentum_rotation_point_in_time_v5",
+   "date": "2026-12-04",
+   "title": "Momentum rotation — the point-in-time universe (survivorship test)",
+   "gatesFile": "strategies/MOMENTUM_ROTATION_GATES_V5_POINT_IN_TIME.md",
+   "gatesCommit": "3c20ef14",
+   "question": "Does the decided design still beat holding the same names equally, and SPY, when the universe is the S&P 500 members at each decision rather than today's survivors?",
+   "prediction": "Pass mark set before the run: engine alone CAGR >= equal-weight hold of the point-in-time universe AND > SPY, 2018-now; account drawdown inside 25%. Inside ±2 pts = CLOSE, buy delisted data.",
+   "headline": "Point-in-time 2018-now: engine 11.5% vs equal-weight hold 13.8% vs SPY 13.7%. Same engine on today's survivor list: 23.6%. Survivorship was 12.1 pts a year — more than half the result.",
+   "verdict": "FAIL — the backtest edge was the stock list, not momentum",
+   "why": "Run on the names actually in the index at each decision (free data; 20% of 2018 members unpriced, under 10% after 2021), the engine trails both the hold and SPY by more than the close band, with a lower Sharpe than SPY (0.64 vs 0.77). It still cuts drawdown by about a third. Paid delisted data would have to move the hold by more than 2.3 pts a year from at most a fifth of members to flip it.",
+   "gates": [
+    {
+     "id": "P1",
+     "test": "engine alone >= equal-weight hold of U1, 2018-now",
+     "result": "11.5% vs 13.8%",
+     "pass": false
+    },
+    {
+     "id": "P2",
+     "test": "engine alone > SPY, 2018-now",
+     "result": "11.5% vs 13.7%",
+     "pass": false
+    },
+    {
+     "id": "P3",
+     "test": "account worst drawdown inside 25%",
+     "result": "-13.0%",
+     "pass": true
+    }
+   ]
   }
  ]
 }

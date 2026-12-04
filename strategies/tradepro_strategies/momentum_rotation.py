@@ -101,6 +101,10 @@ class Panels:
     spy: pd.Series
     sectors: dict[str, str]
     missing: list[str] = field(default_factory=list)
+    #: GATES_V5 (point-in-time study): bool frame, dates x symbols. When set, a
+    #: name is eligible at a decision only if True on that date. None = off
+    #: (live and every earlier study).
+    member: pd.DataFrame | None = None
 
 
 def load_panels(symbols: list[str], sectors: dict[str, str]) -> Panels:
@@ -304,6 +308,8 @@ def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float 
         elig = (D.history.loc[t] >= p.min_history) & D.score.loc[t].notna() \
             & (P.raw_close.loc[t].ffill() > p.min_price) \
             & (D.traded.loc[t] > p.min_traded_value)
+        if P.member is not None:
+            elig &= P.member.loc[t].reindex(elig.index, fill_value=False).astype(bool)
         if p.stock_trend_filter:
             elig &= D.adj_f.loc[t] > D.sma200.loc[t]
         if p.entry_above_sma50:
