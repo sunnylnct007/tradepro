@@ -59,4 +59,28 @@ public class DataReloadValidationTests
         Assert.Null(plan);
         Assert.Contains("at most", err!);
     }
+
+    // 4 Dec 2026 is a Friday. 15:00 UTC = 10:00 New York (session open);
+    // 21:30 UTC = 16:30 New York (closed).
+    private static readonly DateTime InSession = new(2026, 12, 4, 15, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime AfterClose = new(2026, 12, 4, 21, 30, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void A_wide_reload_is_refused_during_the_US_session_with_the_reason()
+    {
+        var (plan, err) = Validate(new ReloadRequest("5m", "2016-01-01", "2024-07-31", "SPY"), Today, InSession);
+        Assert.Null(plan);
+        Assert.Contains("session is open", err);
+        Assert.Contains("after 16:00 New York", err);
+    }
+
+    [Fact]
+    public void A_short_reload_is_allowed_during_the_session_and_a_wide_one_after_the_close()
+    {
+        Assert.Null(Validate(new ReloadRequest("5m", "2026-11-25", "2026-12-04", "SPY"), Today, InSession).error);
+        Assert.Null(Validate(new ReloadRequest("5m", "2016-01-01", "2024-07-31", "SPY"), Today, AfterClose).error);
+        // the weekend is not a session
+        var saturday = new DateTime(2026, 12, 5, 15, 0, 0, DateTimeKind.Utc);
+        Assert.Null(Validate(new ReloadRequest("5m", "2016-01-01", "2024-07-31", "SPY"), new DateOnly(2026, 12, 5), saturday).error);
+    }
 }

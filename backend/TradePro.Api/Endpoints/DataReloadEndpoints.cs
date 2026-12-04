@@ -31,6 +31,10 @@ public static class DataReloadEndpoints
     public const int MaxSymbols = 300;
     /// <summary>IBKR serves 5m back to at least Jan 2016 (measured 4 Dec 2026).</summary>
     public const int Max5mYears = 12;
+    /// <summary>Widest reload allowed while the US cash session is running. A
+    /// backfill shares the account's ONE IBKR session with the desk's live reads;
+    /// years of 5-minute history during the session would crowd them out.</summary>
+    public const int MaxDaysDuringSession = 10;
     private static readonly Regex Sym = new("^[A-Z][A-Z0-9.\\-]{0,9}$", RegexOptions.Compiled);
 
     public record ReloadRequest(string? Resolution, string? From, string? To, string? Symbols);
@@ -39,6 +43,10 @@ public static class DataReloadEndpoints
 
     /// <summary>Validate a request and build the harvester command. Pure — tested.</summary>
     public static (Plan? plan, string? error) Validate(ReloadRequest r, DateOnly today)
+        => Validate(r, today, nowUtc: null);
+
+    /// <summary>As above, plus the session guard when `nowUtc` is given.</summary>
+    public static (Plan? plan, string? error) Validate(ReloadRequest r, DateOnly today, DateTime? nowUtc)
     {
         var res = (r.Resolution ?? "").Trim().ToLowerInvariant();
         if (!Resolutions.Contains(res))
@@ -49,6 +57,12 @@ public static class DataReloadEndpoints
         if (to > today) return (null, "to is in the future");
         if (res == "5m" && from < today.AddYears(-Max5mYears))
             return (null, $"IBKR serves 5-minute bars back about {Max5mYears - 1} years; from is earlier than that");
+        var days = to.DayNumber - from.DayNumber + 1;
+        if (nowUtc is { } now && days > MaxDaysDuringSession
+            && TradePro.Api.Risk.RiskGate.UsEquityMarketOpenUtc(now))
+            return (null, $"the US session is open (09:30-16:00 New York): a {days}-day reload would share the "
+                + $"account's one IBKR session with the desk's live quotes and crowd them out. During the session "
+                + $"reloads are limited to {MaxDaysDuringSession} days; start this one after 16:00 New York.");
 
         var syms = (r.Symbols ?? "")
             .Split(new[] { ',', ' ', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -138,7 +152,8 @@ public static class DataReloadEndpoints
                 return Results.Ok(new
                 {
                     ok = true,
-                    limits = new { resolutions = Resolutions, maxSymbols = MaxSymbols, max5mYears = Max5mYears, oneAtATime = true },
+                    limits = new { resolutions = Resolutions, maxSymbols = MaxSymbols, max5mYears = Max5mYears, oneAtATime = true,
+                                   maxDaysDuringUsSession = MaxDaysDuringSession },
                     runs = tasks.Select(Describe),
                     stoppedRunsKeptByAws = "about 1 hour",
                 });
@@ -154,7 +169,8 @@ public static class DataReloadEndpoints
         g.MapPost("/", async (ReloadRequest body, IConfiguration cfg, ILoggerFactory lf, CancellationToken ct) =>
         {
             var log = lf.CreateLogger("DataReload");
-            var (plan, err) = Validate(body, DateOnly.FromDateTime(DateTime.UtcNow));
+            var now = DateTime.UtcNow;
+            var (plan, err) = Validate(body, DateOnly.FromDateTime(now), now);
             if (plan is null) return Results.BadRequest(new { ok = false, error = err });
             var c = Config(cfg);
             if (c is null) return Results.Json(new { ok = false, error = "Jobs config missing" }, statusCode: 500);
