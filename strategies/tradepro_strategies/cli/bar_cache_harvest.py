@@ -21,7 +21,7 @@ Two modes in one command:
 
 IBKR history limits per resolution:
     1m  →  ~1 year back,  30-day request chunks
-    5m  →  ~3 years back, 60-day request chunks
+    5m  →  ~11 years back (measured 4 Dec 2026: Jan 2016 served), 14-day request chunks
     1d  →  decades,       365-day request chunks
 
 Data quality tiers (shown in scorecard):

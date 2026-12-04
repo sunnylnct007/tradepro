@@ -221,9 +221,15 @@ class IBKRWebProvider(Provider):
     # silently unreachable — which is the bug being fixed here.
     _MAX_HISTORY_DAYS: dict[str, int] = {
         "1m": 200,     # worked at 6 months, failed at 12
-        "5m": 1095,    # worked at 12, 24 AND 36 months
-        "15m": 1095,
-        "30m": 1095,
+        # 4 Dec 2026: 36 months was the furthest anyone had ASKED, not a limit.
+        # Full weeks of 5m came back for SPY at Jan 2016, Dec 2018, Mar 2020 and
+        # Jun 2022, and NVDA at Mar 2020 (startTime-anchored, 1w). The 1095 cap
+        # made the store skip every older month as "no provider holds it", so a
+        # 2016-2024 backfill fetched nothing. 12 years is the measured ~11 plus
+        # headroom; past a symbol's listing the walk just returns no bars.
+        "5m": 365 * 12,
+        "15m": 365 * 12,
+        "30m": 365 * 12,
         "1h": 730,     # worked at 24 months, failed at 36
     }
 
