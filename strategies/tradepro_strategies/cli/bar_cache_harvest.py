@@ -173,6 +173,11 @@ def main() -> int:
             "adequate. Also disables the API provider-preference so it can't "
             "re-add IBKR; telemetry still pushes."),
     )
+    parser.add_argument(
+        "--no-split-check", action="store_true",
+        help=("Skip the post-harvest split check (1d runs only): repair "
+              "months left in pre-split units, flag >50%% moves with no split."),
+    )
     parser.add_argument("--verbose", "-v", action="store_true",
                         help="INFO-level logging + per-partition paths")
     parser.add_argument(
@@ -778,6 +783,27 @@ def main() -> int:
                       f"— these symbols will look stale on the Data screen")
         except Exception as _exc:  # noqa: BLE001
             print(f"  (health report skipped: {_exc})")
+
+    # SPLIT CHECK (4 Dec 2026). After the nightly daily harvest only: a split
+    # leaves the months written before it in pre-split units (a fake 90% "crash"
+    # in every EMA/RSI). Repair those, and flag any >50% move no split explains.
+    # Its own run_log row (bar-cache-split-check) feeds data readiness.
+    # (harvest_daily passes a trailing --from window, so --from does not mean backfill here)
+    if args.resolution == "1d" and not args.no_split_check:
+        try:
+            from tradepro_strategies.bar_cache.splits import check_and_repair, summarise
+            from tradepro_strategies.run_log import log_run
+            _rep = check_and_repair(store, symbols, args.asset)
+            _st, _sum, _err = summarise(_rep)
+            print(f"\n  ✂ split check: {_sum}" + (f"\n      ‼ {_err}" if _err else ""))
+            log_run("bar-cache-split-check", "data-check", _st, summary=_sum, error=_err)
+        except Exception as _exc:  # noqa: BLE001 — never fail the harvest on the check
+            print(f"  (split check failed: {_exc})")
+            try:
+                from tradepro_strategies.run_log import log_run
+                log_run("bar-cache-split-check", "data-check", "fail", error=str(_exc)[:300])
+            except Exception:  # noqa: BLE001
+                pass
 
     # Central run-log: record this harvest run (+ any non-GOOD outcome) so a failed or
     # partial harvest is LOUD in the cross-machine cockpit, not just in this stdout.

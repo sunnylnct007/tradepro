@@ -174,6 +174,17 @@ class S3Mirror:
         p.unlink(missing_ok=True)
         return self.download(path)
 
+    def remote_mtime(self, path: Path):
+        """LastModified of the S3 object for `path`, or None (absent or
+        unreachable). Fail-safe like everything here."""
+        key = self._key(path)
+        if key is None:
+            return None
+        try:
+            return self._s3().head_object(Bucket=self.bucket, Key=key).get("LastModified")
+        except Exception:  # noqa: BLE001 — absent or unreachable: no marker
+            return None
+
     def list_names(self, directory: Path) -> Optional[list[str]]:
         """Names directly under a local cache directory, as S3 holds them.
 

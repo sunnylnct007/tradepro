@@ -500,6 +500,42 @@ public static class DataReadinessEndpoints
             await AddLaneAsync("bars_5m", "Intraday bars (5m)",
                 "intraday strategies + microstructure", "bar-cache-harvest", "5m", 3,
                 weekdayOnly: true, sessionOnly: true);
+            // PRICE INTEGRITY (4 Dec 2026). A split left months of a daily series in
+            // pre-split units (an 8-for-1 split read as a 90% crash in every EMA/RSI). The
+            // nightly 1d harvest now repairs those and logs 'bar-cache-split-check':
+            // status 'warn' = a >50% close-to-close move NO split explains (a data
+            // fault or a real crash — a person should look), or a split record
+            // that could not be read. Never graded 'ok' on a warn.
+            {
+                var pi = (await conn.QueryAsync(@"
+                    SELECT status, summary, error, created_at_utc
+                    FROM run_log WHERE process = 'bar-cache-split-check'
+                    ORDER BY created_at_utc DESC LIMIT 1;")).AsList();
+                if (pi.Count == 0)
+                {
+                    Add("price_integrity", "Price integrity (splits)",
+                        "daily bars in one unit — no split left as a fake crash",
+                        false, null,
+                        "NO RUNS RECORDED — the check runs after the nightly daily harvest");
+                }
+                else
+                {
+                    var r = pi[0];
+                    var at = (DateTime)r.created_at_utc;
+                    var st = ((string?)r.status ?? "").ToLowerInvariant();
+                    var fresh = ExpectedRunHours(at, now) <= 30;
+                    var ok = st == "ok" && fresh;
+                    var err = (string?)r.error;
+                    Add("price_integrity", "Price integrity (splits)",
+                        "daily bars in one unit — no split left as a fake crash",
+                        ok, at,
+                        (fresh ? "" : "STALE — the check has not run with the daily harvest; ")
+                        + ((string?)r.summary ?? "(no summary)")
+                        + (string.IsNullOrWhiteSpace(err) ? "" : $" — {err}"),
+                        ok ? null : at.ToString("u"),
+                        new { status = st });
+                }
+            }
             // bars_1m RETIRED 20 Sep 2026 — owner's call, recorded here rather
             // than deleted quietly. The dataset had NO producer and NO consumer:
             // no 1-minute harvest job is loaded in launchd, and the only lane
