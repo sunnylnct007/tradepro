@@ -194,10 +194,59 @@ def load_macro() -> list[pd.Timestamp]:
     return sorted(pd.Timestamp(x) for x in d["fomc"] + d["cpi"])
 
 
+# ── V2: where the short strike goes ─────────────────────────────────────────
+PLACEMENTS = ("v1", "d20", "d30", "support", "cr15", "cr20")
+STOPS = ("support", "strike", "none")
+
+
+def _put_delta(S, K, T, sigma, r=None):
+    r = RULES["rate"] if r is None else r
+    sq = sigma * math.sqrt(T)
+    d1 = (math.log(S / K) + (r + 0.5 * sigma ** 2) * T) / sq
+    return float(_ncdf(d1)) - 1.0
+
+
+def choose_short(placement: str, close: float, bottom: float, factor: float, hv: float,
+                 ratio_s: float, ratio_l: float, sessions: int) -> tuple[float, float, float] | None:
+    """(short, long, width) in adjusted terms, or None when the placement finds no strike.
+    V2 placements are laid on the traded grid, puts below spot only (SPREAD_BACKTEST_GATES_V2)."""
+    if placement == "v1":
+        return spread_strikes(close, bottom, factor)
+    raw_c, raw_b = close / factor, bottom / factor
+    step = strike_step(raw_c)
+    width = max(step, round(raw_c * RULES["width_share"] / step) * step)
+    top = math.ceil(raw_c / step) * step - step          # highest grid strike strictly below spot
+    ks = np.arange(top, max(step, raw_c * 0.5), -step)
+    ks = ks[ks - width > 0]
+    if not len(ks):
+        return None
+    T = sessions / 252.0
+    if placement in ("d20", "d30"):
+        target = -0.20 if placement == "d20" else -0.30
+        d = np.array([_put_delta(raw_c, k, T, hv * ratio_s) for k in ks])
+        k = float(ks[int(np.argmin(np.abs(d - target)))])
+    elif placement == "support":
+        k = float(ks[int(np.argmin(np.abs(ks - raw_b)))])
+    elif placement in ("cr15", "cr20"):
+        need = 0.15 if placement == "cr15" else 0.20
+        cr = (bs_put(raw_c, ks, T, hv * ratio_s) - bs_put(raw_c, ks - width, T, hv * ratio_l)) / width
+        ok = ks[cr >= need]
+        if not len(ok):
+            return None
+        k = float(ok.min())                               # the farthest strike that still pays
+    else:
+        raise ValueError(f"unknown placement {placement!r}")
+    return k * factor, (k - width) * factor, width * factor
+
+
+def stop_level(stop: str, bottom: float, short: float) -> float:
+    return {"support": bottom, "strike": short, "none": 0.0}[stop]
+
+
 # ── one name ────────────────────────────────────────────────────────────────
 def run_symbol(sym: str, df: pd.DataFrame, ratios: tuple[float, float], *,
                midpoint: pd.Timestamp, macro: list[pd.Timestamp], with_baseline: bool = True,
-               skipped: dict | None = None) -> list[dict]:
+               skipped: dict | None = None, placement: str = "v1", stop: str = "support") -> list[dict]:
     skipped = skipped if skipped is not None else {}
 
     def skip(why):
@@ -230,13 +279,19 @@ def run_symbol(sym: str, df: pd.DataFrame, ratios: tuple[float, float], *,
             skip("expiry beyond the data (censored)")
             i += 1
             continue
-        K1, K2, W = spread_strikes(C[i], BOT[i], FAC[i])
+        picked = choose_short(placement, C[i], BOT[i], FAC[i], HV[i], rs_, rl_, H)
+        if picked is None:
+            skip(f"no strike meets placement {placement}")
+            i += 1
+            continue
+        K1, K2, W = picked
         if K2 <= 0:
             i += 1
             continue
+        SL = stop_level(stop, BOT[i], K1)
         S = C[i:e + 1][None, :]
         hv = pd.Series(HV[i:e + 1]).ffill().to_numpy()[None, :]
-        r = simulate(S, hv, np.array([K1]), np.array([W]), np.array([BOT[i]]), rs_, rl_, FAC[i])
+        r = simulate(S, hv, np.array([K1]), np.array([W]), np.array([SL]), rs_, rl_, FAC[i])
         if r["credit"][0] <= 0:
             skip("modelled credit after costs <= 0")
             i += 1
@@ -255,7 +310,7 @@ def run_symbol(sym: str, df: pd.DataFrame, ratios: tuple[float, float], *,
         t["debit_share"] = t["debit"] / W
         t["pnl_traded_usd_per_spread"] = t["pnl"] / FAC[i] * 100
         if with_baseline:
-            t["baseline_pnl_share"] = _baseline(df, i, H, K1 / C[i], W / C[i], BOT[i] / C[i],
+            t["baseline_pnl_share"] = _baseline(df, i, H, K1 / C[i], W / C[i], SL / C[i],
                                                 rs_, rl_, half_lo=midpoint if t["half"] == 2 else None,
                                                 half_hi=midpoint if t["half"] == 1 else None)
         trades.append(t)
@@ -387,7 +442,8 @@ def default_universe(base: str | None, token: str | None) -> dict[str, list[str]
 
 
 def run(symbols: list[str] | None = None, *, base: str | None = None, token: str | None = None,
-        load=None, captures=None, with_baseline: bool = True, adjust: bool = True) -> dict:
+        load=None, captures=None, with_baseline: bool = True, adjust: bool = True,
+        context_only: bool = False) -> dict:
     """The study. `load(sym)` and `captures(sym)` are injectable for tests."""
     if load is None:
         from .daily_bars import load_bars
@@ -434,6 +490,16 @@ def run(symbols: list[str] | None = None, *, base: str | None = None, token: str
             flagged.append(s)
         else:
             return {"ok": False, "error": "no stored chain captures to calibrate IV/HV; run with adjust=False"}
+    ctx = {"groups": groups, "frames": frames, "used": used, "flagged": flagged, "missing": missing,
+           "adjust": adjust}
+    if context_only:
+        return {"ok": True, "ctx": ctx}
+    return evaluate(ctx, with_baseline=with_baseline)
+
+
+def evaluate(ctx: dict, *, with_baseline: bool = True, placement: str = "v1", stop: str = "support") -> dict:
+    groups, frames, used, flagged, missing, adjust = (ctx[k] for k in
+                                                       ("groups", "frames", "used", "flagged", "missing", "adjust"))
     first = max(df.index[RULES["sma_slow"]] for df in frames.values()) if frames else None
     lo = min(df.index[RULES["sma_slow"]] for df in frames.values())
     hi = max(df.index[-1] for df in frames.values())
@@ -442,10 +508,10 @@ def run(symbols: list[str] | None = None, *, base: str | None = None, token: str
     trades, skipped = [], {}
     for s, df in frames.items():
         trades += run_symbol(s, df, used[s], midpoint=midpoint, macro=macro, with_baseline=with_baseline,
-                             skipped=skipped)
+                             skipped=skipped, placement=placement, stop=stop)
     rep = report(trades, {g: set(v) for g, v in groups.items()})
     return {"ok": True, "study": "SPREAD_BACKTEST_V1", "gates": "strategies/SPREAD_BACKTEST_GATES_V1.md",
-            "model": "iv_hv_adjusted" if adjust else "hv_only",
+            "model": "iv_hv_adjusted" if adjust else "hv_only", "placement": placement, "stop": stop,
             "universe": groups, "missing_bars": missing, "triggers_not_traded": skipped,
             "tested_from": str(lo.date()), "tested_to": str(hi.date()), "midpoint": str(midpoint.date()),
             "latest_name_start": str(first.date()) if first is not None else None,
@@ -457,6 +523,54 @@ def run(symbols: list[str] | None = None, *, base: str | None = None, token: str
                        "IV/HV calibrated on autumn 2026 chains, applied to all history",
                        "exits on daily closes only", "earnings not excluded (conservative vs the live rule)",
                        "today's lists: survivor/momentum bias in absolute numbers"]}
+
+
+# ── V2 grid ─────────────────────────────────────────────────────────────────
+GRID_PLACEMENTS = ("d20", "d30", "support", "cr15", "cr20")
+MIN_T_V2 = 2.0
+
+
+def verdict_v2(cell: dict) -> tuple[str, list[str]]:
+    """V1's rules, plus a full-history edge t ≥ 2 (15 cells are tried)."""
+    if cell["verdict"] == "INCONCLUSIVE":
+        return "INCONCLUSIVE", cell["why"]
+    why = list(cell["why"])
+    t = cell["full"].get("edge_t")
+    if t is None or t < MIN_T_V2:
+        why.append(f"full: edge t {t} < {MIN_T_V2} (a 15-cell search)")
+    return ("PASS" if not why else "FAIL"), why
+
+
+def cell_row(r: dict) -> dict:
+    v, why = verdict_v2(r)
+    row = {"placement": r["placement"], "stop": r["stop"], "verdict": v, "why": why,
+           "triggers_not_traded": r["triggers_not_traded"]}
+    for h in ("full", "half_1", "half_2"):
+        x = r[h]
+        row[h] = {k: x.get(k) for k in ("n", "win_rate", "mean_credit_share", "break_even_share",
+                                         "credit_over_break_even", "edge_per_trade_share", "edge_t",
+                                         "edge_per_spread_usd", "trigger_minus_baseline", "exits", "full_losses")}
+    row["macro_inside_edge"] = r["macro_inside"].get("edge_per_trade_share")
+    row["macro_clear_edge"] = r["macro_clear"].get("edge_per_trade_share")
+    row["worst"] = r["full"].get("worst")
+    return row
+
+
+def run_grid(symbols=None, *, base=None, token=None, load=None, captures=None, adjust: bool = True) -> dict:
+    c = run(symbols, base=base, token=token, load=load, captures=captures, adjust=adjust, context_only=True)
+    if not c.get("ok"):
+        return c
+    ctx = c["ctx"]
+    cells = []
+    for pl in GRID_PLACEMENTS:
+        for st in STOPS:
+            cells.append(cell_row(evaluate(ctx, placement=pl, stop=st)))
+    passing = [f"{x['placement']}/{x['stop']}" for x in cells if x["verdict"] == "PASS"]
+    return {"ok": True, "study": "SPREAD_BACKTEST_V2", "gates": "strategies/SPREAD_BACKTEST_GATES_V2.md",
+            "model": "iv_hv_adjusted" if adjust else "hv_only", "universe": ctx["groups"],
+            "verdict": "PASS" if passing else "FAIL", "passing_cells": passing,
+            "note": ("passes in a 15-cell search — read its neighbours" if len(passing) == 1 else None),
+            "cells": cells, "placed_orders": 0}
 
 
 # ── publish + CLI ───────────────────────────────────────────────────────────
