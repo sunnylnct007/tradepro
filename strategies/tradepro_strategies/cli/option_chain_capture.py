@@ -204,8 +204,95 @@ def _post_rows(rows: list[dict]) -> int:
         return 0
 
 
+#: IBKR FIRST, YAHOO ONLY AS THE FALLBACK (owner, 5 Dec 2026: "I have invested
+#: so much in infra that I need our data to be robust and Yahoo only as
+#: fallback"). This lane was built in August when IBKR served no option field
+#: on this account. It has since October; the lane was never switched, so 36
+#: of 46 spread candidates on 4 Dec were priced off Yahoo end-of-day quotes.
+#:
+#: A right is taken from IBKR when its chain has at least this many legs with
+#: both a bid and an ask. Fewer than that and the right falls back to Yahoo,
+#: and the run says which names and why.
+MIN_IBKR_TWO_SIDED = 6
+#: The strike window asked of IBKR per right, as fractions of spot: puts from
+#: 27% below to 5% above, calls the mirror. Wide enough for a spread 3–25% out.
+IBKR_WINDOW = {"P": (-0.27, 0.05), "C": (-0.05, 0.27)}
+IBKR_MAX_STRIKES = 40
+
+
+def ibkr_rows(chain, right: str, symbol: str) -> list[dict]:
+    """One right of an IBKR chain, shaped for the store. Pure."""
+    rows = []
+    for q in (chain.puts if right == "P" else chain.calls) or []:
+        if not (q.bid or q.ask or q.open_interest or q.iv):
+            continue
+        rows.append({
+            "symbol": symbol, "expiry": chain.expiry, "strike": float(q.strike), "right": right,
+            "bid": float(q.bid) if q.bid else None, "ask": float(q.ask) if q.ask else None,
+            "iv": float(q.iv) if q.iv else None,
+            "delta": float(q.delta) if q.delta is not None else None,    # IBKR's own greek
+            "openInterest": int(q.open_interest) if q.open_interest is not None else None,
+            "spot": float(chain.spot), "source": "g3_chain",
+        })
+    return rows
+
+
+def two_sided(rows: list[dict]) -> int:
+    return sum(1 for r in rows if r.get("bid") and r.get("ask"))
+
+
+def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
+                        fetch=None) -> tuple[list[dict], dict[str, str]]:
+    """IBKR legs for every right that is usable, and for each right that is
+    not, the reason. → (rows, {right: why Yahoo is needed})."""
+    if fetch is None:
+        from ..quant_engine.options.chains_g3 import fetch_chain_g3 as fetch
+    rows, why = [], {}
+    for right in rights:
+        lo, hi = IBKR_WINDOW[right]
+        try:
+            chain = fetch(symbol, target_dte=target_dte, right=right, max_strikes=IBKR_MAX_STRIKES,
+                          min_pct=lo, max_pct=hi, timeout=90.0)
+        except Exception as exc:  # noqa: BLE001 — an IBKR failure is a reason, not a crash
+            why[right] = f"IBKR error: {str(exc)[:80]}"
+            continue
+        if chain is None or not chain.expiry or chain.spot <= 0:
+            why[right] = "IBKR returned no chain"
+            continue
+        got = ibkr_rows(chain, right, symbol)
+        n = two_sided(got)
+        if n < MIN_IBKR_TWO_SIDED:
+            why[right] = f"IBKR quoted both sides on {n} of {len(got)} legs (need {MIN_IBKR_TWO_SIDED})"
+            continue
+        rows += got
+    return rows, why
+
+
+def capture_symbol_ibkr_first(symbol: str, *, target_dte: int, rights: str = "PC",
+                              ibkr=capture_symbol_ibkr, yahoo=None) -> tuple[list[dict], str, dict]:
+    """IBKR for every right it can serve; Yahoo ONLY for the rights it cannot.
+    → (rows, status, {"ibkr": rights, "yahoo": rights, "why": {right: reason}})."""
+    yahoo = yahoo or capture_symbol
+    rows, why = ibkr(symbol, target_dte=target_dte, rights=rights)
+    src = {"ibkr": "".join(r for r in rights if r not in why), "yahoo": "", "why": why}
+    status = "ok" if rows else "empty"
+    if why:
+        need = "".join(why)
+        y_rows, y_status = yahoo(symbol, target_dte=target_dte, rights=need)
+        if y_rows:
+            rows += y_rows
+            src["yahoo"] = need
+            status = "ok"
+        elif not rows:
+            status = y_status          # rate_limited / empty / no_spot — the caller backs off on it
+        else:
+            src["why"] = {r: f"{w}; Yahoo: {y_status}" for r, w in why.items()}
+    return rows, status, src
+
+
 def capture_symbol(symbol: str, *, target_dte: int, rights: str = "PC") -> tuple[list[dict], str]:
-    """Fetch one chain and shape its legs for the store. Returns (rows, status)."""
+    """Fetch one chain FROM YAHOO and shape its legs for the store. Returns (rows, status).
+    The fallback: the walk calls capture_symbol_ibkr_first."""
     from ..quant_engine.options.black_scholes import BlackScholesPricer
     from ..quant_engine.options.chains import fetch_chain_result
 
@@ -351,6 +438,8 @@ def main() -> int:
                          "degrades the wheel tail rather than the strangle data. "
                          "Empty (default) = skip them entirely.")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--yahoo-only", action="store_true",
+                    help="skip IBKR and capture every chain from Yahoo (the pre-5 Dec behaviour)")
     ap.add_argument("--force", action="store_true",
                     help="capture even outside the post-close window (writes a "
                          "snapshot Yahoo has not populated yet — diagnostics only)")
@@ -398,6 +487,9 @@ def main() -> int:
     stopped_early = False
     total_rows = upserted = ok = rate_limited = failed = 0
     stored_nothing: list[str] = []
+    on_ibkr: list[str] = []
+    on_yahoo: dict[str, str] = {}
+    yahoo_touched = True
     sym_with_oi = sym_with_ba = 0
     watch_syms, _b, _t = set(), None, None
     try:
@@ -503,14 +595,21 @@ def main() -> int:
                   "a stall, not a slow network; the snapshot is partial and dated today.",
                   flush=True)
             break
-        if i:
+        # The pace exists for Yahoo's rate limit. A symbol IBKR served in full
+        # touched Yahoo not at all, so it earns no wait.
+        if i and yahoo_touched:
             time.sleep(pace)
         try:
             # Watch symbols ALWAYS capture both rights — the watch lane's
             # risk reversal, straddle and event premium need calls the wheel
             # never did.
             _rights = "PC" if sym in watch_syms else args.rights
-            rows, status = capture_symbol(sym, target_dte=args.dte, rights=_rights)
+            if args.yahoo_only:
+                (rows, status), src = capture_symbol(sym, target_dte=args.dte, rights=_rights), \
+                    {"ibkr": "", "yahoo": _rights, "why": {r: "--yahoo-only" for r in _rights}}
+            else:
+                rows, status, src = capture_symbol_ibkr_first(sym, target_dte=args.dte, rights=_rights)
+            yahoo_touched = bool(src["why"])
             if rows and sym in watch_syms:
                 # Start the IV-percentile history: one ATM IV row per watch
                 # symbol per day. Empty until today; accrues forward.
@@ -575,8 +674,14 @@ def main() -> int:
         _tail = f"upserted {n}" if n else f"STORED NOTHING ({len(rows)} legs lost)"
         if not n:
             stored_nothing.append(sym)
-        print(f"  {_mark} {sym:<6} {len(rows):3d} legs (OI {withoi}, bid/ask {withba}) → {_tail}",
-              flush=True)
+        if src["yahoo"]:
+            on_yahoo[sym] = "; ".join(f"{r}: {w}" for r, w in src["why"].items())
+        if src["ibkr"]:
+            on_ibkr.append(sym)
+        _src = ("IBKR" if not src["yahoo"] else "YAHOO fallback" if not src["ibkr"]
+                else f"IBKR {src['ibkr']} + YAHOO fallback {src['yahoo']}")
+        print(f"  {_mark} {sym:<6} {len(rows):3d} legs (OI {withoi}, bid/ask {withba}) [{_src}] → {_tail}"
+              + (f"  — {on_yahoo[sym]}" if sym in on_yahoo else ""), flush=True)
 
     print(f"\nDone: {ok} captured, {rate_limited} rate-limited, {failed} failed / {len(syms)}"
           + (" [STOPPED AT DEADLINE]" if stopped_early else ""))
@@ -584,6 +689,16 @@ def main() -> int:
     print(f"      {total_rows} legs shaped, {upserted} upserted; final pace {pace:.0f}s")
     print(f"      liquidity coverage: OI on {sym_with_oi}/{ok} captured symbols, "
           f"bid/ask on {sym_with_ba}/{ok}")
+    print(f"      source: IBKR served {len(on_ibkr)}/{ok} symbols; Yahoo fallback used on {len(on_yahoo)}"
+          + (f": {', '.join(sorted(on_yahoo)[:20])}" + (" …" if len(on_yahoo) > 20 else "") if on_yahoo else ""),
+          flush=True)
+    try:
+        from ..run_log import log_run
+        log_run("option-chain-capture", "source", "ok" if len(on_yahoo) * 5 <= max(ok, 1) else "warn",
+                error=None if not on_yahoo else
+                f"Yahoo fallback on {len(on_yahoo)}/{ok}: " + "; ".join(f"{k} ({v})" for k, v in sorted(on_yahoo.items()))[:900])
+    except Exception:  # noqa: BLE001 — the run's own printout already says it
+        pass
     if stored_nothing:
         print(f"      ⚠ {len(stored_nothing)} symbol(s) fetched a chain and stored "
               f"NOTHING: {', '.join(stored_nothing[:12])}"
