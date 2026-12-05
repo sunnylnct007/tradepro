@@ -28,6 +28,7 @@ import { DeskShell, type DeskView } from "../components/desk/DeskShell";
 import { ResearchView } from "../components/desk/ResearchView";
 import { CandidatesView } from "../components/desk/CandidatesView";
 import { DeskHealthBanner } from "../components/desk/DeskHealthBanner";
+import { StaleBuildBanner } from "../components/desk/StaleBuildBanner";
 import { PostEarningsPutsView } from "../components/desk/PostEarningsPutsView";
 import { PaperLedgerCard } from "../components/desk/PaperLedgerCard";
 import { BrokerBookCard } from "../components/desk/BrokerBookCard";
@@ -243,6 +244,7 @@ export function Desk() {
           it was "41 supporting lanes are broken" about an account that is not
           his. Live's own card says when IT is stale; that is the only health
           line that belongs there. */}
+      <StaleBuildBanner />
       {view !== "live" && <DeskHealthBanner />}
 
       {view === "oms"        && <OmsOrders />}
