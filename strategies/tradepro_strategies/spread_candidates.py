@@ -190,17 +190,70 @@ def pick_within(cand: dict, max_loss_gbp: float | None) -> dict | None:
     return None
 
 
+NEUTRAL_BAND = 0.02                    # within ±2% of the 200-day average = neutral, not a trend
+SLOPE_SESSIONS = 20                    # an average is "rising" when it is above its value 20 sessions ago
+SWING_SPAN = 5                         # a swing high/low: the extreme close of the 5 sessions each side
+TREND_NAMES = {"up": "Up", "pullback": "Pullback in uptrend", "neutral": "Neutral",
+               "bounce": "Bounce in downtrend", "down": "Down", "mixed": "Mixed"}
+
+
+def _swings(c: np.ndarray, span: int = SWING_SPAN, look: int = 130) -> tuple[str | None, str | None]:
+    """(highs, lows): 'higher' or 'lower' for the last two swing highs and the
+    last two swing lows on closes, over the last `look` sessions. None when
+    fewer than two are found."""
+    w = c[-look:]
+    hi, lo = [], []
+    for i in range(span, len(w) - span):
+        seg = w[i - span:i + span + 1]
+        if w[i] == seg.max() and (seg == w[i]).sum() == 1:
+            hi.append(float(w[i]))
+        if w[i] == seg.min() and (seg == w[i]).sum() == 1:
+            lo.append(float(w[i]))
+    cmp = lambda xs: None if len(xs) < 2 else ("higher" if xs[-1] > xs[-2] else "lower")  # noqa: E731
+    return cmp(hi), cmp(lo)
+
+
 def trend_of(c: np.ndarray) -> dict | None:
-    """Where the last close sits against its own averages — facts, not a gate.
-    `label`: up = above the 50-day and the 200-day, down = below both, mixed = one of each."""
-    if c is None or len(c) < 200:
+    """Where the last close sits against its averages AND which way they are
+    moving — a description, not a gate and not a tested signal.
+
+    States, first match wins:
+      neutral  — within ±2% of the 200-day average
+      up       — above the 50- and 200-day, 50-day rising
+      bounce   — above the 20-day, below the 50- and 200-day
+      down     — below the 50- and 200-day, 50-day falling
+      pullback — below the 20-day, above the 200-day, 200-day rising
+      mixed    — none of the above
+    `reason` is the one-line why. None under 220 bars (200 + the slope window)."""
+    if c is None or len(c) < 200 + SLOPE_SESSIONS:
         return None
     close = float(c[-1])
     a20, a50, a200 = (float(c[-n:].mean()) for n in (20, 50, 200))
-    up, dn = close > a50 and close > a200, close < a50 and close < a200
-    return {"label": "up" if up else "down" if dn else "mixed",
-            "vs_20d_pct": round((close / a20 - 1) * 100, 1), "vs_50d_pct": round((close / a50 - 1) * 100, 1),
-            "vs_200d_pct": round((close / a200 - 1) * 100, 1),
+    p50, p200 = (float(c[-n - SLOPE_SESSIONS:-SLOPE_SESSIONS].mean()) for n in (50, 200))
+    v20, v50, v200 = ((close / a - 1) * 100 for a in (a20, a50, a200))
+    s50, s200 = (a50 / p50 - 1) * 100, (a200 / p200 - 1) * 100
+    if abs(v200) <= NEUTRAL_BAND * 100:
+        label = "neutral"
+    elif close > a50 and close > a200 and s50 > 0:
+        label = "up"
+    elif close > a20 and close < a50 and close < a200:
+        label = "bounce"
+    elif close < a50 and close < a200 and s50 < 0:
+        label = "down"
+    elif close < a20 and close > a200 and s200 > 0:
+        label = "pullback"
+    else:
+        label = "mixed"
+    highs, lows = _swings(c)
+    side = lambda v: f"{abs(v):.0f}% {'over' if v >= 0 else 'under'}"  # noqa: E731
+    way = lambda v: "rising" if v > 0 else "falling"  # noqa: E731
+    reason = (f"{TREND_NAMES[label]}: {side(v20)} the 20-day, {side(v50)} a {way(s50)} 50-day, "
+              f"{side(v200)} a {way(s200)} 200-day"
+              + (f", {highs} highs" if highs else "") + (f", {lows} lows" if lows else ""))
+    return {"label": label, "name": TREND_NAMES[label], "reason": reason,
+            "vs_20d_pct": round(v20, 1), "vs_50d_pct": round(v50, 1), "vs_200d_pct": round(v200, 1),
+            "slope_50d_pct": round(s50, 1), "slope_200d_pct": round(s200, 1),
+            "swing_highs": highs, "swing_lows": lows,
             "ret_20d_pct": round((close / float(c[-21]) - 1) * 100, 1)}
 
 

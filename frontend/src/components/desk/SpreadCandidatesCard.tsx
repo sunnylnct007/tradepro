@@ -19,7 +19,8 @@ import { api } from "../../api/client";
 import { bsPrice, impliedVol } from "../../util/optionsMath";
 import { SymbolChartCard } from "./SymbolChartCard";
 
-type Trend = { label: "up" | "down" | "mixed" | null; vs_20d_pct?: number; vs_50d_pct?: number; vs_200d_pct?: number;
+type Trend = { label: "up" | "pullback" | "neutral" | "bounce" | "down" | "mixed" | null; name?: string; reason?: string;
+  slope_50d_pct?: number; slope_200d_pct?: number; vs_20d_pct?: number; vs_50d_pct?: number; vs_200d_pct?: number;
   ret_20d_pct?: number; etf?: string; etf_source?: string; bars_as_of?: string };
 type Cand = {
   trend?: Trend | null; sector?: Trend | null;
@@ -56,16 +57,17 @@ const KIND: Record<string, string> = {
   no_history: "under a year of bars", error: "error",
 };
 const BAD = "#f85149";
-const TREND_COL: Record<string, string> = { up: OK, down: BAD, mixed: WARN };
+const TREND_COL: Record<string, string> = { up: OK, pullback: OK, neutral: "var(--text-dim)", bounce: WARN, down: BAD, mixed: WARN };
+const TREND_MARK: Record<string, string> = { up: "▲ Up", pullback: "▲ Pullback", neutral: "● Neutral", bounce: "▼ Bounce", down: "▼ Down", mixed: "◆ Mixed" };
 const sgn = (v?: number) => (v == null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`);
 
 /** up / mixed / down, then the close against its 50-day and 200-day averages. */
 function TrendCell({ t, name }: { t?: Trend | null; name?: string }) {
   if (!t || !t.label) return <span style={{ color: "var(--text-muted)" }}>{name ? `${name} · ` : ""}no bars</span>;
   return (
-    <span title={`Close vs 20-day ${sgn(t.vs_20d_pct)}, vs 50-day ${sgn(t.vs_50d_pct)}, vs 200-day ${sgn(t.vs_200d_pct)}; last 20 sessions ${sgn(t.ret_20d_pct)}`}>
+    <span title={`${t.reason ?? ""}. Close vs 20-day ${sgn(t.vs_20d_pct)}, vs 50-day ${sgn(t.vs_50d_pct)}, vs 200-day ${sgn(t.vs_200d_pct)}; last 20 sessions ${sgn(t.ret_20d_pct)}`}>
       {name && <span style={{ color: "var(--text-muted)" }}>{name} </span>}
-      <b style={{ color: TREND_COL[t.label] }}>{t.label === "up" ? "▲ up" : t.label === "down" ? "▼ down" : "◆ mixed"}</b>{" "}
+      <b style={{ color: TREND_COL[t.label] }}>{TREND_MARK[t.label] ?? t.label}</b>{" "}
       <span style={{ color: "var(--text-muted)" }}>{sgn(t.vs_50d_pct)} / {sgn(t.vs_200d_pct)}</span>
     </span>
   );
@@ -159,6 +161,12 @@ function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
         the most it can lose is <b>{usd(c.max_loss_usd)}</b> (£{c.max_loss_gbp.toLocaleString()}).
         The stock is {c.spot}; the short strike is {c.short_distance_pct}% below it.
       </div>
+      {(c.trend?.reason || c.sector?.reason) && (
+        <div style={{ color: "var(--text-dim)", marginTop: 2 }}>
+          {c.trend?.reason && <div>Stock trend — {c.trend.reason}.</div>}
+          {c.sector?.reason && <div>Sector ({c.sector.etf}) — {c.sector.reason}.</div>}
+        </div>
+      )}
       {c.why_this_pair && (
         <div style={{ color: "var(--text-dim)", marginTop: 2 }}>
           Why this pair: {c.why_this_pair}.
@@ -298,7 +306,7 @@ export function SpreadCandidatesCard() {
       </div>
       {a.market && (
         <div style={{ fontSize: 12, marginTop: 4 }}>
-          Market: <TrendCell t={a.market} name="SPY" /> <span style={{ color: "var(--text-muted)" }}>(close vs its 50-day / 200-day average)</span>
+          Market: <TrendCell t={a.market} name="SPY" /> <span style={{ color: "var(--text-muted)" }}>{a.market.reason ? `— ${a.market.reason}` : "(close vs its 50-day / 200-day average)"}</span>
         </div>
       )}
 
