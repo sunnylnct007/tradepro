@@ -804,6 +804,32 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "intraday_bear_gate_v1",
+   "date": "2026-12-05",
+   "title": "Intraday rules 2 and 7 in bear tapes (SPY below its 200-day), 2016–2026",
+   "gatesFile": "strategies/INTRADAY_BEAR_GATE_GATES_V1.md",
+   "gatesCommit": "ee8f976a",
+   "question": "Do the gap-down short (rule 2) and the opening-volume breakout (rule 7) make money on sessions after SPY closed below its 200-day, once 2016–2024 5-minute bars are added?",
+   "prediction": "Pass mark set before the run, per rule on gated trades: n >= 150, mean >= +0.15% after costs, t >= 2.5, positive in both halves, no year over half the total.",
+   "headline": "456 bear sessions since 2016: rule 2 −0.01% a trade (n 168, t −0.05); rule 7 −0.04% (n 507, t −0.22). The 18 Nov positives came from 29 trades.",
+   "verdict": "FAIL — both rules closed for paper placement",
+   "why": "With the 2016, 2018, 2020 and 2022 bear tapes added, both rules are flat. Rule 7's record swings −$8.9k in 2020 and +$7.7k in 2025, and ungated it loses −0.21% a trade (t −3.8, n 2,445). The universe is today's momentum names, which flatters longs and hurts shorts.",
+   "gates": [
+    {
+     "id": "R2",
+     "test": "rule 2 gated: n>=150, mean>=0.15%, t>=2.5, both halves >0, no year >50%",
+     "result": "n 168, −0.01%, t −0.05",
+     "pass": false
+    },
+    {
+     "id": "R7",
+     "test": "rule 7 gated: same five checks",
+     "result": "n 507, −0.04%, t −0.22",
+     "pass": false
+    }
+   ]
   }
  ]
 }
