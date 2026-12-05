@@ -38,6 +38,7 @@ interface Candidate {
   spread_usd: number | null;
   eligible: boolean;              // passes the risk engine for a CSP
   blocks: string[];               // why-not (fail-visible)
+  data_blocks?: string[];         // why-not when the DATA was missing (no usable chain)
   warnings: string[];
   suggested_strike: number | null;
   suggested_delta: number | null;
@@ -749,7 +750,11 @@ function MorningCandidatesPanel({ candidates, all, onAnalyze, onRecord, busy }: 
     const n = new Map<string, number>();
     for (const c of all) {
       if (c.eligible) continue;
-      const first = (c.blocks?.[0] ?? "no reason recorded").split(/[—:(]/)[0].trim() || "no reason recorded";
+      // 5 Dec 2026: 7 rows read "no reason recorded" — their reason was in
+      // data_blocks (no usable chain: quotes dark), which this never read.
+      const first = c.blocks?.length
+        ? c.blocks[0].split(/[—:(]/)[0].trim() || "no reason recorded"
+        : c.data_blocks?.length ? "no usable chain data (quotes dark or stale)" : "no reason recorded";
       n.set(first, (n.get(first) ?? 0) + 1);
     }
     return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
