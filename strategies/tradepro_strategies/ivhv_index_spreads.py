@@ -158,10 +158,20 @@ def grade(t: pd.DataFrame, *, ratio: str = "r_atm", exit_: str = "expiry", thres
             "credit_share_low": round(float(lo["credit_share"].mean()), 4) if len(lo) else None}
 
 
+#: Which source answered each vol-index load (bar store, or the Yahoo fallback).
+VOL_SOURCES: dict[str, str] = {}
+
+
 def load_vol(sym: str) -> pd.Series:
-    import yfinance as yf
-    h = yf.Ticker(sym).history(period="max", auto_adjust=False)
-    return h["Close"].astype(float)
+    """The vol index through the strangle desk's loader: the bar store first,
+    Yahoo only as its labelled fallback. One fetch site, not a new one."""
+    from .cli.index_strangle_paper import _series_src
+    got = _series_src(sym, period="max")
+    if not got:
+        raise RuntimeError(f"no series for {sym} from the bar store or its Yahoo fallback")
+    d, src = got
+    VOL_SOURCES[sym] = src
+    return d["Close" if "Close" in d.columns else "close"].astype(float)
 
 
 def run(load_bars=None, load_vol_=load_vol) -> dict:
@@ -188,6 +198,7 @@ def run(load_bars=None, load_vol_=load_vol) -> dict:
                         cell["shape"] = {str(th): grade(t, ratio="r_atm", exit_="expiry", thresh=th)
                                          for th in SHAPE_THRESH}
                     out["results"][sym][key] = cell
+    out["source"]["implied_vol_answered_by"] = dict(VOL_SOURCES)
     prim = [out["results"][s][f"{p}/d30/h20"]["r_atm/expiry"] for s in PAIRS for p in ("flat", "skew")]
     vs = [g["verdict"] for g in prim]
     out["verdict"] = ("INCONCLUSIVE" if "INCONCLUSIVE" in vs and "FAIL" not in vs

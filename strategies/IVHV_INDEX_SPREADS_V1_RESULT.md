@@ -51,6 +51,18 @@ break on either.
   average for that year's entries. A year like that removes roughly 10–20
   normal years' profit at this size. Max loss per trade must be sized for it.
 
+## Why Yahoo for the vol index, and the IBKR cross-check
+
+IBKR serves both indices (VIX conid 13455763, VXN 13455757) through the API's
+price-history route, but that route returns at most 1,000 daily bars: from
+9 Dec 2022 only. That misses 2008, 2020 and the 2022 sell-off, which are the
+point of the test. So the 2006–2022 history comes from Yahoo, through the
+strangle desk's loader (bar store first, Yahoo as its labelled fallback).
+
+On the overlap (Dec 2022 → Dec 2026) the two agree: VIX within 0.1 point on
+97.7% of 1,000 days (mean difference 0.02), VXN on 99.9% of 999 days (mean
+0.006). The Yahoo history is the same series IBKR serves where both exist.
+
 ## Limits
 
 - Index only; single-name IV/HV behaves differently. A FAIL here weakens the
