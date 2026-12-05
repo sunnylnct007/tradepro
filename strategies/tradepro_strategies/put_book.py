@@ -90,6 +90,15 @@ def effective_cost(strike: float, credit: float | None) -> float | None:
     return float(strike) - float(credit)
 
 
+def credit_of(row: dict) -> float | None:
+    """The premium that belongs in the break-even: for a credit spread the NET
+    credit (short leg received − long leg paid), never the short leg's alone.
+    A spread whose long-leg cost is unknown has no stated credit."""
+    if str(row.get("structure") or "naked") == "credit_spread":
+        return row.get("net_credit")
+    return row.get("credit")
+
+
 def classify(row: dict, *, flag: str, cash_ok: Optional[bool], name_cap_ok: bool,
              earnings_inside: bool) -> tuple[str, str]:
     """(policy, reason) for one short put. `cash_ok` None = unknown (no cash
@@ -280,7 +289,7 @@ def put_book(rows: list[dict], *, positions: list[dict], kv: dict | None, nav_us
         if str(r.get("structure") or "naked") == "hedge_short_leg":
             continue
         sym = str(r.get("symbol") or "").upper()
-        cost = effective_cost(r.get("strike"), r.get("credit"))
+        cost = effective_cost(r.get("strike"), credit_of(r))
         gap = ((float(r["spot"]) - cost) / cost * 100.0) if (cost and r.get("spot")) else None
         gap_of[r.get("contract") or ""] = gap
         ev = r.get("events") or {}
@@ -327,7 +336,9 @@ def put_book(rows: list[dict], *, positions: list[dict], kv: dict | None, nav_us
         out_rows.append({
             "symbol": sym, "contract": r.get("contract"), "expiry": r.get("expiry"), "strike": r.get("strike"),
             "qty": r.get("qty"), "dte": r.get("dte"), "structure": r.get("structure"),
-            "premium_received": r.get("credit"), "mark": r.get("mark"), "spot": r.get("spot"),
+            "premium_received": credit_of(r), "short_leg_credit": r.get("credit"),
+            "long_strike": r.get("long_strike"), "long_leg_paid": r.get("long_leg_paid"),
+            "mark": r.get("mark"), "spot": r.get("spot"),
             "effective_cost": round(cost, 2) if cost else None, "gap_pct": round(gap, 2) if gap is not None else None,
             "flag": flag, "earnings_inside_expiry": earnings_inside, "earnings_dates": earn,
             "flags": flags, "early_assignment": ea, "owner": owner,

@@ -1,6 +1,8 @@
 """Put-book manager (review item 17). Synthetic rows — no owner figures."""
 from datetime import date
 
+from tradepro_strategies import put_book as PB
+
 from tradepro_strategies.put_book import (cash_calendar, cheap_exit, classify, flag_for,
                                           hedge_coverage_gap, put_book)
 
@@ -179,3 +181,15 @@ def test_only_the_top_three_cheap_exits_are_listed():
     rows = [_row(f"S{i}", 100, 4, 95, 60, mark=0.2 * (i + 1)) for i in range(5)]
     out = put_book(rows, positions=[], kv=KV, nav_usd=None, bars_for=lambda s: None, sector_down_pct_of=lambda s: 0.2, today=date(2026, 11, 28))
     assert out["cheap_exits_now"] == ["S0", "S1", "S2"] and out["cheap_exits_fired"] == 5
+
+
+def test_a_spreads_premium_and_break_even_are_net_of_the_long_leg():
+    """5 Dec 2026: the book showed a spread's premium as the short leg's alone
+    and a break-even too low by the long leg's cost."""
+    spread = {"structure": "credit_spread", "strike": 100.0, "credit": 3.0, "net_credit": 1.2,
+              "long_strike": 90.0, "long_leg_paid": 1.8, "spot": 104.0}
+    assert PB.credit_of(spread) == 1.2
+    assert PB.effective_cost(spread["strike"], PB.credit_of(spread)) == 98.8      # not 97.0
+    assert PB.credit_of({"structure": "naked", "credit": 3.0}) == 3.0
+    # long leg's cost not served → no credit is stated, never the gross one
+    assert PB.credit_of({"structure": "credit_spread", "credit": 3.0, "net_credit": None}) is None
