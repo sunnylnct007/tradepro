@@ -48,7 +48,7 @@ public static class ChainEndpoints
         // a wheel candidate never needs the full chain, just near-the-money.
         group.MapGet("/{symbol}", async (
             string symbol, string? month, string? right, int? maxStrikes, string? expiry,
-            int? targetDte, IBKRClient ibkr, CancellationToken ct) =>
+            int? targetDte, decimal? minPct, decimal? maxPct, IBKRClient ibkr, CancellationToken ct) =>
         {
             var sym = symbol.Trim().ToUpperInvariant();
             // Optional exact-expiry filter (yyyyMMdd or yyyy-MM-dd) — the weekly
@@ -177,8 +177,11 @@ public static class ChainEndpoints
             foreach (var r in rights)
             {
                 var side = r == "C" ? strikesResult.Calls : strikesResult.Puts;
+                // minPct/maxPct (fractions of spot, e.g. -0.27 and 0.05) ask for a
+                // strike WINDOW instead of the nearest-to-spot default — see
+                // ChainStrikeSelect.
                 wanted.AddRange(
-                    side.OrderBy(s => Math.Abs(s - spot.Value)).Take(cap).Select(s => (Strike: s, Right: r)));
+                    ChainStrikeSelect.Pick(side, spot.Value, cap, minPct, maxPct).Select(s => (Strike: s, Right: r)));
             }
             if (wanted.Count == 0)
                 return Results.Ok(new ChainResponse(

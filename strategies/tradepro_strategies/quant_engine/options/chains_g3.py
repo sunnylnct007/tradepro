@@ -69,6 +69,8 @@ def _fetch_chain_g3_once(
     prefer_monthly: bool = True,
     dte_min: int | None = None,    # the band the CALLER will judge this against
     dte_max: int | None = None,
+    min_pct: float | None = None,  # strike WINDOW as fractions of spot (e.g. -0.27, 0.05);
+    max_pct: float | None = None,  # None = the strikes nearest spot (ChainStrikeSelect)
     api_base: str | None = None,
     api_token: str | None = None,
     timeout: float = 30.0,
@@ -150,6 +152,8 @@ def _fetch_chain_g3_once(
 
     try:
         _params = {"month": chosen_month, "right": right, "maxStrikes": max_strikes}
+        if min_pct is not None and max_pct is not None:
+            _params["minPct"], _params["maxPct"] = min_pct, max_pct
         if expiry:
             _params["expiry"] = expiry.replace("-", "")
         elif prefer_monthly:
@@ -387,6 +391,8 @@ def fetch_chain_g3(
     prefer_monthly: bool = True,
     dte_min: int | None = None,
     dte_max: int | None = None,
+    min_pct: float | None = None,  # strike WINDOW as fractions of spot (e.g. -0.27, 0.05);
+    max_pct: float | None = None,  # None = the strikes nearest spot (ChainStrikeSelect)
     api_base: str | None = None,
     api_token: str | None = None,
     timeout: float = 30.0,
@@ -409,6 +415,7 @@ def fetch_chain_g3(
     """
     kw = dict(target_dte=target_dte, right=right, max_strikes=max_strikes,
               expiry=expiry, prefer_monthly=prefer_monthly,
+              min_pct=min_pct, max_pct=max_pct,
               api_base=api_base, api_token=api_token, timeout=timeout)
     banded = dte_min is not None and dte_max is not None and not expiry
     if banded:
