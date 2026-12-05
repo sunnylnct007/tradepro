@@ -31,6 +31,7 @@ on:
       - 'strategies/tradepro_strategies/**'
       - 'strategies/tools/**'
       - 'strategies/universe/**'
+      - 'strategies/events/**'
       - 'strategies/Dockerfile.mcp'
       - 'strategies/pyproject.toml'
       - 'strategies/uv.lock'

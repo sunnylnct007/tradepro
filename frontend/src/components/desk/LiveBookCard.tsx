@@ -309,8 +309,15 @@ export function LiveBookCard() {
         <div style={{ marginTop: 10, padding: "8px 10px", border: `1px solid ${(art.stress.flags ?? []).length ? TONE.act : "var(--border)"}`, borderRadius: 6 }}>
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "baseline", fontSize: 12 }}>
             <b>Stress — the book into the next macro event</b>
+            {/* A GAP ROW HAS NO DATE (5 Dec 2026): "market calendar unreadable"
+                rendered as "… in undefinedd". Gaps are named in the warning
+                colour, never folded into the dated list. */}
+            {(art.stress.events ?? []).filter((e: any) => e.kind === "gap").map((e: any, i: number) => (
+              <span key={`gap${i}`} style={{ color: TONE.watch, fontWeight: 600 }}>⚠ {e.title}: the scenarios below have no dated events</span>
+            ))}
             <span style={{ color: TONE.dim }}>
-              {(art.stress.events ?? []).slice(0, 3).map((e: any) => `${e.title} in ${e.days}d`).join(" · ") || "no dated macro events ahead"}
+              {(art.stress.events ?? []).filter((e: any) => e.kind !== "gap" && e.days != null).slice(0, 3).map((e: any) => `${e.title} in ${e.days}d`).join(" · ")
+                || ((art.stress.events ?? []).some((e: any) => e.kind === "gap") ? "" : "no dated macro events ahead")}
             </span>
             {Object.entries(art.stress.implied_moves ?? {}).map(([k, v]: [string, any]) => (
               <span key={k} style={{ color: TONE.dim }} title={v.note ?? ""}>{k} implied ±{v.move_pct != null ? `${v.move_pct}%` : "—"}{v.expiry ? ` to ${String(v.expiry).slice(4, 6)}-${String(v.expiry).slice(6, 8)}` : ""}</span>
