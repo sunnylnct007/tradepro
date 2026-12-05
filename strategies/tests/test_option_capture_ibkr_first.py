@@ -55,7 +55,7 @@ def test_no_ibkr_chain_falls_back_whole_and_a_yahoo_rate_limit_still_reaches_the
     ibkr = lambda s, *, target_dte, rights: C.capture_symbol_ibkr(s, target_dte=target_dte, rights=rights, fetch=lambda *a, **k: None)  # noqa: E731
     rows, status, src = C.capture_symbol_ibkr_first("X", target_dte=35, rights="P", ibkr=ibkr, yahoo=_yahoo)
     assert status == "ok" and src["ibkr"] == "" and src["yahoo"] == "P"
-    assert src["why"]["P"] == "IBKR returned no chain"
+    assert src["why"]["P"] == "IBKR returned no chain: no reason given"
     rows, status, _ = C.capture_symbol_ibkr_first("X", target_dte=35, rights="P", ibkr=ibkr,
                                                   yahoo=lambda *a, **k: ([], "rate_limited"))
     assert rows == [] and status == "rate_limited"
@@ -66,3 +66,42 @@ def test_an_ibkr_exception_is_a_reason_not_a_crash():
         raise TimeoutError("read timed out")
     rows, why = C.capture_symbol_ibkr("X", target_dte=35, rights="P", fetch=boom)
     assert rows == [] and "read timed out" in why["P"]
+
+
+def test_a_session_failure_is_named_and_retried_once_after_a_wait(monkeypatch):
+    from tradepro_strategies.quant_engine.options import chains_g3 as G
+    monkeypatch.setattr(C, "_session_waits", 0)
+    calls, waits = [], []
+
+    def down(symbol, **k):
+        calls.append(symbol)
+        G.LAST_FAIL[symbol] = "months unavailable: IBKR auth backing off after a recent failure (cooldown)"
+        return None
+    rows, why = C.capture_symbol_ibkr("X", target_dte=35, rights="P", fetch=down, wait=waits.append)
+    assert rows == [] and why["P"].startswith("IBKR SESSION DOWN: months unavailable")
+    assert len(calls) == 2 and waits == [C.SESSION_WAIT_S]
+
+
+def test_a_name_without_a_chain_is_not_retried_and_carries_ibkrs_reason(monkeypatch):
+    from tradepro_strategies.quant_engine.options import chains_g3 as G
+    monkeypatch.setattr(C, "_session_waits", 0)
+    calls, waits = [], []
+
+    def none(symbol, **k):
+        calls.append(symbol)
+        G.LAST_FAIL[symbol] = "months unavailable: none listed"
+        return None
+    _, why = C.capture_symbol_ibkr("X", target_dte=35, rights="P", fetch=none, wait=waits.append)
+    assert why["P"] == "IBKR returned no chain: months unavailable: none listed" and len(calls) == 1 and waits == []
+
+
+def test_the_run_stops_waiting_after_its_limit(monkeypatch):
+    from tradepro_strategies.quant_engine.options import chains_g3 as G
+    monkeypatch.setattr(C, "_session_waits", C.MAX_SESSION_WAITS)
+    waits = []
+
+    def down(symbol, **k):
+        G.LAST_FAIL[symbol] = "chain error: stream never warmed"
+        return None
+    C.capture_symbol_ibkr("X", target_dte=35, rights="P", fetch=down, wait=waits.append)
+    assert waits == []

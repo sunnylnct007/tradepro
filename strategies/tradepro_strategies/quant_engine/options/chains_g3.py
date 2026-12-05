@@ -36,6 +36,13 @@ from .chains import OptionChain, OptionQuote
 log = logging.getLogger("tradepro.options.chains_g3")
 
 
+# Why the last fetch for a symbol returned None. The fetch returns None for every
+# failure, which made "IBKR's session is down" and "this name has no chain" read
+# the same to the nightly capture (5 Dec 2026: 40+ names fell back to Yahoo with
+# the reason "IBKR returned no chain" while the gateway was in an auth cooldown).
+LAST_FAIL: dict[str, str] = {}
+
+
 def _month_to_date(month: str) -> str | None:
     """'AUG26' -> an ISO date for the 3rd Friday of that month (typical
     monthly-expiry convention) — good enough for the `expiry`/`dte` display
@@ -101,9 +108,11 @@ def _fetch_chain_g3_once(
         months_data = months_resp.json()
     except (requests.RequestException, ValueError) as e:
         log.warning("%s: G3 months fetch failed: %s", symbol, e)
+        LAST_FAIL[symbol] = f"months request failed: {e}"
         return None
     if months_data.get("error") or not months_data.get("months"):
         log.warning("%s: G3 months unavailable: %s", symbol, months_data.get("error"))
+        LAST_FAIL[symbol] = f"months unavailable: {months_data.get('error') or 'none listed'}"
         return None
 
     today = _dt.date.today()
@@ -204,9 +213,11 @@ def _fetch_chain_g3_once(
         data = chain_resp.json()
     except (requests.RequestException, ValueError) as e:
         log.warning("%s: G3 chain fetch failed: %s", symbol, e)
+        LAST_FAIL[symbol] = f"chain request failed: {e}"
         return None
     if data.get("error"):
         log.warning("%s: G3 chain error: %s", symbol, data["error"])
+        LAST_FAIL[symbol] = f"chain error: {data['error']}"
         return None
     spot = data.get("spot")
     legs = data.get("legs") or []

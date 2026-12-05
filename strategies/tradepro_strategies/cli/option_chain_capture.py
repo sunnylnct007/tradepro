@@ -241,23 +241,53 @@ def two_sided(rows: list[dict]) -> int:
     return sum(1 for r in rows if r.get("bid") and r.get("ask"))
 
 
+SESSION_DOWN_MARKS = ("auth", "cooldown", "never warmed", "not authenticated", "no session")
+SESSION_WAIT_S = 60.0          # the IBKR session is down: wait this long, then ask once more
+MAX_SESSION_WAITS = 10         # per run — after that the run stops waiting and says so
+_session_waits = 0
+
+
+def session_down(reason: str | None) -> bool:
+    """Is this failure the IBKR SESSION (auth cooldown, stream not warm), not the name?"""
+    r = (reason or "").lower()
+    return any(m in r for m in SESSION_DOWN_MARKS)
+
+
 def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
-                        fetch=None) -> tuple[list[dict], dict[str, str]]:
+                        fetch=None, wait=None) -> tuple[list[dict], dict[str, str]]:
     """IBKR legs for every right that is usable, and for each right that is
-    not, the reason. → (rows, {right: why Yahoo is needed})."""
+    not, the reason. → (rows, {right: why Yahoo is needed}).
+
+    When IBKR's own reason is the SESSION (auth cooldown, stream not warm), the
+    name is asked once more after a wait — up to MAX_SESSION_WAITS times a run —
+    before Yahoo is used: a session that is down for two minutes must not send
+    the whole list to the fallback."""
+    global _session_waits
+    from ..quant_engine.options import chains_g3 as _g3
     if fetch is None:
-        from ..quant_engine.options.chains_g3 import fetch_chain_g3 as fetch
+        fetch = _g3.fetch_chain_g3
+    wait = wait or time.sleep
     rows, why = [], {}
     for right in rights:
         lo, hi = IBKR_WINDOW[right]
+
+        def ask():
+            _g3.LAST_FAIL.pop(symbol, None)
+            return fetch(symbol, target_dte=target_dte, right=right, max_strikes=IBKR_MAX_STRIKES,
+                         min_pct=lo, max_pct=hi, timeout=90.0)
         try:
-            chain = fetch(symbol, target_dte=target_dte, right=right, max_strikes=IBKR_MAX_STRIKES,
-                          min_pct=lo, max_pct=hi, timeout=90.0)
+            chain = ask()
+            if chain is None and session_down(_g3.LAST_FAIL.get(symbol)) and _session_waits < MAX_SESSION_WAITS:
+                _session_waits += 1
+                wait(SESSION_WAIT_S)
+                chain = ask()
         except Exception as exc:  # noqa: BLE001 — an IBKR failure is a reason, not a crash
             why[right] = f"IBKR error: {str(exc)[:80]}"
             continue
         if chain is None or not chain.expiry or chain.spot <= 0:
-            why[right] = "IBKR returned no chain"
+            reason = _g3.LAST_FAIL.get(symbol)
+            why[right] = ("IBKR SESSION DOWN: " if session_down(reason) else "IBKR returned no chain: ") + (
+                reason or "no reason given")[:140]
             continue
         got = ibkr_rows(chain, right, symbol)
         n = two_sided(got)
@@ -692,6 +722,10 @@ def main() -> int:
     print(f"      source: IBKR served {len(on_ibkr)}/{ok} symbols; Yahoo fallback used on {len(on_yahoo)}"
           + (f": {', '.join(sorted(on_yahoo)[:20])}" + (" …" if len(on_yahoo) > 20 else "") if on_yahoo else ""),
           flush=True)
+    n_session = sum(1 for v in on_yahoo.values() if "SESSION DOWN" in str(v))
+    if n_session or _session_waits:
+        print(f"      IBKR SESSION was down for {n_session} symbols (waited and retried {_session_waits} times, "
+              f"limit {MAX_SESSION_WAITS}) — these are not names without a chain", flush=True)
     try:
         from ..run_log import log_run
         log_run("option-chain-capture", "source", "ok" if len(on_yahoo) * 5 <= max(ok, 1) else "warn",
