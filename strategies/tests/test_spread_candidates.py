@@ -85,15 +85,29 @@ def test_an_ibkr_row_replaces_a_yahoo_row_for_the_same_strike():
     assert cap == CAP and chains[EXP][92.0]["source"] == "g3_chain"
 
 
-def test_trend_of_states_the_position_against_each_average():
-    import numpy as np
+def test_trend_of_names_five_states_and_gives_the_reason():
     up = C.trend_of(np.linspace(50, 100, 260))
-    assert up["label"] == "up" and up["vs_50d_pct"] > 0 and up["vs_200d_pct"] > 0
+    assert up["label"] == "up" and up["slope_50d_pct"] > 0 and up["reason"].startswith("Up:")
     down = C.trend_of(np.linspace(100, 50, 260))
-    assert down["label"] == "down" and down["ret_20d_pct"] < 0
-    mixed = C.trend_of(np.concatenate([np.linspace(50, 100, 230), np.linspace(99, 85, 30)]))
-    assert mixed["label"] == "mixed"          # under the 50-day, still over the 200-day
-    assert C.trend_of(np.ones(100)) is None   # under 200 bars: no trend claimed
+    assert down["label"] == "down" and down["slope_50d_pct"] < 0 and down["ret_20d_pct"] < 0
+    # a long fall, then a rally that clears the 20-day but not the 50- or 200-day
+    bounce = C.trend_of(np.concatenate([np.linspace(150, 50, 250), np.linspace(51, 55, 12)]))
+    assert bounce["label"] == "bounce" and bounce["name"] == "Bounce in downtrend" and bounce["vs_20d_pct"] > 0
+    # a long rise, then a dip under the 20-day that is still well over a rising 200-day
+    pull = C.trend_of(np.concatenate([np.linspace(50, 100, 250), np.linspace(99, 92, 8)]))
+    assert pull["label"] == "pullback" and pull["slope_200d_pct"] > 0
+    # flat, then 1% under the 200-day: noise, not a downtrend
+    flat = np.full(260, 100.0); flat[-1] = 99.0
+    assert C.trend_of(flat)["label"] == "neutral"
+    assert C.trend_of(np.ones(210)) is None    # under 220 bars: no trend claimed
+
+
+def test_swings_compare_the_last_two_highs_and_lows():
+    x = np.arange(130)
+    falling = 100 - 0.2 * x + 5 * np.sin(x / 6.0)
+    assert C._swings(falling) == ("lower", "lower")
+    assert C._swings(falling[::-1].copy()) == ("higher", "higher")
+    assert C._swings(np.linspace(1, 2, 130)) == (None, None)
 
 
 def _row(margin, loss):
