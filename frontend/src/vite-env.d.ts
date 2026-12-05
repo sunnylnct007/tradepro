@@ -18,6 +18,9 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_MEASUREMENT_ID?: string;
 }
 
+/** Set at build time (vite.config.ts); matches /version.json of the same build. */
+declare const __BUILD_ID__: string;
+
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
