@@ -718,6 +718,54 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "spread_backtest_v1",
+   "date": "2026-12-04",
+   "title": "Support-range put spread — modelled prices",
+   "gatesFile": "strategies/SPREAD_BACKTEST_GATES_V1.md",
+   "gatesCommit": "b6a30252",
+   "question": "Does a bull put spread sold below a support range, on a pullback trigger, earn more than its break-even over 20 years?",
+   "prediction": "Pass mark set before the run: credit >= 1.5x break-even in both halves, edge > 0, and the trigger beats random days.",
+   "headline": "1,081 trades: credit 7.6% of width vs break-even 12.4%; edge -4.8% (t -13). The trigger did no better than random days.",
+   "verdict": "FAIL",
+   "why": "The strike below support collected too little, and the support stop bought back trades never in danger. Modelled from realised vol, so premiums are understated; the trigger result does not depend on that."
+  },
+  {
+   "id": "spread_backtest_v2",
+   "date": "2026-12-04",
+   "title": "Put spread — strike x stop grid (15 cells)",
+   "gatesFile": "strategies/SPREAD_BACKTEST_GATES_V2.md",
+   "gatesCommit": "5440828e",
+   "question": "Does any short-strike placement (delta 20/30, support, credit 15/20% of width) with any stop (support, strike, none) pass?",
+   "prediction": "V1 criteria plus edge t >= 2.0 because 15 cells are tried.",
+   "headline": "15/15 FAIL. Best cell (credit >= 20% of width, no stop) reached 0.87x break-even. The stop choice moved results more than the strike choice.",
+   "verdict": "FAIL",
+   "why": "Same modelled-price limit as V1; the ranking says no stop beats any stop, and the entry trigger stays within 1.5% of random days."
+  },
+  {
+   "id": "spread_real_chain_v1",
+   "date": "2026-12-04",
+   "title": "Put spreads on TradePro's captured chains",
+   "gatesFile": "strategies/SPREAD_REAL_CHAIN_GATES_V1.md",
+   "gatesCommit": "5440828e",
+   "question": "Do real captured credits (30-45 DTE, 18 names) clear 1.5x the 20-year break-even?",
+   "prediction": "Credit at mid >= 1.5x break-even in full history and both halves, edge > 0, n >= 20.",
+   "headline": "PASS at mid: 1.75-1.96x break-even. At natural fills 1.26-1.50x. Expired trades lost in 3 of 4 placements (d20 +5.8%).",
+   "verdict": "PASS at mid — thin evidence",
+   "why": "One autumn, about four independent expiries; the pass depends on mid fills and on a high-volatility period (similar-vol break-even gives 1.63-1.73x)."
+  },
+  {
+   "id": "ivhv_index_spreads_v1",
+   "date": "2026-12-05",
+   "title": "IV/HV >= 1.15 filter — SPY/QQQ put spreads, VIX/VXN as implied vol, 2006-2026",
+   "gatesFile": "strategies/IVHV_INDEX_SPREADS_GATES_V1.md",
+   "gatesCommit": "438f7fe7",
+   "question": "Do put spreads opened when implied vol is >= 1.15x realised vol beat those opened below it, across 2008, 2020 and 2022?",
+   "prediction": "For SPY and QQQ, flat and skewed pricing: HIGH mean > 0, HIGH > LOW in both halves, monthly-block t >= 2.0, worst year of HIGH no worse than ALL.",
+   "headline": "FAIL: HIGH beat LOW by ~1 pt of width (SPY) and ~0.7 (QQQ), t ~1.0. Filtered worst year 2008 -63% vs unfiltered worst -41% (SPY). Spreads held to expiry made +3-5% of width with or without the filter; the 30-day-low stop was the worst exit in all 16 cells.",
+   "verdict": "FAIL — keep IV/HV as a ranking input, not a hard rule",
+   "why": "In a sell-off implied and realised vol rise together, so the ratio does not keep you out of the bad year. Index only; credits modelled from real implied vol."
   }
  ]
 }
