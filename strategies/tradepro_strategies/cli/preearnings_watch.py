@@ -297,11 +297,43 @@ def _capture_window(as_of):
     return min(90, max(4, (_dt.date.today() - _dt.date.fromisoformat(as_of)).days + 4))
 
 
+def source_mix(legs: list[dict]) -> dict:
+    """Rows per source on one capture day, with how many carry a two-sided
+    quote. `g3_chain` = IBKR, `yfinance_chain` = Yahoo. Measured, never
+    assumed: the label this replaced said "mostly IBKR" and was wrong."""
+    out: dict = {}
+    for x in legs:
+        src = str(x.get("source") or "unknown")
+        d = out.setdefault(src, {"rows": 0, "with_bid_ask": 0})
+        d["rows"] += 1
+        if x.get("bid") and x.get("ask"):
+            d["with_bid_ask"] += 1
+    return out
+
+
+def source_mix_note(mix: dict | None) -> str:
+    """One line naming the measured mix, e.g. "IBKR 53 rows · Yahoo 17 rows"."""
+    if not mix:
+        return "source mix unknown (no legs on the capture day used)"
+    names = {"g3_chain": "IBKR", "yfinance_chain": "Yahoo"}
+    total = sum(v["rows"] for v in mix.values()) or 1
+    parts = [f"{names.get(k, k)} {v['rows']} rows ({v['with_bid_ask']} with bid/ask)"
+             for k, v in sorted(mix.items(), key=lambda kv: -kv[1]["rows"])]
+    top = max(mix.items(), key=lambda kv: kv[1]["rows"])
+    lead = names.get(top[0], top[0])
+    share = top[1]["rows"] / total
+    head = f"mostly {lead}" if share >= 0.6 else "mixed sources"
+    return f"{head}: " + " · ".join(parts)
+
+
 def _options_context(base, token, sym, print_date, as_of=None):
     """§13/§7: how the market is PLACING it — context, never direction.
 
-    Reads the chain the capture lane already stores daily (option_quote_daily,
-    mostly ibkr_web-sourced). Computes the numbers the spec's valid-uses list
+    Reads the chain the capture lane already stores daily (option_quote_daily).
+    The source mix of the day used is MEASURED and returned as `source_mix` —
+    it used to be described as "mostly IBKR", which was false: on 4 Dec 2026
+    most rows were Yahoo (`yfinance_chain`), at about twice IBKR's bid/ask
+    width. Computes the numbers the spec's valid-uses list
     names: ATM IV on a pre-print expiry vs one CROSSING the print (the event
     premium), the crossing straddle's implied move, put/call OI ratio and the
     top OI strikes near spot. The forbidden-conclusions list applies: these
@@ -418,6 +450,7 @@ def _options_context(base, token, sym, print_date, as_of=None):
             "risk_reversal_near": rr(near_exp) if near_exp else None,
             "risk_reversal_cross": rr(cross[0]) if cross else None,
             "status": "CONTEXT_AVAILABLE", "capture_date": cap, "spot": spot,
+            "source_mix": source_mix(legs),
             "atm_iv_pre": iv_pre, "pre_expiry": (pre[-1] if pre else None),
             "atm_iv_cross": iv_cross, "cross_expiry": (cross[0] if cross else None),
             "event_iv_premium": (round(iv_cross - iv_pre, 4)

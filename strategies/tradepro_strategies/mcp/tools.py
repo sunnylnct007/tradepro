@@ -5609,8 +5609,12 @@ def get_option_chain_context(symbol: str, anchor_date: str | None = None) -> dic
     out["anchor_date"] = anchor_date or anchor
     out["anchor_meaning"] = ("chain as captured on or before this date" if as_of
                              else "print date for the event premium")
-    out["note"] = ("captured daily by the chain lane (mostly ibkr-sourced); "
-                   "large OI is positioning context, not support/resistance")
+    from ..cli.preearnings_watch import source_mix_note
+    # MEASURED, NOT ASSUMED (5 Dec 2026): this said "mostly ibkr-sourced" for
+    # every symbol; most rows were in fact Yahoo, at ~2x IBKR's bid/ask width.
+    out["note"] = (f"captured daily by the chain lane — {source_mix_note(out.get('source_mix'))}; "
+                   "Yahoo bid/ask runs about twice IBKR's width. Large OI is "
+                   "positioning context, not support/resistance")
     return out
 
 

@@ -266,6 +266,77 @@ def _bs_delta(spot: float, strike: float, dte_days: int, iv: float,
     except (ValueError, ZeroDivisionError):
         return None
 
+#: Settings-kv list of extra names to capture, owner-editable without a
+#: deploy. Names come from spread_check / income work on names outside every
+#: other list (S, NTSK and DOCU had NO captured chain on 4 Dec 2026).
+EXTRA_SYMBOLS_KEY = "option_capture_extra_symbols"
+
+
+def _income_universe(*, kv=None, settings=None, leaders=None) -> tuple[list[str], str]:
+    """The names the income scan judges, plus the owner's extra list.
+
+    WHY (5 Dec 2026). This lane walked the wheel sleeve and the watch list
+    only. The income scan reads LIVE IBKR chains and stores nothing, so any
+    income name outside the sleeve built no history at all — and the sleeve
+    was capped at the 100 largest names on 28 Oct (#331), which is the day
+    NET, BMY and MRNA stopped being captured. Nothing broke; they fell off
+    the list. Without history there is no real-chain test of a name and
+    `spread_check` has nothing to compare against.
+
+    Order: the income seed, its index symbols, today's sector leaders (when
+    the owner switch is on), then the extra list. Each source is fail-soft —
+    a dead settings read must not cost the wheel walk — and the note says
+    which ones were read, so a missing source is visible in the log.
+
+    `kv`, `settings`, `leaders` are injectable for tests.
+    """
+    names: list[str] = []
+    parts: list[str] = []
+
+    def add(src: str, xs) -> None:
+        got = [str(x).strip().upper() for x in (xs or []) if str(x).strip()]
+        new = [x for x in got if x not in names]
+        names.extend(new)
+        parts.append(f"{src} {len(new)}")
+
+    base = token = None
+    if kv is None or settings is None or leaders is None:
+        try:
+            from .push_to_api import load_credentials
+            base, token = load_credentials()
+        except Exception as exc:  # noqa: BLE001
+            return [], f"NOT READ (no credentials: {str(exc)[:60]}) — wheel and watch names only"
+    try:
+        if settings is None:
+            from ..income_spreads import settings as _settings
+            settings = _settings(base, token)
+        add("seed", settings.get("single_name_seed"))
+        add("index", settings.get("index_symbols"))
+    except Exception as exc:  # noqa: BLE001
+        parts.append(f"income settings NOT READ ({str(exc)[:60]})")
+        settings = settings or {}
+    try:
+        if leaders is None:
+            from ..income_spreads import sector_leader_names
+            leaders = [n for n, _, _ in sector_leader_names(base, token, settings, set(names))]
+        add("sector leaders", leaders)
+    except Exception as exc:  # noqa: BLE001
+        parts.append(f"sector leaders NOT READ ({str(exc)[:60]})")
+    try:
+        if kv is None:
+            from ..income_spreads import _kv_get
+            extra = _kv_get(base, token, EXTRA_SYMBOLS_KEY)
+        else:
+            extra = kv(EXTRA_SYMBOLS_KEY)
+        if isinstance(extra, str):
+            import json as _json
+            extra = _json.loads(extra)
+        add(f"extra ({EXTRA_SYMBOLS_KEY})", extra if isinstance(extra, list) else [])
+    except Exception as exc:  # noqa: BLE001
+        parts.append(f"{EXTRA_SYMBOLS_KEY} NOT READ ({str(exc)[:60]})")
+    return names, f"{len(names)} names: " + ", ".join(parts)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--symbols", help="comma list (default: the wheel universe)")
@@ -296,11 +367,15 @@ def main() -> int:
               "will capture properly. Override with --force.", flush=True)
         return 2
 
+    income_syms: list[str] = []
     if args.symbols:
         syms = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
     else:
         from .options_screen import DEFAULT_UNIVERSE
-        syms = list(DEFAULT_UNIVERSE)
+        # INCOME NAMES FIRST (5 Dec 2026). See _income_universe.
+        income_syms, income_note = _income_universe()
+        print(f"income names — {income_note}", flush=True)
+        syms = list(income_syms) + [x for x in DEFAULT_UNIVERSE if x not in income_syms]
         # The watch framework's symbols ride along — its options context
         # (IV/HV, risk reversal, event premium) is only as good as this
         # capture, and SNDK had NO chain at all until this line.
