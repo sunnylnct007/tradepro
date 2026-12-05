@@ -53,7 +53,7 @@ rulebook mean − engine mean in months holding both; t = mean / (sd/√months).
   BOTH SPY and QQQ under BOTH flat and skewed pricing.
 - It stays as the engine has it if it grades ENGINE BETTER for both symbols.
 - Otherwise NO DIFFERENCE: the engine keeps its rule, and the choice is the
-  owner's, with these numbers in front of him/her.
+  owner's, made with these numbers.
 
 ## Limits
 
