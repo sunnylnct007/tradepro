@@ -39,6 +39,39 @@ public class OptionUnderlyingChoiceTest
         Assert.NotEqual(54927692L, conId);
     }
 
+    // 5 Dec 2026: "STX" — the Euro STOXX 50 index on EUREX has options and is
+    // listed first; Seagate on NASDAQ is the one meant.
+    private const string StxSearch = """
+    [
+      {"conid":4221510,"symbol":"STX","description":"EUREX","companyName":"STOXX50",
+       "sections":[{"secType":"IND"},{"secType":"OPT","months":"DEC26;JAN27"}]},
+      {"conid":491932113,"symbol":"STX","description":"NASDAQ","companyName":"SEAGATE TECHNOLOGY HOLDINGS",
+       "sections":[{"secType":"STK"},{"secType":"OPT","months":"DEC26;JAN27;MAR27"}]}
+    ]
+    """;
+
+    [Fact]
+    public void AUsListingWithOptionsBeatsAForeignOneRankedFirst()
+    {
+        var (conId, months) = IBKRResponseParser.ParseOptionMonths(StxSearch);
+        Assert.Equal(491932113L, conId);
+        Assert.Contains("MAR27", months);
+    }
+
+    [Fact]
+    public void AForeignUnderlyingIsStillChosenWhenNoUsListingHasOptions()
+    {
+        const string onlyForeign = """
+        [
+          {"conid":4221510,"symbol":"ESTX50","description":"EUREX",
+           "sections":[{"secType":"IND"},{"secType":"OPT","months":"DEC26"}]},
+          {"conid":999,"symbol":"ESTX50","description":"NYSE","sections":[{"secType":"STK"}]}
+        ]
+        """;
+        var (conId, _) = IBKRResponseParser.ParseOptionMonths(onlyForeign);
+        Assert.Equal(4221510L, conId);
+    }
+
     [Fact]
     public void WhenNothingHasOptionsTheErrorStillNamesAContract()
     {

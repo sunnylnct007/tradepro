@@ -410,7 +410,14 @@ public static class IBKRResponseParser
         //
         // Keep the first row as a FALLBACK so the error can still name a conid,
         // but prefer any row that actually lists option months.
+        //
+        // AND A US LISTING BEATS A FOREIGN ONE WITH THE SAME TICKER (5 Dec 2026).
+        // "STX" returned the Euro STOXX 50 index on EUREX (it has options) ahead
+        // of Seagate on NASDAQ, so spread_check priced Seagate strikes against
+        // the index chain and reported "no live credit". ParseConidSearch has
+        // had this venue preference since 22 Aug; this parser never got it.
         long? fallbackConId = null;
+        (long ConId, List<string> Months)? firstWithOptions = null;
         foreach (var m in root.EnumerateArray())
         {
             if (m.ValueKind != JsonValueKind.Object) continue;
@@ -440,9 +447,15 @@ public static class IBKRResponseParser
                 if (!string.IsNullOrWhiteSpace(flat))
                     months.AddRange(flat.Split(';', StringSplitOptions.RemoveEmptyEntries));
             }
-            if (months.Count > 0) return (conId, months);
+            if (months.Count > 0)
+            {
+                var venue = Str(m, "description");
+                if (venue is not null && _usVenues.Contains(venue)) return (conId, months);
+                firstWithOptions ??= (conId.Value, months);
+            }
             fallbackConId ??= conId;
         }
+        if (firstWithOptions is not null) return (firstWithOptions.Value.ConId, firstWithOptions.Value.Months);
         // Nothing in the results lists an option month. Report the first conid
         // so the caller can say WHICH contract it looked at -- an error naming
         // no instrument is what made this take five sessions to find.
