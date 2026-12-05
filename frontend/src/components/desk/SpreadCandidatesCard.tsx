@@ -23,6 +23,7 @@ type Trend = { label: "up" | "pullback" | "neutral" | "bounce" | "down" | "mixed
   slope_50d_pct?: number; slope_200d_pct?: number; vs_20d_pct?: number; vs_50d_pct?: number; vs_200d_pct?: number;
   ret_20d_pct?: number; etf?: string; etf_source?: string; bars_as_of?: string };
 type Cand = {
+  side?: "P" | "C"; timing?: string;
   trend?: Trend | null; sector?: Trend | null;
   short_mid?: number; long_mid?: number; short_iv?: number | null; long_iv?: number | null;
   symbol: string; expiry: string; dte: number; short_strike: number; long_strike: number; width: number;
@@ -41,7 +42,9 @@ type Choice = Omit<Cand, "symbol" | "spot" | "trend" | "sector" | "capture_date"
 type Art = {
   as_of_utc: string; last_settled_session: string | null; chain_capture_dates: string[];
   rule: { default_max_loss_gbp?: number; expectancy_multiple: number; min_credit_share: number; min_credit_usd: number; max_loss_gbp: number };
-  coverage: { names: number; candidates: number; not_shown: Record<string, number> };
+  coverage: { names: number; candidates: number; put_candidates?: number; call_candidates?: number;
+    not_shown: Record<string, number>; not_shown_calls?: Record<string, number> };
+  not_shown_calls?: Array<{ symbol: string; kind: string; not_shown: string }>;
   market?: Trend | null;
   candidates: Cand[]; not_shown: Array<{ symbol: string; kind: string; not_shown: string }>;
   placed_orders: number;
@@ -54,7 +57,7 @@ const KIND: Record<string, string> = {
   none_pass: "no spread passes the price rule", no_chain: "no option chain captured",
   stale_chain: "chain older than the last session", no_quotes: "no put quoted both sides",
   quotes_too_wide: "quotes too wide to trust", open_interest_too_low: "open interest under 100 on every short strike", no_expiry: "no expiry 14–60 days out",
-  no_history: "under a year of bars", error: "error",
+  no_history: "under a year of bars", error: "error", call_timing: "not at resistance after a rally",
 };
 const BAD = "#f85149";
 const TREND_COL: Record<string, string> = { up: OK, pullback: OK, neutral: "var(--text-dim)", bounce: WARN, down: BAD, mixed: WARN };
@@ -77,24 +80,28 @@ function TrendCell({ t, name }: { t?: Trend | null; name?: string }) {
  *  the stored quotes' implied volatility, held constant), not a quote. */
 function WhatIf({ c }: { c: Cand }) {
   const t0 = c.dte / 365;
+  const call = c.side === "C";
+  const kind = call ? "call" : "put";
   const iv = (stored: number | null | undefined, mid: number | undefined, k: number) => {
     if (stored && stored > 0.03 && stored < 5) return stored;
-    return mid ? impliedVol("put", mid, c.spot, k, t0) : null;
+    return mid ? impliedVol(kind, mid, c.spot, k, t0) : null;
   };
   const vs = iv(c.short_iv, c.short_mid, c.short_strike), vl = iv(c.long_iv, c.long_mid, c.long_strike);
   if (!vs || !vl) return <div style={{ color: "var(--text-muted)" }}>No implied volatility on the stored quotes — the what-if table cannot be modelled.</div>;
   const days = [...new Set([0, Math.min(7, c.dte), Math.round(c.dte / 2), c.dte])];
-  const be = c.short_strike - c.credit_mid;
+  const be = call ? c.short_strike + c.credit_mid : c.short_strike - c.credit_mid;
   const levels: Array<[string, number]> = [
-    ["+5%", c.spot * 1.05], ["today's price", c.spot], ["−5%", c.spot * 0.95], ["−10%", c.spot * 0.90],
+    ...(call ? [["+10%", c.spot * 1.10], ["+5%", c.spot * 1.05], ["today's price", c.spot], ["−5%", c.spot * 0.95]] as Array<[string, number]>
+             : [["+5%", c.spot * 1.05], ["today's price", c.spot], ["−5%", c.spot * 0.95], ["−10%", c.spot * 0.90]] as Array<[string, number]>),
     ["short strike", c.short_strike], ["break-even", be], ["long strike", c.long_strike],
   ];
   levels.sort((a, b) => b[1] - a[1]);
   const pnl = (s: number, d: number) => {
     const t = Math.max((c.dte - d) / 365, 0);
     const val = t <= 0
-      ? Math.max(c.short_strike - s, 0) - Math.max(c.long_strike - s, 0)
-      : bsPrice("put", s, c.short_strike, t, vs) - bsPrice("put", s, c.long_strike, t, vl);
+      ? (call ? Math.max(s - c.short_strike, 0) - Math.max(s - c.long_strike, 0)
+              : Math.max(c.short_strike - s, 0) - Math.max(c.long_strike - s, 0))
+      : bsPrice(kind, s, c.short_strike, t, vs) - bsPrice(kind, s, c.long_strike, t, vl);
     return (c.credit_mid - val) * 100;
   };
   const cell = { padding: "2px 10px", textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const };
@@ -117,7 +124,7 @@ function WhatIf({ c }: { c: Cand }) {
       </table>
       <div style={{ color: "var(--text-muted)" }}>
         Model estimate: Black-Scholes at the stored quotes' implied volatility ({pct(vs)} short, {pct(vl)} long), held constant.
-        In a real fall volatility rises, so losses before expiry would be larger than shown. The expiry column is exact.
+        {call ? "Volatility can change on a sharp move, so values before expiry are estimates." : "In a real fall volatility rises, so losses before expiry would be larger than shown."} The expiry column is exact.
       </div>
     </div>
   );
@@ -156,10 +163,11 @@ function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
   return (
     <div>
       <div style={{ fontSize: 13.5 }}>
-        <b>Sell the {c.short_strike} put, buy the {c.long_strike} put</b>, expiring {day(c.expiry)} ({c.dte} days).
+        <b>Sell the {c.short_strike} {c.side === "C" ? "call" : "put"}, buy the {c.long_strike} {c.side === "C" ? "call" : "put"}</b>, expiring {day(c.expiry)} ({c.dte} days).
         Collect about <b>${c.credit_mid.toFixed(2)}</b> a share ({usd(c.credit_mid * 100)} a contract) at the mid;
         the most it can lose is <b>{usd(c.max_loss_usd)}</b> (£{c.max_loss_gbp.toLocaleString()}).
-        The stock is {c.spot}; the short strike is {c.short_distance_pct}% below it.
+        The stock is {c.spot}; the short strike is {c.short_distance_pct}% {c.side === "C" ? "above" : "below"} it.
+        {c.timing && <> Timing: {c.timing} (a stated condition, not a tested signal).</>}
       </div>
       {(c.trend?.reason || c.sector?.reason) && (
         <div style={{ color: "var(--text-dim)", marginTop: 2 }}>
@@ -215,7 +223,7 @@ function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
             <tbody>
               {others.map((x) => { const on = x.short_strike === c.short_strike && x.long_strike === c.long_strike && x.expiry === c.expiry; return (
                 <tr key={`${x.expiry}-${x.short_strike}-${x.long_strike}`} style={{ fontWeight: on ? 700 : 400 }}>
-                  <td style={cell}>{x.short_strike}/{x.long_strike}P</td><td style={cell}>{day(x.expiry)}</td>
+                  <td style={cell}>{x.short_strike}/{x.long_strike}{x.side ?? "P"}</td><td style={cell}>{day(x.expiry)}</td>
                   <td style={cell}>${x.credit_mid.toFixed(2)}</td><td style={cell}>{pct(x.credit_share_of_width)}</td>
                   <td style={cell}>{x.margin_over_breakeven}×</td><td style={cell}>£{x.max_loss_gbp.toLocaleString()}</td>
                   <td style={cell}>{x.warnings.length}</td>
@@ -256,7 +264,7 @@ export function SpreadCandidatesCard() {
   }, []);
 
   const frame = { border: "1px solid var(--border)", borderRadius: 8, padding: "12px 14px", marginBottom: 16 };
-  const title = <b style={{ fontSize: 15 }}>Put spread candidates — your price rule, every captured chain (no orders)</b>;
+  const title = <b style={{ fontSize: 15 }}>Credit spread candidates, puts and calls — your price rule, every captured chain (no orders)</b>;
   if (!a) return <div style={frame}>{title}<div style={{ fontSize: 12.5, color: "var(--text-dim)", marginTop: 4 }}>{err ?? "Loading…"}</div></div>;
 
   const cap = a.chain_capture_dates.length ? a.chain_capture_dates[a.chain_capture_dates.length - 1] : null;
@@ -266,7 +274,8 @@ export function SpreadCandidatesCard() {
   const typed = Number(budgetIn);
   const dflt = Math.min(a.rule.default_max_loss_gbp ?? capGbp, capGbp);
   const budget = budgetIn.trim() && Number.isFinite(typed) && typed > 0 ? Math.min(typed, capGbp) : dflt;
-  const tops = new Map(a.candidates.map((c) => [c.symbol, c]));
+  const idOf = (c: Cand) => `${c.symbol}-${c.side ?? "P"}`;
+  const tops = new Map(a.candidates.map((c) => [idOf(c), c]));
   const picked = a.candidates.map((c) => pickWithin(c, budget)).filter((c): c is Cand => c !== null);
   picked.sort((x, y) => x.warnings.length - y.warnings.length || y.margin_over_breakeven - x.margin_over_breakeven);
   const overBudget = a.candidates.length - picked.length;
@@ -286,7 +295,9 @@ export function SpreadCandidatesCard() {
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>
         One spread per name — the one with the highest credit ÷ break-even, not the largest credit — whose credit is at least {a.rule.expectancy_multiple}× what that distance has cost
         on that stock (full history and each half), at least {pct(a.rule.min_credit_share)} of width and ${a.rule.min_credit_usd.toFixed(2)},
-        with max loss within £{a.rule.max_loss_gbp.toLocaleString()}. {a.coverage.candidates} of {a.coverage.names} names pass.
+        with max loss within £{a.rule.max_loss_gbp.toLocaleString()}. {a.coverage.put_candidates ?? a.coverage.candidates} of {a.coverage.names} names pass on the put side.
+        Call spreads are listed only when the price has rallied to within 2% under its 20- or 50-day average
+        ({a.coverage.call_candidates ?? 0} today{a.coverage.not_shown_calls?.call_timing != null ? `; ${a.coverage.not_shown_calls.call_timing} names are not at that point` : ""}) — your stated timing, not a tested signal.
         A pair is left out when its bid/ask credit is under half its mid or the short strike has open interest under 100.
         Warnings do not block — they are yours to judge. Stored quotes, not live: confirm a row in the session before placing.
         Click a row for its price chart, its sector, and what the spread would be worth if the stock moves.
@@ -319,10 +330,10 @@ export function SpreadCandidatesCard() {
           <table style={{ borderCollapse: "collapse", width: "100%" }}>
             <thead>
               <tr style={{ borderBottom: "1px solid var(--border)" }}>
-                <th style={th}>Name</th>
+                <th style={th}>Name</th><th style={th} title="P = put credit spread below the price; C = call credit spread above it">Side</th>
                 <th style={th} title="Close vs its 50-day / 200-day average">Stock trend</th>
                 <th style={th} title="The stock's sector ETF: close vs its 50-day / 200-day average">Sector trend</th>
-                <th style={th}>Spread</th><th style={th}>Below price</th>
+                <th style={th}>Spread</th><th style={th} title="Puts: short strike below the price. Calls: above it.">From price</th>
                 <th style={th}>Credit (mid / bid-ask)</th><th style={th}>Of width</th>
                 <th style={th}>Break-even</th><th style={th} title="Credit as a share of width ÷ the average historical loss at this distance. The list and the pair per name are ranked by this.">Credit ÷ break-even</th><th style={th}>Max loss</th>
                 <th style={th}>Quotes</th><th style={th}>Warnings</th>
@@ -330,14 +341,15 @@ export function SpreadCandidatesCard() {
             </thead>
             <tbody>
               {rows.map((c) => (
-                <Fragment key={c.symbol}>
+                <Fragment key={idOf(c)}>
                   <tr style={{ borderBottom: "1px solid var(--border)", cursor: "pointer" }}
-                      onClick={() => setOpen(open === c.symbol ? null : c.symbol)}>
+                      onClick={() => setOpen(open === idOf(c) ? null : idOf(c))}>
                     <td style={{ ...td, fontWeight: 700, color: "var(--accent, #58a6ff)" }} title="Open the price chart and the what-if table">{c.symbol}</td>
+                    <td style={{ ...td, fontWeight: 700, color: c.side === "C" ? WARN : "inherit" }}>{c.side === "C" ? "Call" : "Put"}</td>
                     <td style={td}><TrendCell t={c.trend} /></td>
                     <td style={td}><TrendCell t={c.sector} name={c.sector?.etf} /></td>
-                    <td style={td}>{c.short_strike}/{c.long_strike}P · {day(c.expiry)} ({c.dte}d)</td>
-                    <td style={td}>{c.short_distance_pct}% <span style={{ color: "var(--text-muted)" }}>of {c.spot}</span></td>
+                    <td style={td}>{c.short_strike}/{c.long_strike}{c.side ?? "P"} · {day(c.expiry)} ({c.dte}d)</td>
+                    <td style={td}>{c.side === "C" ? "+" : "−"}{c.short_distance_pct}% <span style={{ color: "var(--text-muted)" }}>of {c.spot}</span></td>
                     <td style={td}>${c.credit_mid.toFixed(2)} / ${c.credit_natural.toFixed(2)}</td>
                     <td style={td}>{pct(c.credit_share_of_width)}</td>
                     <td style={td}>{pct(c.breakeven_share_of_width, 1)}</td>
@@ -345,13 +357,13 @@ export function SpreadCandidatesCard() {
                     <td style={td}>£{c.max_loss_gbp.toLocaleString()}</td>
                     <td style={{ ...td, color: c.quote_source === "IBKR" ? "inherit" : WARN }}>{c.quote_source}</td>
                     <td style={{ ...td, color: c.warnings.length ? WARN : OK }}>
-                      {c.warnings.length === 0 ? "none" : `${c.warnings.length} ${open === c.symbol ? "▾" : "▸"}`}
+                      {c.warnings.length === 0 ? "none" : `${c.warnings.length} ${open === idOf(c) ? "▾" : "▸"}`}
                     </td>
                   </tr>
-                  {open === c.symbol && (
+                  {open === idOf(c) && (
                     <tr style={{ borderBottom: "1px solid var(--border)" }}>
-                      <td colSpan={12} style={{ padding: "6px 10px 10px 24px", fontSize: 12, lineHeight: 1.6 }}>
-                        <Detail c={c} top={tops.get(c.symbol) ?? c} budget={budget} />
+                      <td colSpan={13} style={{ padding: "6px 10px 10px 24px", fontSize: 12, lineHeight: 1.6 }}>
+                        <Detail c={c} top={tops.get(idOf(c)) ?? c} budget={budget} />
                       </td>
                     </tr>
                   )}

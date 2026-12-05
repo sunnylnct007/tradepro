@@ -49,16 +49,16 @@ def _two_sided(q: dict) -> bool:
     return b is not None and a is not None and float(b) > 0 and float(a) >= float(b)
 
 
-def latest_put_chains(quotes: list[dict]) -> tuple[str | None, dict[str, dict[float, dict]]]:
-    """(latest capture date, {expiry: {strike: quote}}) for two-sided puts.
-    An IBKR row replaces a Yahoo row for the same strike."""
+def latest_put_chains(quotes: list[dict], right: str = "P") -> tuple[str | None, dict[str, dict[float, dict]]]:
+    """(latest capture date, {expiry: {strike: quote}}) for two-sided puts
+    (or calls, right="C"). An IBKR row replaces a Yahoo row for the same strike."""
     days = [str(q.get("capture_date"))[:10] for q in quotes if q.get("capture_date")]
     if not days:
         return None, {}
     last = max(days)
     out: dict[str, dict[float, dict]] = {}
     for q in quotes:
-        if str(q.get("capture_date"))[:10] != last or str(q.get("right")).upper() != "P" or not _two_sided(q):
+        if str(q.get("capture_date"))[:10] != last or str(q.get("right")).upper() != right or not _two_sided(q):
             continue
         e, k = str(q.get("expiry"))[:10], float(q["strike"])
         cur = out.setdefault(e, {}).get(k)
@@ -72,8 +72,11 @@ def _margin(ctw: float, parts: list[float]) -> float:
 
 
 def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dict[str, dict[float, dict]],
-                 as_of: date, rule: dict, fx: float) -> tuple[list[dict], dict | None, dict[str, int]]:
-    """Every passing put spread, best first, and the nearest miss when none pass."""
+                 as_of: date, rule: dict, fx: float, right: str = "P") -> tuple[list[dict], dict | None, dict[str, int]]:
+    """Every passing credit spread on one side, best first, and the nearest miss
+    when none pass. right="P": short put below the close, long put lower.
+    right="C": short call above the close, long call higher."""
+    sign = 1.0 if right == "P" else -1.0
     spot = float(c[-1])
     mid_i = len(c) // 2
     passing: list[dict] = []
@@ -86,12 +89,12 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
         sess = SC.sessions_between(as_of, date.fromisoformat(expiry))
         strikes = sorted(legs)
         for ks in strikes:
-            sd = (spot - ks) / spot
+            sd = sign * (spot - ks) / spot
             if not MIN_DIST <= sd <= MAX_DIST:
                 continue
-            lower = [k for k in strikes if k < ks][-MAX_LONGS:]
-            for kl in lower:
-                width = ks - kl
+            further = [k for k in strikes if k < ks][-MAX_LONGS:] if right == "P" else [k for k in strikes if k > ks][:MAX_LONGS]
+            for kl in further:
+                width = abs(ks - kl)
                 sh, lg = legs[ks], legs[kl]
                 mid = (float(sh["bid"]) + float(sh["ask"])) / 2 - (float(lg["bid"]) + float(lg["ask"])) / 2
                 if mid <= 0 or mid >= width:
@@ -115,20 +118,20 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
                     skipped["open_interest_under_min"] += 1
                     continue
                 ctw = mid / width
-                ld = (spot - kl) / spot
-                full = SC.history_odds(c, h, l, right="P", short_dist=sd, long_dist=ld, sessions=sess)
+                ld = sign * (spot - kl) / spot
+                full = SC.history_odds(c, h, l, right=right, short_dist=sd, long_dist=ld, sessions=sess)
                 if not full.get("n"):
                     continue
                 loss = full.pop("_loss")
                 halves = []
                 for a, b in ((0, mid_i), (mid_i, len(c))):
-                    hh = SC.history_odds(c[a:b], h[a:b], l[a:b], right="P", short_dist=sd, long_dist=ld, sessions=sess)
+                    hh = SC.history_odds(c[a:b], h[a:b], l[a:b], right=right, short_dist=sd, long_dist=ld, sessions=sess)
                     hh.pop("_loss", None)
                     hh.update({"from": str(index[a])[:10], "to": str(index[b - 1])[:10]})
                     halves.append(hh)
                 v, why = SC.verdict(ctw, full, halves, width=width, rule=rule, fx_gbp_per_usd=fx)
                 bes = [float(x["avg_loss_share_of_width"]) for x in [full, *halves] if x.get("n")]
-                row = {"expiry": expiry, "dte": dte, "sessions_to_expiry": sess,
+                row = {"side": right, "expiry": expiry, "dte": dte, "sessions_to_expiry": sess,
                        "short_strike": ks, "long_strike": kl, "width": round(width, 2),
                        "short_distance_pct": round(sd * 100, 1),
                        "credit_mid": round(mid, 2),
@@ -257,13 +260,46 @@ def trend_of(c: np.ndarray) -> dict | None:
             "ret_20d_pct": round((close / float(c[-21]) - 1) * 100, 1)}
 
 
+CALL_NEAR = 0.02                       # "at resistance": within 2% under the 20- or 50-day average
+
+
+def call_timing(c: np.ndarray) -> tuple[bool, str]:
+    """The owner's timing condition for selling a call spread (5 Dec 2026):
+    price has rallied INTO resistance — within 2% under its 20- or 50-day
+    average, with an up day or a 3-session bounce behind it. A stated
+    condition, NOT a tested signal. Marked resistance levels are not stored,
+    so only the two averages are used."""
+    if len(c) < 60:
+        return False, "under 60 bars"
+    close = float(c[-1])
+    near = []
+    for n in (20, 50):
+        gap = close / float(c[-n:].mean()) - 1
+        if -CALL_NEAR <= gap <= 0:
+            near.append(f"{abs(gap) * 100:.1f}% under its {n}-day average {float(c[-n:].mean()):.2f}")
+    up_day, bounce = close > float(c[-2]), close > float(c[-4])
+    if not near:
+        return False, "not within 2% under its 20- or 50-day average"
+    if not (up_day or bounce):
+        return False, f"{near[0]}, but no up day or 3-session bounce behind it"
+    return True, " and ".join(near) + (", after an up day" if up_day else ", after a 3-session bounce")
+
+
 def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, held: bool,
-                 next_earnings: str | None, earnings_basis: str | None, bars_as_of: str, capture_date: str) -> list[str]:
+                 next_earnings: str | None, earnings_basis: str | None, bars_as_of: str, capture_date: str,
+                 short_calls: bool = False) -> list[str]:
     w: list[str] = []
     close = float(c[-1])
-    below = [f"{n}-day average {float(c[-n:].mean()):.2f}" for n in (200, 50) if len(c) >= n and close < float(c[-n:].mean())]
-    if below:
-        w.append(f"trend: close {close:.2f} is below its " + " and its ".join(below))
+    if row.get("side") == "C":
+        t = trend_of(c)
+        if t and t["label"] in ("up", "pullback"):
+            w.append(f"trend: selling calls against the trend — {t['reason']}")
+        if short_calls:
+            w.append("short calls already in the live book on this name: this adds to the upside short exposure")
+    else:
+        below = [f"{n}-day average {float(c[-n:].mean()):.2f}" for n in (200, 50) if len(c) >= n and close < float(c[-n:].mean())]
+        if below:
+            w.append(f"trend: close {close:.2f} is below its " + " and its ".join(below))
     if next_earnings and next_earnings <= row["expiry"] and (earnings_basis or "").startswith("scheduled"):
         w.append(f"earnings inside the life: reports {next_earnings}, expiry {row['expiry']}")
     elif next_earnings is None and earnings_basis:
@@ -288,15 +324,19 @@ def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, he
 
 
 def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, rule: dict, fx: float,
-                 held: bool = False, earnings: tuple[str | None, str] | None = None) -> dict:
-    """One symbol → {"candidate": row} or {"not_shown": reason}. Pure: no I/O."""
-    cap, chains = latest_put_chains(quotes)
+                 held: bool = False, earnings: tuple[str | None, str] | None = None,
+                 right: str = "P", short_calls: bool = False) -> dict:
+    """One symbol, one side → {"candidate": row} or {"not_shown": reason}. Pure: no I/O.
+    right="C" lists a call spread only when `call_timing` holds."""
+    word = "put" if right == "P" else "call"
+    where = "below" if right == "P" else "above"
+    cap, chains = latest_put_chains(quotes, right)
     if cap is None:
         return {"symbol": sym, "not_shown": "no option chain captured", "kind": "no_chain"}
     if settled is not None and cap < settled.isoformat():
         return {"symbol": sym, "not_shown": f"chain last captured {cap}, before the last session {settled}", "kind": "stale_chain"}
     if not chains:
-        return {"symbol": sym, "not_shown": f"no put with both a bid and an ask in the {cap} capture", "kind": "no_quotes"}
+        return {"symbol": sym, "not_shown": f"no {word} with both a bid and an ask in the {cap} capture", "kind": "no_quotes"}
     if bars is None or len(bars) < 250:
         return {"symbol": sym, "not_shown": "under a year of settled daily bars", "kind": "no_history"}
     c = bars["close"].to_numpy(float)
@@ -305,7 +345,12 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
     if not in_window:
         return {"symbol": sym, "not_shown": f"no captured expiry {MIN_DTE}–{MAX_DTE} days out (held: {', '.join(sorted(chains))})",
                 "kind": "no_expiry"}
-    passing, near, skipped = best_spreads(c, h, l, bars.index, chains, date.fromisoformat(cap), rule, fx)
+    timing = None
+    if right == "C":
+        ok, timing = call_timing(c)
+        if not ok:
+            return {"symbol": sym, "kind": "call_timing", "not_shown": f"not at resistance after a rally: {timing}"}
+    passing, near, skipped = best_spreads(c, h, l, bars.index, chains, date.fromisoformat(cap), rule, fx, right)
     wide = skipped["no_credit_at_bid_ask"] + skipped["credit_at_bid_ask_under_half_mid"]
     thin = skipped["open_interest_under_min"]
     set_aside = (f"{wide} pair{'s' if wide != 1 else ''} whose bid/ask credit is under half the mid" if wide else "")
@@ -314,7 +359,7 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
     if not passing:
         if near is None and (wide or thin):
             return {"symbol": sym, "kind": "quotes_too_wide" if wide >= thin else "open_interest_too_low",
-                    "not_shown": f"every strike pair 3–25% below the close was set aside: {set_aside}"}
+                    "not_shown": f"every strike pair 3–25% {where} the close was set aside: {set_aside}"}
         if near and set_aside:
             near["set_aside"] = set_aside
         if near:
@@ -323,7 +368,7 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
                                   f"{near['expiry']}: credit {near['credit_share_of_width']:.0%} of width, "
                                   f"needs {near['required_share_of_width']:.0%}"
                                   + (f" (set aside: {set_aside})" if set_aside else ""))}
-        return {"symbol": sym, "kind": "none_pass", "not_shown": "no spread with a positive credit 3–25% below the close"}
+        return {"symbol": sym, "kind": "none_pass", "not_shown": f"no spread with a positive credit 3–25% {where} the close"}
     best = passing[0]
     losses = {id(p): p.pop("_loss") for p in passing}
     similar = SC.similar_vol_breakeven(c, losses[id(best)])
@@ -335,7 +380,7 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
         sim = SC.similar_vol_breakeven(c, losses[id(p)])
         ch = {**p, "similar_vol": {k: sim.get(k) for k in SIMILAR_KEYS}}
         ch["warnings"] = warnings_for(ch, c=c, similar=sim, multiple=multiple, held=held, next_earnings=nxt,
-                                      earnings_basis=basis, bars_as_of=bars_as_of, capture_date=cap)
+                                      earnings_basis=basis, bars_as_of=bars_as_of, capture_date=cap, short_calls=short_calls)
         choices.append(ch)
     best.update(symbol=sym, spot=round(float(c[-1]), 2), bars_as_of=bars_as_of,
                 history_from=str(bars.index[0])[:10], capture_date=cap,
@@ -352,7 +397,10 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
                 choices=choices)
     best["trend"] = trend_of(c)
     best["warnings"] = warnings_for(best, c=c, similar=similar, multiple=multiple, held=held,
-                                    next_earnings=nxt, earnings_basis=basis, bars_as_of=best["bars_as_of"], capture_date=cap)
+                                    next_earnings=nxt, earnings_basis=basis, bars_as_of=best["bars_as_of"], capture_date=cap,
+                                    short_calls=short_calls)
+    if timing:
+        best["timing"] = timing
     return {"symbol": sym, "candidate": best}
 
 
@@ -398,6 +446,20 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
     except Exception as exc:  # noqa: BLE001
         held, held_note = set(), f"held names not read: {str(exc)[:100]}"
 
+    short_calls: set[str] = set()
+    try:
+        import requests
+        r = requests.get(f"{base.rstrip('/')}/api/today-setups/live-book-risk/latest",
+                         headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30)
+        art = (r.json().get("artifact") or {}) if r.status_code == 200 else {}
+        for p in art.get("calls") or []:
+            qty = p.get("qty", p.get("position"))
+            if qty is None or float(qty) < 0:
+                short_calls.add(str(p.get("symbol") or "").upper())
+        short_calls_note = None
+    except Exception as exc:  # noqa: BLE001
+        short_calls_note = f"short calls in the live book not read: {str(exc)[:100]}"
+
     from functools import lru_cache
     from .sector_rs import sector_etf_for
 
@@ -410,45 +472,61 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
         except Exception:  # noqa: BLE001 — a missing ETF series is "no sector trend", shown as such
             return None
 
-    def one(sym: str) -> dict:
+    def dress(sym: str, cand: dict, c: np.ndarray) -> None:
+        etf, etf_src = sector_etf_for(sym)
+        cand["sector"] = {"etf": etf, "etf_source": etf_src, **(etf_trend(etf) or {"label": None})}
+        per_expiry: dict[str, tuple] = {}
+        # earnings and events depend on the expiry, and so do the warnings: one read per expiry
+        for row in [cand, *cand["choices"]]:
+            if row["expiry"] not in per_expiry:
+                ev = I.events_in_life(base, sym, row["expiry"])
+                per_expiry[row["expiry"]] = (I._earnings(base, token, sym, row["expiry"], s),
+                                             {"names": ev.get("names"), "count": ev.get("count"),
+                                              "verified": ev.get("verified"), "gaps": ev.get("gaps")})
+            (nxt, basis), events = per_expiry[row["expiry"]]
+            row.update(next_earnings=nxt, earnings_basis=basis, events=events)
+            row["warnings"] = warnings_for(row, c=c, similar=dict(row["similar_vol"]),
+                                           multiple=float(rule["expectancy_multiple"]), held=sym in held,
+                                           next_earnings=nxt, earnings_basis=basis,
+                                           bars_as_of=cand["bars_as_of"], capture_date=cand["capture_date"],
+                                           short_calls=sym in short_calls)
+
+    def one(sym: str) -> list[dict]:
+        """[put-side result, call-side result] for one name."""
         try:
             q = _quotes(base, token, sym)
-            cap, chains = latest_put_chains(q)
-            bars = None
-            if cap and chains and not (settled and cap < settled.isoformat()):
-                bars = load_bars(sym, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
-            out = judge_symbol(sym, q, bars, settled=settled, rule=rule, fx=fx, held=sym in held)
-            cand = out.get("candidate")
-            if cand:
-                c = bars["close"].to_numpy(float)
-                etf, etf_src = sector_etf_for(sym)
-                cand["sector"] = {"etf": etf, "etf_source": etf_src, **(etf_trend(etf) or {"label": None})}
-                per_expiry: dict[str, tuple] = {}
-                # earnings and events depend on the expiry, and so do the warnings: one read per expiry
-                for row in [cand, *cand["choices"]]:
-                    if row["expiry"] not in per_expiry:
-                        ev = I.events_in_life(base, sym, row["expiry"])
-                        per_expiry[row["expiry"]] = (I._earnings(base, token, sym, row["expiry"], s),
-                                                     {"names": ev.get("names"), "count": ev.get("count"),
-                                                      "verified": ev.get("verified"), "gaps": ev.get("gaps")})
-                    (nxt, basis), events = per_expiry[row["expiry"]]
-                    row.update(next_earnings=nxt, earnings_basis=basis, events=events)
-                    row["warnings"] = warnings_for(row, c=c, similar=dict(row["similar_vol"]),
-                                                   multiple=float(rule["expectancy_multiple"]), held=sym in held,
-                                                   next_earnings=nxt, earnings_basis=basis,
-                                                   bars_as_of=cand["bars_as_of"], capture_date=cand["capture_date"])
-            return out
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
-            return {"symbol": sym, "kind": "error", "not_shown": f"error: {str(exc)[:160]}"}
+            return [{"symbol": sym, "side": r, "kind": "error", "not_shown": f"error: {str(exc)[:160]}"} for r in "PC"]
+        outs, bars = [], None
+        for right in "PC":
+            try:
+                cap, chains = latest_put_chains(q, right)
+                if bars is None and cap and chains and not (settled and cap < settled.isoformat()):
+                    bars = load_bars(sym, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
+                out = judge_symbol(sym, q, bars, settled=settled, rule=rule, fx=fx, held=sym in held,
+                                   right=right, short_calls=sym in short_calls)
+                if out.get("candidate"):
+                    dress(sym, out["candidate"], bars["close"].to_numpy(float))
+            except Exception as exc:  # noqa: BLE001
+                out = {"symbol": sym, "kind": "error", "not_shown": f"error: {str(exc)[:160]}"}
+            outs.append({**out, "side": right})
+        return outs
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        results = list(ex.map(one, syms))
+        results = [r for pair in ex.map(one, syms) for r in pair]
     cands = sorted((r["candidate"] for r in results if r.get("candidate")),
                    key=lambda r: (len(r["warnings"]), -r["margin_over_breakeven"]))
-    not_shown = [{k: r.get(k) for k in ("symbol", "kind", "not_shown", "nearest")} for r in results if not r.get("candidate")]
-    kinds: dict[str, int] = {}
-    for r in not_shown:
-        kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+
+    def left_out(side: str) -> tuple[list[dict], dict[str, int]]:
+        rows = [{k: r.get(k) for k in ("symbol", "kind", "not_shown", "nearest")}
+                for r in results if r["side"] == side and not r.get("candidate")]
+        kinds: dict[str, int] = {}
+        for r in rows:
+            kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+        return rows, kinds
+
+    not_shown, kinds = left_out("P")
+    not_shown_calls, kinds_calls = left_out("C")
     caps = sorted({c["capture_date"] for c in cands})
     return {"strategy": STRATEGY, "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "last_settled_session": settled.isoformat() if settled else None,
@@ -456,16 +534,24 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
             "market": {"etf": "SPY", **(etf_trend("SPY") or {"label": None})},
             "rule": {**rule, "default_max_loss_gbp": min(DEFAULT_BUDGET_GBP, float(rule["max_loss_gbp"])), "source": rule_src, "fx_gbp_per_usd": fx, "fx_source": fx_src},
             "search": {"dte": [MIN_DTE, MAX_DTE], "short_distance_pct": [MIN_DIST * 100, MAX_DIST * 100],
-                       "long_leg": f"one of the next {MAX_LONGS} quoted strikes down", "right": "P",
+                       "long_leg": f"one of the next {MAX_LONGS} quoted strikes further from the close", "right": "P and C",
+                       "calls": {"short_strike": "3%–25% above the close",
+                                 "timing": "listed only when the close is within 2% under its 20- or 50-day average "
+                                           "with an up day or a 3-session bounce behind it — the owner's stated "
+                                           "condition, not a tested signal; marked resistance levels are not stored",
+                                 "trend": "an up or pullback-in-uptrend name carries a 'selling calls against the trend' warning"},
                        "ranking": RANKING,
                        "blocks": {"min_bid_ask_credit_share_of_mid": MIN_NATURAL_SHARE,
                                   "min_short_open_interest": MIN_OPEN_INTEREST,
                                   "open_interest_not_served": "warning, not a block"},
                        "choices": "per name, the passing pairs with a smaller max loss than every better-ranked pair — "
                                   "so the best pair for any loss budget is on the row or in its `choices`"},
-            "coverage": {"names": len(syms), "candidates": len(cands), "not_shown": kinds,
-                         "universe_note": uni_note, "held_note": held_note},
-            "candidates": cands, "not_shown": not_shown, "placed_orders": 0,
+            "coverage": {"names": len(syms), "candidates": len(cands),
+                         "put_candidates": sum(1 for c in cands if c["side"] == "P"),
+                         "call_candidates": sum(1 for c in cands if c["side"] == "C"),
+                         "not_shown": kinds, "not_shown_calls": kinds_calls,
+                         "universe_note": uni_note, "held_note": held_note, "short_calls_note": short_calls_note},
+            "candidates": cands, "not_shown": not_shown, "not_shown_calls": not_shown_calls, "placed_orders": 0,
             "how_to_read": [
                 "PASS means the owner's price rule only: credit ≥ 1.5× the average historical loss at this distance, "
                 "in the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000.",
@@ -473,6 +559,8 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                 "`choices` holds the same name at a smaller max loss; only the expiries the capture stored are searched.",
                 "Blocked before the price rule: a pair whose bid/ask credit is under half its mid, and a short strike "
                 "with open interest under 100. Open interest that was not served is a warning, not a block.",
+                "side P = put credit spread below the close; side C = call credit spread above it, listed only when the "
+                "timing condition in `search.calls` holds (a stated condition, not a tested signal).",
                 "Warnings are not blocks. Trend, earnings, held names and quote source are for the owner to judge.",
                 "Quotes are the nightly capture. Re-check a row live with spread_check before placing.",
                 "A screen of a rule, not a tested strategy. History is hold-to-expiry on daily bars.",

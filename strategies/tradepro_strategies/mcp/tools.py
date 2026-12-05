@@ -403,7 +403,7 @@ def _slim_spread_candidates(art: dict, max_loss_gbp: float | None = None) -> dic
         row = pick_within(c, max_loss_gbp)
         if row is None:
             smallest = min([c, *(c.get("choices") or [])], key=lambda r: r["max_loss_gbp"])
-            over.append(f"{c.get('symbol')}: no passing pair within £{max_loss_gbp:,.0f} "
+            over.append(f"{c.get('symbol')} {'call' if c.get('side') == 'C' else 'put'}: no passing pair within £{max_loss_gbp:,.0f} "
                         f"(smallest max loss £{smallest['max_loss_gbp']:,.0f})")
             continue
         row = {k: v for k, v in row.items() if k not in drop}
@@ -415,17 +415,24 @@ def _slim_spread_candidates(art: dict, max_loss_gbp: float | None = None) -> dic
             "search": art.get("search"), "coverage": art.get("coverage"),
             "max_loss_gbp_applied": max_loss_gbp, "candidates": cands,
             "not_shown": over + [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown") or []],
+            "not_shown_calls": {"by_reason": (art.get("coverage") or {}).get("not_shown_calls"),
+                                "near_misses": [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown_calls") or []
+                                                if r.get("kind") != "call_timing"]},
             "how_to_read": art.get("how_to_read"), "placed_orders": 0}
 
 
 def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = None) -> dict:
-    """Put credit spreads that pass the owner's PRICE rule (spread_check's
+    """Credit spreads — puts (side P) and calls (side C) in one list — that pass the owner's PRICE rule (spread_check's
     verdict: credit ≥ 1.5× the average historical loss at that distance, in
     the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000)
     — the best one per name, over every name whose chain the nightly capture
     stored. Trend, earnings inside the life, names already held, Yahoo-sourced
     quotes and thin similar-vol history are WARNINGS on the row, not
-    blocks; `not_shown` gives every other name's reason. The pair per name is
+    blocks; `not_shown` gives every other name's reason on the put side.
+    Call spreads (short call 3–25% above the close) are listed only when the
+    close is within 2% under its 20- or 50-day average after an up day or a
+    3-session bounce (`timing` on the row; a stated condition, not a tested
+    signal); `not_shown_calls` counts the rest by reason. The pair per name is
     the one with the highest credit ÷ break-even (`margin_over_breakeven`), not
     the largest credit; `why_this_pair` says so on each row and `choices` lists
     the same name at a smaller max loss. `max_loss_gbp`: each name shows its

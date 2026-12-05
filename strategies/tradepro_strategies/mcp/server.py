@@ -444,9 +444,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("spread_candidates")
     def spread_candidates(symbols: str = "", max_loss_gbp: float = 0) -> str:
-        """Put credit spreads that PASS the owner's price rule (credit ≥ 1.5×
+        """Credit spreads, puts and calls (`side` P/C), that PASS the owner's price rule (credit ≥ 1.5×
         the historical break-even, ≥ 10% of width, max loss ≤ £3,000): the
-        best per name across every captured chain. Trend, earnings, held
+        best per name and side across every captured chain. Calls only
+        when the price has rallied to just under its 20/50-day average. Trend, earnings, held
         names and quote quality are WARNINGS on the row, not blocks. No
         symbols = the published list; symbols (≤ 8) = run now. The pair per
         name has the highest credit ÷ break-even, not the largest credit
