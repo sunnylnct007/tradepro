@@ -442,6 +442,17 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_shadow_books())
 
     @mcp.tool()
+    @instrumented("spread_candidates")
+    def spread_candidates(symbols: str = "") -> str:
+        """Put credit spreads that PASS the owner's price rule (credit ≥ 1.5×
+        the historical break-even, ≥ 10% of width, max loss ≤ £3,000): the
+        best per name across every captured chain. Trend, earnings, held
+        names and quote quality are WARNINGS on the row, not blocks. No
+        symbols = the published list; symbols (≤ 8) = run now. Stored quotes,
+        not live: confirm a row with spread_check. Places nothing."""
+        return _json(t.spread_candidates(symbols or None))
+
+    @mcp.tool()
     @instrumented("income_scan")
     def income_scan(mode: str = "latest", symbols: str = "") -> str:
         """Options Income Engine scan (put credit spreads + the cash-secured
