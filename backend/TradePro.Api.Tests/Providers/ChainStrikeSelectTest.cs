@@ -21,14 +21,26 @@ public class ChainStrikeSelectTest
     }
 
     [Fact]
-    public void A_window_on_dollar_strikes_keeps_the_round_ones_and_reaches_its_floor()
+    public void A_window_on_dollar_strikes_keeps_the_round_ones_and_reaches_25_percent_below()
     {
         // $1 strikes, price 650, puts from 27% below to 5% above: 208 strikes, cap 40.
         var got = ChainStrikeSelect.Pick(Dollars(400, 800), 650m, 40, -0.27m, 0.05m);
         Assert.True(got.Count <= 40);
-        Assert.All(got, s => Assert.Equal(0m, s % 10m));
+        Assert.All(got, s => Assert.Equal(0m, s % 5m));
         Assert.True(got.Min() <= 650m * 0.75m, "must reach at least 25% below the price");
         Assert.True(got.Max() >= 650m);
+    }
+
+    [Fact]
+    public void A_grid_just_over_the_cap_is_trimmed_not_swapped_for_a_much_coarser_one()
+    {
+        // $10 strikes, price 1424: 46 in the window, cap 40. The $25 grid would
+        // fit (19) but the monthly is listed on the $10 grid.
+        var tens = Enumerable.Range(90, 71).Select(x => x * 10m).ToList();      // 900..1600
+        var got = ChainStrikeSelect.Pick(tens, 1424m, 40, -0.27m, 0.05m);
+        Assert.Equal(40, got.Count);
+        Assert.All(got, s => Assert.Equal(0m, s % 10m));
+        Assert.True(got.Min() <= 1424m * 0.80m);
     }
 
     [Fact]

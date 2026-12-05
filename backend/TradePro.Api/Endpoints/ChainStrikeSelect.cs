@@ -28,11 +28,24 @@ public static class ChainStrikeSelect
         var hi = spot * (1 + maxPct.Value);
         var inRange = side.Where(s => s >= lo && s <= hi).Distinct().OrderBy(s => s).ToList();
         if (inRange.Count <= cap) return inRange;
+        // The finest step that fits the cap — unless the step just finer than it
+        // overshoots by less than half, in which case that finer grid trimmed to
+        // the cap nearest spot is the better answer. LLY, 5 Dec 2026: $10 strikes
+        // gave 46 in the window (cap 40), so the old rule jumped to $25 strikes,
+        // and the monthly, listed on the $10 grid, resolved 5 legs.
+        List<decimal>? finer = null;
         foreach (var step in Steps)
         {
             var kept = inRange.Where(s => s % step == 0).ToList();
-            if (kept.Count > 0 && kept.Count <= cap) return kept;
+            if (kept.Count == 0) continue;
+            if (kept.Count <= cap)
+                return finer is not null && finer.Count * 2 <= cap * 3 ? Trim(finer, spot, cap) : kept;
+            finer = kept;
         }
-        return inRange.OrderBy(s => Math.Abs(s - spot)).Take(cap).OrderBy(s => s).ToList();
+        return Trim(finer ?? inRange, spot, cap);
     }
+
+    private static List<decimal> Trim(List<decimal> strikes, decimal spot, int cap) =>
+        strikes.OrderBy(s => Math.Abs(s - spot)).Take(cap).OrderBy(s => s).ToList();
+
 }
