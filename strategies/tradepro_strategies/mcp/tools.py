@@ -387,6 +387,56 @@ def get_shadow_books() -> dict:
             "how": art.get("how")}
 
 
+def _slim_spread_candidates(art: dict) -> dict:
+    """The published artifact, small enough for one tool reply."""
+    drop = ("alternatives", "halves_breakeven", "sessions_to_expiry", "history_from", "pairs_skipped_too_wide")
+    return {"as_of_utc": art.get("as_of_utc"), "last_settled_session": art.get("last_settled_session"),
+            "chain_capture_dates": art.get("chain_capture_dates"), "rule": art.get("rule"),
+            "search": art.get("search"), "coverage": art.get("coverage"),
+            "candidates": [{k: v for k, v in c.items() if k not in drop} for c in art.get("candidates") or []],
+            "not_shown": [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown") or []],
+            "how_to_read": art.get("how_to_read"), "placed_orders": 0}
+
+
+def spread_candidates(symbols: str | None = None) -> dict:
+    """Put credit spreads that pass the owner's PRICE rule (spread_check's
+    verdict: credit ≥ 1.5× the average historical loss at that distance, in
+    the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000)
+    — the best one per name, over every name whose chain the nightly capture
+    stored. Trend, earnings inside the life, names already held, Yahoo-sourced
+    or wide quotes and thin similar-vol history are WARNINGS on the row, not
+    blocks; `not_shown` gives every other name's reason. No `symbols`: the
+    last published list. `symbols` (comma list, ≤ 8): run now for those names.
+    Quotes are the stored capture, not live — re-check a row with spread_check
+    in the session. A screen of a rule, not a tested strategy. Places nothing."""
+    from .. import spread_candidates as _c
+    try:
+        if symbols and symbols.strip():
+            only = {x.strip().upper() for x in symbols.split(",") if x.strip()}
+            if len(only) > 8:
+                return _err("spread_candidates", "at most 8 symbols per call; no symbols = the published list of every name")
+            art = _c.scan(_api_base(), _resolve_api_token() or "", only=only)
+            return {"_source": "live://spread_candidates/scan(on_demand)", "fetched_at": _now_iso(), "ok": True,
+                    **_slim_spread_candidates(art)}
+        out = _get(f"/api/today-setups/{_c.ARTIFACT_UNIVERSE}/latest")
+        art = (out or {}).get("artifact") if isinstance(out, dict) else None
+        if not isinstance(art, dict):
+            return _err("spread_candidates", "no published list yet — the nightly job `spread_candidates` has not run",
+                        detail=(out or {}).get("error") if isinstance(out, dict) else None)
+        from ..income_spreads import last_settled_session
+        settled = last_settled_session()
+        caps = art.get("chain_capture_dates") or []
+        stale = bool(settled and (not caps or max(caps) < settled.isoformat()))
+        return {"stale": stale,
+                "freshness_note": (f"STALE: chains captured {max(caps) if caps else 'never'}, last session {settled}. "
+                                   "Do not read it as today's list." if stale
+                                   else f"chains captured {max(caps) if caps else '?'} = the last completed session"),
+                "_source": f"live://today-setups/{_c.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
+                **_slim_spread_candidates(art)}
+    except Exception as e:  # noqa: BLE001
+        return _err("spread_candidates", str(e)[:200])
+
+
 def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
     """Options Income Engine (INCOME_PUT_SPREADS_V1, spec §6 `income_scan`).
     mode="latest": the last scheduled scan (15:00 and 20:00 UTC — after the US open,

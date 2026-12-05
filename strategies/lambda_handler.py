@@ -239,6 +239,9 @@ JOBS: dict[str, tuple[str, list[str]]] = {
     # scan 13:45 + 16:30 on US trading days, monitor 21:15 after the close.
     "income_scan": ("tradepro_strategies.cli.income_spreads", ["scan", "--push"]),
     "income_monitor": ("tradepro_strategies.cli.income_spreads", ["monitor", "--push"]),
+    # Spread candidates (5 Dec 2026): the owner's price rule over every chain
+    # the nightly capture stored. Runs after the capture (22:15 UTC + ~40 min).
+    "spread_candidates": ("tradepro_strategies.cli.spread_candidates", ["--push"]),
     # The momentum-rotation paper lane is NOT here: its first Lambda tick read
     # ~180 names' daily history from S3 one object at a time and hit the 900 s
     # ceiling (23 Nov 2026, 22:35 UTC, Status: timeout). It runs as the Fargate

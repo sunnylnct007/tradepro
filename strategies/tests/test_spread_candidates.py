@@ -1,0 +1,85 @@
+"""Spread candidates — the owner's price rule over a captured chain (no network)."""
+from __future__ import annotations
+
+from datetime import date
+
+import numpy as np
+import pandas as pd
+
+from tradepro_strategies import spread_candidates as C
+from tradepro_strategies import spread_check as SC
+
+CAP = "2026-12-04"
+EXP = "2027-01-08"
+
+
+def _bars(n=1500, spot=100.0):
+    # a calm, steadily rising stock: ends above its 50- and 200-day averages
+    c = spot * np.exp(0.0004 * (np.arange(n) - (n - 1))) * (1 + 0.004 * np.sin(np.arange(n) / 3.0))
+    c[-1] = spot
+    idx = pd.bdate_range(end=CAP, periods=n)
+    return pd.DataFrame({"close": c, "high": c * 1.005, "low": c * 0.995}, index=idx)
+
+
+def _q(strike, bid, ask, source="g3_chain", expiry=EXP, cap=CAP, right="P", oi=500):
+    return {"expiry": expiry, "strike": strike, "right": right, "capture_date": cap, "bid": bid, "ask": ask,
+            "delta": -0.2, "open_interest": oi, "source": source, "spot": 100.0}
+
+
+CHAIN = [_q(92, 1.50, 1.60), _q(90, 0.40, 0.50), _q(88, 0.20, 0.25)]
+
+
+def _judge(quotes=CHAIN, bars=None, **kw):
+    kw.setdefault("settled", date(2026, 12, 4))
+    return C.judge_symbol("AAA", quotes, _bars() if bars is None else bars, rule=dict(SC.RULE_DEFAULTS), fx=0.75, **kw)
+
+
+def test_a_rich_credit_far_from_a_calm_stock_is_a_candidate():
+    c = _judge()["candidate"]
+    assert (c["short_strike"], c["long_strike"]) == (92, 90)
+    assert c["credit_mid"] == 1.1 and c["credit_natural"] == 1.0
+    assert c["margin_over_breakeven"] >= 1.5 and c["max_loss_gbp"] <= 3000
+    assert c["quote_source"] == "IBKR" and c["warnings"] == []
+
+
+def test_a_pair_that_pays_nothing_at_the_bid_ask_is_not_a_credit():
+    wide = [_q(92, 0.10, 3.00), _q(90, 0.05, 0.60)]       # mid 1.225, natural −0.50
+    out = _judge(wide)
+    assert "candidate" not in out and out["kind"] == "quotes_too_wide"
+
+
+def test_a_thin_credit_is_not_shown_and_names_the_nearest_miss():
+    out = _judge([_q(97, 0.30, 0.34), _q(95, 0.20, 0.22)])
+    assert out["kind"] == "none_pass" and "nearest" in out["not_shown"]
+
+
+def test_a_chain_from_before_the_last_session_is_not_used():
+    out = _judge([_q(92, 1.5, 1.6, cap="2026-12-03"), _q(90, 0.4, 0.5, cap="2026-12-03")])
+    assert out["kind"] == "stale_chain"
+
+
+def test_no_chain_and_no_two_sided_puts_are_named():
+    assert _judge([])["kind"] == "no_chain"
+    assert _judge([_q(92, None, 1.6), _q(90, 0.0, 0.5)])["kind"] == "no_quotes"
+
+
+def test_warnings_do_not_block():
+    yahoo = [_q(92, 1.50, 1.60, source="yfinance_chain", oi=3), _q(90, 0.40, 0.50, source="yfinance_chain")]
+    c = _judge(yahoo, held=True, earnings=("2026-12-20", "scheduled (earnings store)"))["candidate"]
+    text = " | ".join(c["warnings"])
+    for needle in ("already held", "Yahoo end-of-day", "earnings inside the life", "low open interest"):
+        assert needle in text
+
+
+def test_a_close_below_its_averages_is_one_trend_warning():
+    c = np.r_[np.full(300, 110.0), np.full(20, 100.0)]
+    row = {"expiry": EXP, "quote_source": "IBKR", "credit_natural": 1.0, "credit_mid": 1.1,
+           "credit_share_of_width": 0.5, "short_open_interest": 500}
+    w = C.warnings_for(row, c=c, similar={}, multiple=1.5, held=False, next_earnings=None, earnings_basis=None,
+                       bars_as_of=CAP, capture_date=CAP)
+    assert len(w) == 1 and "200-day" in w[0] and "50-day" in w[0]
+
+
+def test_an_ibkr_row_replaces_a_yahoo_row_for_the_same_strike():
+    cap, chains = C.latest_put_chains([_q(92, 1.0, 1.2, source="yfinance_chain"), _q(92, 1.5, 1.6)])
+    assert cap == CAP and chains[EXP][92.0]["source"] == "g3_chain"
