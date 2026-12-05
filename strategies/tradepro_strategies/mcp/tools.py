@@ -387,25 +387,51 @@ def get_shadow_books() -> dict:
             "how": art.get("how")}
 
 
-def _slim_spread_candidates(art: dict) -> dict:
-    """The published artifact, small enough for one tool reply."""
+_CHOICE_KEYS = ("expiry", "dte", "short_strike", "long_strike", "width", "short_distance_pct", "credit_mid",
+                "credit_natural", "credit_share_of_width", "margin_over_breakeven", "max_loss_gbp", "quote_source")
+
+
+def _slim_spread_candidates(art: dict, max_loss_gbp: float | None = None) -> dict:
+    """The published artifact, small enough for one tool reply. With a loss
+    budget, each name shows its best-ranked pair that fits it."""
+    from ..spread_candidates import DEFAULT_BUDGET_GBP, pick_within
+    if max_loss_gbp is None:
+        max_loss_gbp = DEFAULT_BUDGET_GBP
     drop = ("alternatives", "halves_breakeven", "sessions_to_expiry", "history_from", "pairs_skipped_too_wide")
+    cands, over = [], []
+    for c in art.get("candidates") or []:
+        row = pick_within(c, max_loss_gbp)
+        if row is None:
+            smallest = min([c, *(c.get("choices") or [])], key=lambda r: r["max_loss_gbp"])
+            over.append(f"{c.get('symbol')}: no passing pair within £{max_loss_gbp:,.0f} "
+                        f"(smallest max loss £{smallest['max_loss_gbp']:,.0f})")
+            continue
+        row = {k: v for k, v in row.items() if k not in drop}
+        row["choices"] = [{k: ch.get(k) for k in _CHOICE_KEYS} for ch in c.get("choices") or []]
+        cands.append(row)
+    cands.sort(key=lambda r: (len(r.get("warnings") or []), -r["margin_over_breakeven"]))
     return {"as_of_utc": art.get("as_of_utc"), "last_settled_session": art.get("last_settled_session"),
             "chain_capture_dates": art.get("chain_capture_dates"), "market": art.get("market"), "rule": art.get("rule"),
             "search": art.get("search"), "coverage": art.get("coverage"),
-            "candidates": [{k: v for k, v in c.items() if k not in drop} for c in art.get("candidates") or []],
-            "not_shown": [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown") or []],
+            "max_loss_gbp_applied": max_loss_gbp, "candidates": cands,
+            "not_shown": over + [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown") or []],
             "how_to_read": art.get("how_to_read"), "placed_orders": 0}
 
 
-def spread_candidates(symbols: str | None = None) -> dict:
+def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = None) -> dict:
     """Put credit spreads that pass the owner's PRICE rule (spread_check's
     verdict: credit ≥ 1.5× the average historical loss at that distance, in
     the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000)
     — the best one per name, over every name whose chain the nightly capture
     stored. Trend, earnings inside the life, names already held, Yahoo-sourced
     or wide quotes and thin similar-vol history are WARNINGS on the row, not
-    blocks; `not_shown` gives every other name's reason. No `symbols`: the
+    blocks; `not_shown` gives every other name's reason. The pair per name is
+    the one with the highest credit ÷ break-even (`margin_over_breakeven`), not
+    the largest credit; `why_this_pair` says so on each row and `choices` lists
+    the same name at a smaller max loss. `max_loss_gbp`: each name shows its
+    best-ranked pair whose max loss fits that budget — default £1,500 (the
+    owner's per-trade size); pass 3000 for the rule's ceiling. Only the
+    expiries the capture stored are searched (`expiries_searched`). No `symbols`: the
     last published list. `symbols` (comma list, ≤ 8): run now for those names.
     Quotes are the stored capture, not live — re-check a row with spread_check
     in the session. A screen of a rule, not a tested strategy. Places nothing."""
@@ -417,7 +443,7 @@ def spread_candidates(symbols: str | None = None) -> dict:
                 return _err("spread_candidates", "at most 8 symbols per call; no symbols = the published list of every name")
             art = _c.scan(_api_base(), _resolve_api_token() or "", only=only)
             return {"_source": "live://spread_candidates/scan(on_demand)", "fetched_at": _now_iso(), "ok": True,
-                    **_slim_spread_candidates(art)}
+                    **_slim_spread_candidates(art, max_loss_gbp)}
         out = _get(f"/api/today-setups/{_c.ARTIFACT_UNIVERSE}/latest")
         art = (out or {}).get("artifact") if isinstance(out, dict) else None
         if not isinstance(art, dict):
@@ -432,7 +458,7 @@ def spread_candidates(symbols: str | None = None) -> dict:
                                    "Do not read it as today's list." if stale
                                    else f"chains captured {max(caps) if caps else '?'} = the last completed session"),
                 "_source": f"live://today-setups/{_c.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
-                **_slim_spread_candidates(art)}
+                **_slim_spread_candidates(art, max_loss_gbp)}
     except Exception as e:  # noqa: BLE001
         return _err("spread_candidates", str(e)[:200])
 

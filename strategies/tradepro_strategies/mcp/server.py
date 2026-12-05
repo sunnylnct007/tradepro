@@ -443,14 +443,18 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
 
     @mcp.tool()
     @instrumented("spread_candidates")
-    def spread_candidates(symbols: str = "") -> str:
+    def spread_candidates(symbols: str = "", max_loss_gbp: float = 0) -> str:
         """Put credit spreads that PASS the owner's price rule (credit ≥ 1.5×
         the historical break-even, ≥ 10% of width, max loss ≤ £3,000): the
         best per name across every captured chain. Trend, earnings, held
         names and quote quality are WARNINGS on the row, not blocks. No
-        symbols = the published list; symbols (≤ 8) = run now. Stored quotes,
-        not live: confirm a row with spread_check. Places nothing."""
-        return _json(t.spread_candidates(symbols or None))
+        symbols = the published list; symbols (≤ 8) = run now. The pair per
+        name has the highest credit ÷ break-even, not the largest credit
+        (`why_this_pair`); `choices` = the same name at a smaller max loss.
+        max_loss_gbp = each name's best pair within that loss (default
+        1500; 3000 = the rule's ceiling).
+        Stored quotes, not live: confirm a row with spread_check. Places nothing."""
+        return _json(t.spread_candidates(symbols or None, max_loss_gbp if max_loss_gbp and max_loss_gbp > 0 else None))
 
     @mcp.tool()
     @instrumented("income_scan")

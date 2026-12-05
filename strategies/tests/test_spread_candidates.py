@@ -94,3 +94,33 @@ def test_trend_of_states_the_position_against_each_average():
     mixed = C.trend_of(np.concatenate([np.linspace(50, 100, 230), np.linspace(99, 85, 30)]))
     assert mixed["label"] == "mixed"          # under the 50-day, still over the 200-day
     assert C.trend_of(np.ones(100)) is None   # under 200 bars: no trend claimed
+
+
+def _row(margin, loss):
+    return {"margin_over_breakeven": margin, "max_loss_gbp": loss}
+
+
+def test_smaller_risk_choices_keep_only_pairs_that_risk_less_than_every_better_ranked_one():
+    ranked = [_row(4.0, 2000), _row(3.5, 2500), _row(3.0, 1200), _row(2.8, 1500), _row(2.0, 600)]
+    assert C.smaller_risk_choices(ranked) == [_row(3.0, 1200), _row(2.0, 600)]
+    assert C.smaller_risk_choices(ranked[:1]) == [] and C.smaller_risk_choices([]) == []
+
+
+def test_a_loss_budget_picks_the_best_ranked_pair_that_fits_it_and_says_why():
+    cand = {"symbol": "AAA", "spot": 100.0, **_row(4.0, 2000), "why_this_pair": "top",
+            "choices": [_row(3.0, 1200), _row(2.0, 600)]}
+    assert C.pick_within(cand, None) is cand and C.pick_within(cand, 2500) is cand
+    p = C.pick_within(cand, 1500)
+    assert (p["margin_over_breakeven"], p["max_loss_gbp"], p["symbol"]) == (3.0, 1200, "AAA")
+    assert "£1,500" in p["why_this_pair"] and "£2,000" in p["why_this_pair"] and "choices" not in p
+    assert C.pick_within(cand, 500) is None
+
+
+def test_the_row_states_how_it_was_ranked_and_carries_its_own_warnings_per_choice():
+    wide = [_q(92, 1.50, 1.60), _q(90, 0.40, 0.50), _q(88, 0.20, 0.25), _q(86, 0.10, 0.14)]
+    c = _judge(wide)["candidate"]
+    assert "highest credit ÷ break-even" in c["why_this_pair"] and c["expiries_searched"] == [EXP]
+    for ch in c["choices"]:
+        assert ch["max_loss_gbp"] < c["max_loss_gbp"] and ch["margin_over_breakeven"] <= c["margin_over_breakeven"]
+        assert isinstance(ch["warnings"], list) and "similar_vol" in ch and "_loss" not in ch
+    assert "_loss" not in c
