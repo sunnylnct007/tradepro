@@ -35,6 +35,11 @@ COPY lambda_handler.py   ${LAMBDA_TASK_ROOT}/
 # against 8 reporters and one candidate locally). The file is the definition of
 # what we trade; it has to travel with the code that screens it.
 COPY universe ${LAMBDA_TASK_ROOT}/universe
+# events/ = the FOMC/CPI/jobs calendar (events.py) and the macro history
+# (spread_backtest.py), both read from beside the package. Missing until
+# 5 Dec 2026: live_risk on Lambda printed "market calendar unreadable" and
+# the stress card ran with no dated events. test_images_ship_data_dirs pins it.
+COPY events ${LAMBDA_TASK_ROOT}/events
 
 # WHICH COMMIT IS ACTUALLY RUNNING. Baked at build time, exactly as the API
 # bakes BACKEND_COMMIT so /health/details can answer "is this the SHA I just

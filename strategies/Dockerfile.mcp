@@ -31,6 +31,7 @@ COPY tools/ tools/
 # Without them the remote backtest tool failed "No such file or directory:
 # /app/universe/momentum_core.json" (13 Nov 2026).
 COPY universe/ universe/
+COPY events/ events/
 COPY README.md ./
 
 # --no-dev keeps behave/ruff/mypy out of the runtime image.

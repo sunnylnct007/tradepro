@@ -24,6 +24,8 @@ on:
     paths:
       - 'strategies/tradepro_strategies/**'
       - 'strategies/lambda_handler.py'
+      - 'strategies/universe/**'
+      - 'strategies/events/**'
       - 'strategies/Dockerfile.lambda'
       - 'strategies/pyproject.toml'
       - '.github/workflows/aws-lambda-jobs.yml'
