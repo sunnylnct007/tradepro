@@ -766,6 +766,18 @@
    "headline": "FAIL: HIGH beat LOW by ~1 pt of width (SPY) and ~0.7 (QQQ), t ~1.0. Filtered worst year 2008 -63% vs unfiltered worst -41% (SPY). Spreads held to expiry made +3-5% of width with or without the filter; the 30-day-low stop was the worst exit in all 16 cells.",
    "verdict": "FAIL — keep IV/HV as a ranking input, not a hard rule",
    "why": "In a sell-off implied and realised vol rise together, so the ratio does not keep you out of the bad year. Index only; credits modelled from real implied vol."
+  },
+  {
+   "id": "spread_rules_v1",
+   "date": "2026-12-05",
+   "title": "Put spread rules — rulebook vs income engine (exit, expiry window, trend), SPY/QQQ 2006-2026",
+   "gatesFile": "strategies/SPREAD_RULES_GATES_V1.md",
+   "gatesCommit": "d42d33f6",
+   "question": "Should the income engine adopt the rulebook's hold-to-expiry exit, 21-30 day expiry and EMA50/200 trend instead of its 30-day-low stop, 25-60 day monthly and SMA200+cloud?",
+   "prediction": "A rule moves only if 'rulebook better' (block t >= 2, both halves positive, worst year no worse) on SPY and QQQ under flat and skewed pricing.",
+   "headline": "No rule moves automatically. Exit: hold to expiry +2.9% vs engine -1.0% of width per trade (SPY; QQQ +2.5% vs -1.1%), t 2.1-2.7, but its worst year (2022) is deeper (-45% vs -33% SPY). Expiry window and trend: no difference.",
+   "verdict": "NO DIFFERENCE on the gates — the exit is a trade-off for the owner",
+   "why": "Holding earns ~3-4 points of width more per trade over 20 years and the engine's exit loses on average, but the stop cuts the worst year. Index only; single names carry gap and earnings risk."
   }
  ]
 }
