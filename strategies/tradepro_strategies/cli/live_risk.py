@@ -196,15 +196,17 @@ def build(positions: list[dict], *, rules: ManageRules | None = None,
 
     def _pair(root: str, expiry: str, strike: float, qty: float):
         """Consume long-put quantity for this short leg; returns
-        (structure, long_strike, protected_qty)."""
+        (structure, long_strike, protected_qty, long leg's cost per share)."""
         cands = longs.get((root, expiry)) or []
         for leg in sorted(cands, key=lambda l: abs(l[0] - strike)):
             if leg[1] <= 0:
                 continue
             take = min(leg[1], qty)
             leg[1] -= take
-            return ("credit_spread" if leg[0] < strike else "hedge_short_leg"), leg[0], take
-        return "naked", None, 0.0
+            paid = _f(leg[2].get("costBasisPrice"))
+            return (("credit_spread" if leg[0] < strike else "hedge_short_leg"), leg[0], take,
+                    abs(paid) if paid is not None else None)
+        return "naked", None, 0.0, None
     # SHORT CALLS TOO. Owner, 9 Nov: the screen "only shows the put position
     # and not the equity position". The calls are the repair trade on the
     # shares (ORCL 145C against ORCL stock) and the thing that caps the
@@ -237,7 +239,16 @@ def build(positions: list[dict], *, rules: ManageRules | None = None,
         v = assess(strike=strike, spot=spot.get(root),
                    credit=_f(p.get("costBasisPrice")), mark=_f(p.get("markPrice")),
                    dte=dte, rules=rules)
-        structure, long_strike, protected = _pair(root, expiry, strike, qty)
+        structure, long_strike, protected, long_paid = _pair(root, expiry, strike, qty)
+        # THE CREDIT OF A SPREAD IS NET OF ITS LONG LEG (5 Dec 2026). The put
+        # book showed a spread's premium as the short leg's alone, and a
+        # break-even more than two points too low. None when the long leg's
+        # cost is not served: an unknown net credit is not the gross one.
+        short_credit = _f(p.get("costBasisPrice"))
+        net_credit = short_credit
+        if structure == "credit_spread":
+            net_credit = (None if long_paid is None or short_credit is None or not qty
+                          else round(short_credit - long_paid * protected / qty, 4))
         if structure == "credit_spread":
             obligation = (strike - long_strike) * 100 * protected + strike * 100 * (qty - protected)
         elif structure == "hedge_short_leg":
@@ -260,6 +271,7 @@ def build(positions: list[dict], *, rules: ManageRules | None = None,
             "symbol": root, "contract": p.get("symbol"), "expiry": expiry,
             "strike": strike, "qty": -qty, "dte": dte,
             "structure": structure, "long_strike": long_strike, "protected_qty": protected,
+            "long_leg_paid": long_paid, "net_credit": net_credit,
             "obligation_usd": round(obligation, 2),
             "spot": spot.get(root), "credit": _f(p.get("costBasisPrice")),
             "mark": _f(p.get("markPrice")),
