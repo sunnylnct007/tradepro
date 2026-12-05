@@ -238,6 +238,10 @@ def _fetch_chain_g3_once(
                 symbol, target_dte=target_dte, right=right,
                 max_strikes=max_strikes, expiry=None, prefer_monthly=False,
                 dte_min=dte_min, dte_max=dte_max,
+                # THE WINDOW RIDES ALONG. Without it this retry asked for the
+                # strikes nearest spot again: LLY's weekly came back -8%..+7%
+                # on the first night's test of the windowed capture.
+                min_pct=min_pct, max_pct=max_pct,
                 api_base=api_base, api_token=api_token, timeout=timeout)
 
     if not spot or not legs:
