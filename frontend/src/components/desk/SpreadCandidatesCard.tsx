@@ -31,12 +31,15 @@ type Cand = {
   max_loss_usd: number; max_loss_gbp: number; quote_source: string; capture_date: string;
   passing_spreads: number; warnings: string[]; history_from?: string;
   events?: { names?: string | null } | null;
+  why_this_pair?: string; expiries_searched?: string[]; choices?: Choice[];
   alternatives?: Array<{ expiry: string; short_strike: number; long_strike: number; credit_mid: number;
     credit_share_of_width: number; margin_over_breakeven: number; max_loss_gbp: number }>;
 };
+/** The same name at a smaller max loss: a full pair, minus the name-level fields. */
+type Choice = Omit<Cand, "symbol" | "spot" | "trend" | "sector" | "capture_date" | "passing_spreads" | "choices" | "alternatives">;
 type Art = {
   as_of_utc: string; last_settled_session: string | null; chain_capture_dates: string[];
-  rule: { expectancy_multiple: number; min_credit_share: number; min_credit_usd: number; max_loss_gbp: number };
+  rule: { default_max_loss_gbp?: number; expectancy_multiple: number; min_credit_share: number; min_credit_usd: number; max_loss_gbp: number };
   coverage: { names: number; candidates: number; not_shown: Record<string, number> };
   market?: Trend | null;
   candidates: Cand[]; not_shown: Array<{ symbol: string; kind: string; not_shown: string }>;
@@ -44,6 +47,7 @@ type Art = {
 };
 
 const WARN = "#d29922", OK = "#3fb950";
+const BUDGET_KEY = "spreadCandidates.maxLossGbp";
 const QUIET_MAX = 2;          // rows with more warnings than this start folded away
 const KIND: Record<string, string> = {
   none_pass: "no spread passes the price rule", no_chain: "no option chain captured",
@@ -117,6 +121,113 @@ function WhatIf({ c }: { c: Cand }) {
   );
 }
 
+/** The best-ranked pair for the name whose max loss fits the budget (the scan's
+ *  pick_within, in the browser so the budget box answers at once). */
+function pickWithin(c: Cand, budget: number): Cand | null {
+  if (c.max_loss_gbp <= budget) return c;
+  const ch = (c.choices ?? []).find((x) => x.max_loss_gbp <= budget);
+  if (!ch) return null;
+  return { ...c, ...ch,
+    why_this_pair: `highest credit ÷ break-even of this name's passing pairs with max loss within £${budget.toLocaleString()} (the top-ranked pair risks £${c.max_loss_gbp.toLocaleString()})` };
+}
+
+const WARN_LABEL: Array<[string, string]> = [
+  ["trend", "Trend"], ["earnings", "Earnings"], ["already held", "Already held"], ["quotes are", "Quote source"],
+  ["wide market", "Wide quotes"], ["thin when", "Thin at today's volatility"], ["volatility is", "Unusual volatility"],
+  ["low open interest", "Low open interest"], ["bars end", "Data dates"],
+];
+/** A warning sentence → [short label, the sentence without its own prefix]. */
+function warnParts(w: string): [string, string] {
+  const hit = WARN_LABEL.find(([k]) => w.startsWith(k));
+  const i = w.indexOf(": ");
+  const body = i > 0 && i < 40 ? w.slice(i + 2) : w;
+  return [hit ? hit[1] : "Check", body.charAt(0).toUpperCase() + body.slice(1)];
+}
+
+/** The expanded row: the trade in one sentence, why this pair, the checks, the evidence. */
+function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
+  const usd = (v: number) => `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+  const box = { border: "1px solid var(--border)", borderRadius: 6, padding: "8px 10px", flex: "1 1 260px", minWidth: 240 };
+  const head = { fontSize: 11, textTransform: "uppercase" as const, letterSpacing: 0.4, color: "var(--text-muted)", marginBottom: 3 };
+  const cell = { padding: "2px 10px 2px 0", fontVariantNumeric: "tabular-nums" as const };
+  const others = [top, ...(top.choices ?? []).map((x) => ({ ...top, ...x }))];
+  return (
+    <div>
+      <div style={{ fontSize: 13.5 }}>
+        <b>Sell the {c.short_strike} put, buy the {c.long_strike} put</b>, expiring {day(c.expiry)} ({c.dte} days).
+        Collect about <b>${c.credit_mid.toFixed(2)}</b> a share ({usd(c.credit_mid * 100)} a contract) at the mid;
+        the most it can lose is <b>{usd(c.max_loss_usd)}</b> (£{c.max_loss_gbp.toLocaleString()}).
+        The stock is {c.spot}; the short strike is {c.short_distance_pct}% below it.
+      </div>
+      {c.why_this_pair && (
+        <div style={{ color: "var(--text-dim)", marginTop: 2 }}>
+          Why this pair: {c.why_this_pair}.
+          {c.expiries_searched && ` Expiries searched: ${c.expiries_searched.map(day).join(", ")} — the only ones the capture stored.`}
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+        <div style={box}>
+          <div style={head}>Price rule</div>
+          <div>Pays <b>{pct(c.credit_share_of_width, 1)}</b> of the width; the rule needs {pct(c.required_share_of_width, 1)}.</div>
+          <div>Break-even over the history: {pct(c.breakeven_share_of_width, 1)} of width, so the credit is <b>{c.margin_over_breakeven}×</b> that.</div>
+          <div>At the bid and ask today the credit is ${c.credit_natural.toFixed(2)}, not ${c.credit_mid.toFixed(2)}.</div>
+        </div>
+        <div style={box}>
+          <div style={head}>History{c.history_from ? ` since ${c.history_from.slice(0, 4)}` : ""}</div>
+          <div>Short strike finished in the money: <b>{pct(c.p_short_finished_itm, 1)}</b> of the time.</div>
+          <div>Spread lost its full width: <b>{pct(c.p_full_loss, 1)}</b>.</div>
+          <div style={{ color: "var(--text-muted)" }}>About {c.n_independent} independent periods, held to expiry.</div>
+        </div>
+        <div style={box}>
+          <div style={head}>Events before expiry</div>
+          <div>{c.events?.names ?? "None on the calendar."}</div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 10 }}>
+        <div style={head}>{c.warnings.length === 0 ? "No warnings on this pair" : `Check before placing (${c.warnings.length})`}</div>
+        {c.warnings.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: "max-content 1fr", columnGap: 12, rowGap: 2 }}>
+            {c.warnings.map((w) => { const [k, v] = warnParts(w); return (
+              <Fragment key={w}><b style={{ color: WARN }}>{k}</b><span>{v}</span></Fragment>
+            ); })}
+          </div>
+        )}
+      </div>
+
+      {others.length > 1 && (
+        <div style={{ marginTop: 10 }}>
+          <div style={head}>This name by loss budget — ranked by credit ÷ break-even ({top.passing_spreads} pairs pass in all)</div>
+          <table style={{ borderCollapse: "collapse" }}>
+            <thead><tr style={{ color: "var(--text-dim)", textAlign: "left" }}>
+              <th style={cell}>Spread</th><th style={cell}>Expiry</th><th style={cell}>Credit</th><th style={cell}>Of width</th>
+              <th style={cell}>Credit ÷ break-even</th><th style={cell}>Max loss</th><th style={cell}>Warnings</th><th style={cell} />
+            </tr></thead>
+            <tbody>
+              {others.map((x) => { const on = x.short_strike === c.short_strike && x.long_strike === c.long_strike && x.expiry === c.expiry; return (
+                <tr key={`${x.expiry}-${x.short_strike}-${x.long_strike}`} style={{ fontWeight: on ? 700 : 400 }}>
+                  <td style={cell}>{x.short_strike}/{x.long_strike}P</td><td style={cell}>{day(x.expiry)}</td>
+                  <td style={cell}>${x.credit_mid.toFixed(2)}</td><td style={cell}>{pct(x.credit_share_of_width)}</td>
+                  <td style={cell}>{x.margin_over_breakeven}×</td><td style={cell}>£{x.max_loss_gbp.toLocaleString()}</td>
+                  <td style={cell}>{x.warnings.length}</td>
+                  <td style={{ ...cell, color: "var(--text-muted)" }}>{on ? `← shown (budget £${budget.toLocaleString()})` : ""}</td>
+                </tr>
+              ); })}
+            </tbody>
+          </table>
+          <div style={{ color: "var(--text-muted)" }}>Each row is the best-ranked pair at or under its own max loss. Lower the "Max loss per trade" box above to switch the list to it.</div>
+        </div>
+      )}
+
+      <WhatIf c={c} />
+      <div style={{ marginTop: 10, maxWidth: 1100 }} onClick={(e) => e.stopPropagation()}>
+        <SymbolChartCard symbol={c.symbol} height={340} />
+      </div>
+    </div>
+  );
+}
+
 const pct = (v: number, d = 0) => `${(v * 100).toFixed(d)}%`;
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
@@ -126,6 +237,7 @@ export function SpreadCandidatesCard() {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [showOut, setShowOut] = useState(false);
+  const [budgetIn, setBudgetIn] = useState<string>(() => localStorage.getItem(BUDGET_KEY) ?? "");
   useEffect(() => {
     const load = () => api.todaySetupsArtifact("spread_candidates")
       .then((r) => { setA(r.artifact as Art); setErr(null); })
@@ -142,8 +254,16 @@ export function SpreadCandidatesCard() {
   const cap = a.chain_capture_dates.length ? a.chain_capture_dates[a.chain_capture_dates.length - 1] : null;
   const ageDays = cap ? Math.floor((Date.now() - new Date(`${cap}T21:00:00Z`).getTime()) / 86_400_000) : null;
   const stale = ageDays == null || ageDays > 3;
-  const quiet = a.candidates.filter((c) => c.warnings.length <= QUIET_MAX);
-  const rows = all ? a.candidates : quiet;
+  const capGbp = a.rule.max_loss_gbp;
+  const typed = Number(budgetIn);
+  const dflt = Math.min(a.rule.default_max_loss_gbp ?? capGbp, capGbp);
+  const budget = budgetIn.trim() && Number.isFinite(typed) && typed > 0 ? Math.min(typed, capGbp) : dflt;
+  const tops = new Map(a.candidates.map((c) => [c.symbol, c]));
+  const picked = a.candidates.map((c) => pickWithin(c, budget)).filter((c): c is Cand => c !== null);
+  picked.sort((x, y) => x.warnings.length - y.warnings.length || y.margin_over_breakeven - x.margin_over_breakeven);
+  const overBudget = a.candidates.length - picked.length;
+  const quiet = picked.filter((c) => c.warnings.length <= QUIET_MAX);
+  const rows = all ? picked : quiet;
   const th = { textAlign: "left" as const, fontWeight: 600, padding: "4px 8px", color: "var(--text-dim)", fontSize: 11.5, whiteSpace: "nowrap" as const };
   const td = { padding: "5px 8px", fontSize: 12.5, fontVariantNumeric: "tabular-nums" as const, verticalAlign: "top" as const };
 
@@ -156,11 +276,24 @@ export function SpreadCandidatesCard() {
         </span>
       </div>
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>
-        The best spread per name whose credit is at least {a.rule.expectancy_multiple}× what that distance has cost
+        One spread per name — the one with the highest credit ÷ break-even, not the largest credit — whose credit is at least {a.rule.expectancy_multiple}× what that distance has cost
         on that stock (full history and each half), at least {pct(a.rule.min_credit_share)} of width and ${a.rule.min_credit_usd.toFixed(2)},
         with max loss within £{a.rule.max_loss_gbp.toLocaleString()}. {a.coverage.candidates} of {a.coverage.names} names pass.
         Warnings do not block — they are yours to judge. Stored quotes, not live: confirm a row in the session before placing.
         Click a row for its price chart, its sector, and what the spread would be worth if the stock moves.
+      </div>
+      <div style={{ fontSize: 12.5, marginTop: 6 }}>
+        <label>
+          Max loss per trade £{" "}
+          <input type="number" min={100} max={capGbp} step={100} value={budgetIn} placeholder={String(dflt)}
+                 onChange={(e) => { setBudgetIn(e.target.value); localStorage.setItem(BUDGET_KEY, e.target.value); }}
+                 style={{ width: 80, background: "var(--bg-input, transparent)", color: "inherit", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 6px" }} />
+        </label>{" "}
+        <span style={{ color: "var(--text-muted)" }}>
+          {budget < capGbp
+            ? `each name shows its best-ranked pair that risks £${budget.toLocaleString()} or less${overBudget ? `; ${overBudget} name${overBudget === 1 ? " has" : "s have"} no passing pair that small` : ""}`
+            : `the rule's ceiling; each name shows its top-ranked pair`}
+        </span>
       </div>
       {a.market && (
         <div style={{ fontSize: 12, marginTop: 4 }}>
@@ -170,7 +303,7 @@ export function SpreadCandidatesCard() {
 
       {rows.length === 0 ? (
         <div style={{ fontSize: 12.5, marginTop: 10, color: "var(--text-dim)" }}>
-          No name passes with {QUIET_MAX} warnings or fewer.
+          No name passes with {QUIET_MAX} warnings or fewer{budget < capGbp ? ` within £${budget.toLocaleString()}` : ""}.
         </div>
       ) : (
         <div style={{ overflowX: "auto", marginTop: 8 }}>
@@ -182,7 +315,7 @@ export function SpreadCandidatesCard() {
                 <th style={th} title="The stock's sector ETF: close vs its 50-day / 200-day average">Sector trend</th>
                 <th style={th}>Spread</th><th style={th}>Below price</th>
                 <th style={th}>Credit (mid / bid-ask)</th><th style={th}>Of width</th>
-                <th style={th}>Break-even</th><th style={th}>Margin</th><th style={th}>Max loss</th>
+                <th style={th}>Break-even</th><th style={th} title="Credit as a share of width ÷ the average historical loss at this distance. The list and the pair per name are ranked by this.">Credit ÷ break-even</th><th style={th}>Max loss</th>
                 <th style={th}>Quotes</th><th style={th}>Warnings</th>
               </tr>
             </thead>
@@ -209,23 +342,7 @@ export function SpreadCandidatesCard() {
                   {open === c.symbol && (
                     <tr style={{ borderBottom: "1px solid var(--border)" }}>
                       <td colSpan={12} style={{ padding: "6px 10px 10px 24px", fontSize: 12, lineHeight: 1.6 }}>
-                        {c.warnings.map((w) => <div key={w} style={{ color: WARN }}>⚠ {w}</div>)}
-                        <div style={{ color: "var(--text-dim)" }}>
-                          History{c.history_from ? ` since ${c.history_from}` : ""}: the short strike finished in the money {pct(c.p_short_finished_itm, 1)} of
-                          the time and the spread lost its full width {pct(c.p_full_loss, 1)} (about {c.n_independent} independent periods).
-                          The rule needs a credit of {pct(c.required_share_of_width, 1)} of width; this pays {pct(c.credit_share_of_width, 1)}.
-                        </div>
-                        {c.events?.names && <div style={{ color: "var(--text-dim)" }}>Events before expiry: {c.events.names}.</div>}
-                        <WhatIf c={c} />
-                        <div style={{ marginTop: 10, maxWidth: 1100 }} onClick={(e) => e.stopPropagation()}>
-                          <SymbolChartCard symbol={c.symbol} height={340} />
-                        </div>
-                        {(c.alternatives?.length ?? 0) > 0 && (
-                          <div style={{ color: "var(--text-dim)" }}>
-                            Also passing ({c.passing_spreads} in all):{" "}
-                            {c.alternatives!.map((x) => `${x.short_strike}/${x.long_strike} ${day(x.expiry)} $${x.credit_mid.toFixed(2)} (${x.margin_over_breakeven}×)`).join(" · ")}
-                          </div>
-                        )}
+                        <Detail c={c} top={tops.get(c.symbol) ?? c} budget={budget} />
                       </td>
                     </tr>
                   )}
@@ -237,9 +354,9 @@ export function SpreadCandidatesCard() {
       )}
 
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8, fontSize: 12 }}>
-        {a.candidates.length > quiet.length && (
+        {picked.length > quiet.length && (
           <button type="button" onClick={() => setAll(!all)} style={{ background: "none", border: "none", color: "var(--accent, #58a6ff)", cursor: "pointer", padding: 0, fontSize: 12 }}>
-            {all ? `Show only the ${quiet.length} with ${QUIET_MAX} warnings or fewer` : `Show the other ${a.candidates.length - quiet.length} that pass with more warnings`}
+            {all ? `Show only the ${quiet.length} with ${QUIET_MAX} warnings or fewer` : `Show the other ${picked.length - quiet.length} that pass with more warnings`}
           </button>
         )}
         <button type="button" onClick={() => setShowOut(!showOut)} style={{ background: "none", border: "none", color: "var(--accent, #58a6ff)", cursor: "pointer", padding: 0, fontSize: 12 }}>

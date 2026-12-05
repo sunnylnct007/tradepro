@@ -35,6 +35,11 @@ MIN_DIST, MAX_DIST = 0.03, 0.25        # short strike 3%–25% below the close
 MAX_LONGS = 4                          # long leg: one of the next 4 quoted strikes down
 BE_FLOOR = 0.02                        # a break-even under 2% of width is treated as 2% when ranking
 ALT_KEEP = 3
+SIMILAR_KEYS = ("avg_loss_share_of_width", "n", "episodes", "hv30_now_vs_median", "note")
+DEFAULT_BUDGET_GBP = 1500.0            # owner, 5 Dec 2026: size to this, not to the rule's ceiling
+CHOICE_KEEP = 8                        # smaller-risk pairs kept per name
+RANKING = ("credit ÷ break-even: the credit as a share of width over the average historical loss at that distance "
+           "(the worst of the full record and each half)")
 
 
 def _two_sided(q: dict) -> bool:
@@ -141,6 +146,38 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
     return passing, near, skipped_wide
 
 
+def smaller_risk_choices(passing: list[dict]) -> list[dict]:
+    """The passing pairs worth choosing between when the loss budget is smaller.
+
+    `passing` is best-first by credit ÷ break-even. A pair is kept only when its
+    max loss is below every better-ranked pair's — so for ANY budget the best
+    pair that fits is either passing[0] or one of these. Excludes passing[0]."""
+    out: list[dict] = []
+    if not passing:
+        return out
+    floor = passing[0]["max_loss_gbp"]
+    for row in passing[1:]:
+        if row["max_loss_gbp"] < floor:
+            out.append(row)
+            floor = row["max_loss_gbp"]
+    return out[:CHOICE_KEEP]
+
+
+def pick_within(cand: dict, max_loss_gbp: float | None) -> dict | None:
+    """The best-ranked pair for this name whose max loss fits the budget: the
+    published row, or one of its `choices` dressed with the name's fields. None
+    when nothing fits."""
+    if max_loss_gbp is None or cand["max_loss_gbp"] <= max_loss_gbp:
+        return cand
+    for ch in cand.get("choices") or []:
+        if ch["max_loss_gbp"] <= max_loss_gbp:
+            shared = {k: v for k, v in cand.items() if k not in ("choices", "alternatives", "why_this_pair")}
+            return {**shared, **ch,
+                    "why_this_pair": (f"highest credit ÷ break-even of this name's passing pairs with max loss within "
+                                      f"£{max_loss_gbp:,.0f} (the top-ranked pair risks £{cand['max_loss_gbp']:,.0f})")}
+    return None
+
+
 def trend_of(c: np.ndarray) -> dict | None:
     """Where the last close sits against its own averages — facts, not a gate.
     `label`: up = above the 50-day and the 200-day, down = below both, mixed = one of each."""
@@ -217,20 +254,33 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
                                   f"needs {near['required_share_of_width']:.0%}")}
         return {"symbol": sym, "kind": "none_pass", "not_shown": "no spread with a positive credit 3–25% below the close"}
     best = passing[0]
-    similar = SC.similar_vol_breakeven(c, best.pop("_loss"))
-    for p in passing[1:]:
-        p.pop("_loss", None)
+    losses = {id(p): p.pop("_loss") for p in passing}
+    similar = SC.similar_vol_breakeven(c, losses[id(best)])
     nxt, basis = earnings if earnings is not None else (None, None)
-    best.update(symbol=sym, spot=round(float(c[-1]), 2), bars_as_of=str(bars.index[-1])[:10],
+    multiple = float(rule["expectancy_multiple"])
+    bars_as_of = str(bars.index[-1])[:10]
+    choices = []
+    for p in smaller_risk_choices(passing):
+        sim = SC.similar_vol_breakeven(c, losses[id(p)])
+        ch = {**p, "similar_vol": {k: sim.get(k) for k in SIMILAR_KEYS}}
+        ch["warnings"] = warnings_for(ch, c=c, similar=sim, multiple=multiple, held=held, next_earnings=nxt,
+                                      earnings_basis=basis, bars_as_of=bars_as_of, capture_date=cap)
+        choices.append(ch)
+    best.update(symbol=sym, spot=round(float(c[-1]), 2), bars_as_of=bars_as_of,
                 history_from=str(bars.index[0])[:10], capture_date=cap,
-                similar_vol={k: similar.get(k) for k in ("avg_loss_share_of_width", "n", "episodes", "hv30_now_vs_median", "note")},
+                similar_vol={k: similar.get(k) for k in SIMILAR_KEYS},
                 next_earnings=nxt, earnings_basis=basis, passing_spreads=len(passing),
                 pairs_skipped_too_wide=wide,
+                expiries_searched=sorted(in_window),
+                why_this_pair=(f"highest credit ÷ break-even of {len(passing)} passing pair{'s' if len(passing) != 1 else ''} "
+                               f"in {len(in_window)} captured expir{'ies' if len(in_window) != 1 else 'y'}, "
+                               f"max loss within £{float(rule['max_loss_gbp']):,.0f}"),
                 alternatives=[{k: p[k] for k in ("expiry", "short_strike", "long_strike", "credit_mid",
                                                  "credit_share_of_width", "margin_over_breakeven", "max_loss_gbp")}
-                              for p in passing[1:1 + ALT_KEEP]])
+                              for p in passing[1:1 + ALT_KEEP]],
+                choices=choices)
     best["trend"] = trend_of(c)
-    best["warnings"] = warnings_for(best, c=c, similar=similar, multiple=float(rule["expectancy_multiple"]), held=held,
+    best["warnings"] = warnings_for(best, c=c, similar=similar, multiple=multiple, held=held,
                                     next_earnings=nxt, earnings_basis=basis, bars_as_of=best["bars_as_of"], capture_date=cap)
     return {"symbol": sym, "candidate": best}
 
@@ -299,19 +349,23 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
             out = judge_symbol(sym, q, bars, settled=settled, rule=rule, fx=fx, held=sym in held)
             cand = out.get("candidate")
             if cand:
-                nxt, basis = I._earnings(base, token, sym, cand["expiry"], s)
-                cand.update(next_earnings=nxt, earnings_basis=basis)
                 c = bars["close"].to_numpy(float)
-                # the warnings depend on the earnings date: rebuild them with it
-                sim = dict(cand["similar_vol"])
-                cand["warnings"] = warnings_for(cand, c=c, similar=sim, multiple=float(rule["expectancy_multiple"]),
-                                                held=sym in held, next_earnings=nxt, earnings_basis=basis,
-                                                bars_as_of=cand["bars_as_of"], capture_date=cand["capture_date"])
                 etf, etf_src = sector_etf_for(sym)
                 cand["sector"] = {"etf": etf, "etf_source": etf_src, **(etf_trend(etf) or {"label": None})}
-                ev = I.events_in_life(base, sym, cand["expiry"])
-                cand["events"] = {"names": ev.get("names"), "count": ev.get("count"), "verified": ev.get("verified"),
-                                  "gaps": ev.get("gaps")}
+                per_expiry: dict[str, tuple] = {}
+                # earnings and events depend on the expiry, and so do the warnings: one read per expiry
+                for row in [cand, *cand["choices"]]:
+                    if row["expiry"] not in per_expiry:
+                        ev = I.events_in_life(base, sym, row["expiry"])
+                        per_expiry[row["expiry"]] = (I._earnings(base, token, sym, row["expiry"], s),
+                                                     {"names": ev.get("names"), "count": ev.get("count"),
+                                                      "verified": ev.get("verified"), "gaps": ev.get("gaps")})
+                    (nxt, basis), events = per_expiry[row["expiry"]]
+                    row.update(next_earnings=nxt, earnings_basis=basis, events=events)
+                    row["warnings"] = warnings_for(row, c=c, similar=dict(row["similar_vol"]),
+                                                   multiple=float(rule["expectancy_multiple"]), held=sym in held,
+                                                   next_earnings=nxt, earnings_basis=basis,
+                                                   bars_as_of=cand["bars_as_of"], capture_date=cand["capture_date"])
             return out
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
             return {"symbol": sym, "kind": "error", "not_shown": f"error: {str(exc)[:160]}"}
@@ -329,15 +383,20 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
             "last_settled_session": settled.isoformat() if settled else None,
             "chain_capture_dates": caps,
             "market": {"etf": "SPY", **(etf_trend("SPY") or {"label": None})},
-            "rule": {**rule, "source": rule_src, "fx_gbp_per_usd": fx, "fx_source": fx_src},
+            "rule": {**rule, "default_max_loss_gbp": min(DEFAULT_BUDGET_GBP, float(rule["max_loss_gbp"])), "source": rule_src, "fx_gbp_per_usd": fx, "fx_source": fx_src},
             "search": {"dte": [MIN_DTE, MAX_DTE], "short_distance_pct": [MIN_DIST * 100, MAX_DIST * 100],
-                       "long_leg": f"one of the next {MAX_LONGS} quoted strikes down", "right": "P"},
+                       "long_leg": f"one of the next {MAX_LONGS} quoted strikes down", "right": "P",
+                       "ranking": RANKING,
+                       "choices": "per name, the passing pairs with a smaller max loss than every better-ranked pair — "
+                                  "so the best pair for any loss budget is on the row or in its `choices`"},
             "coverage": {"names": len(syms), "candidates": len(cands), "not_shown": kinds,
                          "universe_note": uni_note, "held_note": held_note},
             "candidates": cands, "not_shown": not_shown, "placed_orders": 0,
             "how_to_read": [
                 "PASS means the owner's price rule only: credit ≥ 1.5× the average historical loss at this distance, "
                 "in the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000.",
+                "The pair shown per name is the one with the highest credit ÷ break-even, not the largest credit. "
+                "`choices` holds the same name at a smaller max loss; only the expiries the capture stored are searched.",
                 "Warnings are not blocks. Trend, earnings, held names and quote quality are for the owner to judge.",
                 "Quotes are the nightly capture. Re-check a row live with spread_check before placing.",
                 "A screen of a rule, not a tested strategy. History is hold-to-expiry on daily bars.",
