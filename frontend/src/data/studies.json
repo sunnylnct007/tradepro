@@ -830,6 +830,44 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "correlated_warning_v1",
+   "date": "2026-12-05",
+   "title": "Sector, index, futures and option-pricing readings as a warning before a stock's drop",
+   "gatesFile": "strategies/CORRELATED_WARNING_GATES_V1.md",
+   "gatesCommit": "e13a9822",
+   "question": "Before a stock falls 15%, was a reading from its sector, the index, overnight futures or index option pricing already on — and would selling on it and buying back have beaten holding?",
+   "prediction": "Rules set before the run. 13 readings × raw/confirmed. ACT: sell-and-rebuy beats holding with monthly block t >= 2.5, both halves, shallower worst loss. INFORMS: next-20-session return below the stock's usual with t <= -2.5 in both halves. WARNS: on with half the fall ahead for 60% of drops.",
+   "headline": "No reading earns an exit rule: all 26 sell-and-rebuy variants returned less than holding, and the buy-back was cheaper than the sale only 21–44% of the time. None predicts a worse next 20 sessions.",
+   "verdict": "FAIL as a rule (0 of 26 ACT, 0 INFORM). One variant softens the worst loss: sector lagging the index, confirmed 3 sessions.",
+   "why": "The readings were on early for most drops, but more than half the times one turned on no drop followed, and the rule sat out the recovery. Selling did cut the worst loss (−48% to −21…−41%). Survivor list, daily bars, index-level option pricing only.",
+   "gates": [
+    {
+     "id": "A",
+     "test": "ACT: beats holding, block t >= 2.5, both halves, shallower worst loss",
+     "result": "0 of 26",
+     "pass": false
+    },
+    {
+     "id": "I",
+     "test": "INFORMS: next-20 return below usual, t <= -2.5, both halves",
+     "result": "0 of 26",
+     "pass": false
+    },
+    {
+     "id": "W",
+     "test": "WARNS: on with half the fall ahead for >= 60% of drops",
+     "result": "9 of 26",
+     "pass": true
+    },
+    {
+     "id": "S",
+     "test": "SOFTENS: worst loss a quarter shallower, gives up <= 2 points a year",
+     "result": "1 of 26 (SECREL confirmed)",
+     "pass": true
+    }
+   ]
   }
  ]
 }
