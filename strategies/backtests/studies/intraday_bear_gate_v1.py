@@ -27,7 +27,14 @@ OUT = Path(__file__).resolve().parents[1] / "intraday_bear_gate_v1_result.json"
 
 def gate_map() -> dict[str, bool]:
     """date -> SPY's PRIOR close below its 200-day (shadow_books.intraday_gate, verbatim)."""
-    spy = B._adjusted("SPY")
+    # B._adjusted reads only 720 days; the study needs SPY back to 2015 (same adjustment, longer window)
+    from tradepro_strategies.daily_bars import load_daily
+    df = load_daily("SPY", require_ohlc=True, lookback_days=(pd.Timestamp.today() - pd.Timestamp(START)).days + 400,
+                    fetched_by="intraday-bear-gate")
+    f = df["adj_factor"].fillna(1.0).astype(float) if "adj_factor" in df.columns else 1.0
+    spy = pd.DataFrame({"close": df["close"].astype(float) * f})
+    spy.index = pd.to_datetime([str(t)[:10] for t in df.index])
+    spy = spy[~spy.index.duplicated(keep="last")].sort_index()
     sma = spy["close"].rolling(200).mean()
     idx, below = list(spy.index), {}
     for k in range(1, len(idx)):
