@@ -152,3 +152,47 @@ def test_served_open_interest_under_the_minimum_blocks_and_unserved_only_warns()
     assert "candidate" in _judge([_q(92, 1.50, 1.60, oi=100), _q(90, 0.40, 0.50)])
     unknown = _judge([_q(92, 1.50, 1.60, oi=None), _q(90, 0.40, 0.50)])["candidate"]
     assert any("open interest not served" in w for w in unknown["warnings"])
+
+
+CALLS = [_q(108, 1.50, 1.60, right="C"), _q(110, 0.40, 0.50, right="C"), _q(112, 0.20, 0.25, right="C")]
+
+
+def _rally_bars():
+    # a fall, then a rally that ends just under the 20-day average on an up day
+    b = _bars()
+    c = b["close"].to_numpy().copy()
+    c[-40:] = np.r_[np.linspace(c[-41], 112, 20), np.linspace(111, 96, 14), np.linspace(97, 100, 6)]
+    return pd.DataFrame({"close": c, "high": c * 1.005, "low": c * 0.995}, index=b.index)
+
+
+def test_call_timing_needs_a_rally_into_an_average_from_below():
+    ok, why = C.call_timing(_rally_bars()["close"].to_numpy())
+    assert ok and "under its" in why
+    assert C.call_timing(_bars()["close"].to_numpy())[0] is False        # above its averages: not at resistance
+    falling = np.linspace(120, 100, 300)
+    assert C.call_timing(falling)[0] is False                             # at the lows, no bounce
+
+
+def test_a_call_spread_is_listed_only_when_the_timing_holds():
+    out = _judge(CALLS, right="C")
+    assert "candidate" not in out and out["kind"] == "call_timing"
+    c = _judge(CALLS, bars=_rally_bars(), right="C")["candidate"]
+    assert (c["side"], c["short_strike"], c["long_strike"]) == ("C", 108, 110) and "20-day" in c["timing"]
+    assert c["short_distance_pct"] == 8.0 and c["max_loss_gbp"] <= 3000
+    assert any("selling calls against the trend" in w for w in c["warnings"])
+
+
+def test_call_warnings_name_the_trend_and_existing_short_calls():
+    up = np.linspace(50, 100, 300)
+    row = {"side": "C", "expiry": EXP, "quote_source": "IBKR", "credit_share_of_width": 0.5, "short_open_interest": 500}
+    w = C.warnings_for(row, c=up, similar={}, multiple=1.5, held=False, next_earnings=None, earnings_basis=None,
+                       bars_as_of=CAP, capture_date=CAP, short_calls=True)
+    text = " | ".join(w)
+    assert "selling calls against the trend" in text and "short calls already in the live book" in text
+    put = C.warnings_for({**row, "side": "P"}, c=up, similar={}, multiple=1.5, held=False, next_earnings=None,
+                         earnings_basis=None, bars_as_of=CAP, capture_date=CAP, short_calls=True)
+    assert put == []
+
+
+def test_the_put_side_is_unchanged_and_carries_its_side():
+    assert _judge()["candidate"]["side"] == "P"
