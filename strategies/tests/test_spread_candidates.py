@@ -64,10 +64,10 @@ def test_no_chain_and_no_two_sided_puts_are_named():
 
 
 def test_warnings_do_not_block():
-    yahoo = [_q(92, 1.50, 1.60, source="yfinance_chain", oi=3), _q(90, 0.40, 0.50, source="yfinance_chain")]
+    yahoo = [_q(92, 1.50, 1.60, source="yfinance_chain", oi=None), _q(90, 0.40, 0.50, source="yfinance_chain")]
     c = _judge(yahoo, held=True, earnings=("2026-12-20", "scheduled (earnings store)"))["candidate"]
     text = " | ".join(c["warnings"])
-    for needle in ("already held", "Yahoo end-of-day", "earnings inside the life", "low open interest"):
+    for needle in ("already held", "Yahoo end-of-day", "earnings inside the life", "open interest not served"):
         assert needle in text
 
 
@@ -124,3 +124,17 @@ def test_the_row_states_how_it_was_ranked_and_carries_its_own_warnings_per_choic
         assert ch["max_loss_gbp"] < c["max_loss_gbp"] and ch["margin_over_breakeven"] <= c["margin_over_breakeven"]
         assert isinstance(ch["warnings"], list) and "similar_vol" in ch and "_loss" not in ch
     assert "_loss" not in c
+
+
+def test_a_bid_ask_credit_under_half_the_mid_blocks_the_pair():
+    # mid 1.10, bid/ask credit 0.40: positive, but under half the mid
+    out = _judge([_q(92, 1.20, 1.90), _q(90, 0.40, 0.80)])
+    assert "candidate" not in out and out["kind"] == "quotes_too_wide" and "under half the mid" in out["not_shown"]
+
+
+def test_served_open_interest_under_the_minimum_blocks_and_unserved_only_warns():
+    low = _judge([_q(92, 1.50, 1.60, oi=99), _q(90, 0.40, 0.50)])
+    assert "candidate" not in low and low["kind"] == "open_interest_too_low" and "under 100" in low["not_shown"]
+    assert "candidate" in _judge([_q(92, 1.50, 1.60, oi=100), _q(90, 0.40, 0.50)])
+    unknown = _judge([_q(92, 1.50, 1.60, oi=None), _q(90, 0.40, 0.50)])["candidate"]
+    assert any("open interest not served" in w for w in unknown["warnings"])

@@ -37,6 +37,8 @@ BE_FLOOR = 0.02                        # a break-even under 2% of width is treat
 ALT_KEEP = 3
 SIMILAR_KEYS = ("avg_loss_share_of_width", "n", "episodes", "hv30_now_vs_median", "note")
 DEFAULT_BUDGET_GBP = 1500.0            # owner, 5 Dec 2026: size to this, not to the rule's ceiling
+MIN_NATURAL_SHARE = 0.5                # owner, 5 Dec 2026: bid/ask credit under half the mid = not a quote to act on
+MIN_OPEN_INTEREST = 100                # owner, 5 Dec 2026: short strike thinner than this is not shown
 CHOICE_KEEP = 8                        # smaller-risk pairs kept per name
 RANKING = ("credit ÷ break-even: the credit as a share of width over the average historical loss at that distance "
            "(the worst of the full record and each half)")
@@ -70,13 +72,13 @@ def _margin(ctw: float, parts: list[float]) -> float:
 
 
 def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dict[str, dict[float, dict]],
-                 as_of: date, rule: dict, fx: float) -> tuple[list[dict], dict | None, int]:
+                 as_of: date, rule: dict, fx: float) -> tuple[list[dict], dict | None, dict[str, int]]:
     """Every passing put spread, best first, and the nearest miss when none pass."""
     spot = float(c[-1])
     mid_i = len(c) // 2
     passing: list[dict] = []
     near: dict | None = None
-    skipped_wide = 0
+    skipped = {"no_credit_at_bid_ask": 0, "credit_at_bid_ask_under_half_mid": 0, "open_interest_under_min": 0}
     for expiry, legs in chains.items():
         dte = (date.fromisoformat(expiry) - as_of).days
         if not MIN_DTE <= dte <= MAX_DTE:
@@ -100,7 +102,17 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
                 # A pair counts only if selling the bid and buying the ask still
                 # pays something.
                 if float(sh["bid"]) - float(lg["ask"]) <= 0:
-                    skipped_wide += 1
+                    skipped["no_credit_at_bid_ask"] += 1
+                    continue
+                # BLOCKS, not warnings (owner, 5 Dec 2026). A served open interest
+                # under the minimum blocks; one that was NOT served carries no
+                # information and is a warning on the row instead.
+                if float(sh["bid"]) - float(lg["ask"]) < MIN_NATURAL_SHARE * mid:
+                    skipped["credit_at_bid_ask_under_half_mid"] += 1
+                    continue
+                oi = sh.get("open_interest")
+                if oi is not None and float(oi) < MIN_OPEN_INTEREST:
+                    skipped["open_interest_under_min"] += 1
                     continue
                 ctw = mid / width
                 ld = (spot - kl) / spot
@@ -143,7 +155,7 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
                                                    "required_share_of_width", "margin_over_breakeven")},
                             "why": why[:2]}
     passing.sort(key=lambda r: (-r["margin_over_breakeven"], -r["credit_share_of_width"]))
-    return passing, near, skipped_wide
+    return passing, near, skipped
 
 
 def smaller_risk_choices(passing: list[dict]) -> list[dict]:
@@ -207,8 +219,6 @@ def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, he
         w.append("already held: the live book has exposure in this name")
     if row["quote_source"] != "IBKR":
         w.append("quotes are Yahoo end-of-day, not IBKR — confirm with spread_check in the session before placing")
-    if row["credit_natural"] < 0.5 * row["credit_mid"]:
-        w.append(f"wide market: natural credit {row['credit_natural']:.2f} is under half the mid {row['credit_mid']:.2f}")
     be_v = similar.get("avg_loss_share_of_width")
     if be_v is not None and row["credit_share_of_width"] < multiple * be_v:
         w.append(f"thin when vol is like today's: on similar-vol days the break-even was {be_v:.1%} of width, "
@@ -217,8 +227,8 @@ def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, he
     if r is not None and r >= 2.0:
         w.append(f"volatility is {r:g}× this name's usual level — the history is mostly calmer days")
     oi = row.get("short_open_interest")
-    if oi is not None and float(oi) < 50:
-        w.append(f"low open interest on the short strike ({int(float(oi))})")
+    if oi is None:
+        w.append(f"open interest not served on the short strike — the {MIN_OPEN_INTEREST}-contract minimum could not be checked")
     if bars_as_of != capture_date:
         w.append(f"bars end {bars_as_of} but the chain was captured {capture_date}")
     return w
@@ -242,16 +252,24 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
     if not in_window:
         return {"symbol": sym, "not_shown": f"no captured expiry {MIN_DTE}–{MAX_DTE} days out (held: {', '.join(sorted(chains))})",
                 "kind": "no_expiry"}
-    passing, near, wide = best_spreads(c, h, l, bars.index, chains, date.fromisoformat(cap), rule, fx)
+    passing, near, skipped = best_spreads(c, h, l, bars.index, chains, date.fromisoformat(cap), rule, fx)
+    wide = skipped["no_credit_at_bid_ask"] + skipped["credit_at_bid_ask_under_half_mid"]
+    thin = skipped["open_interest_under_min"]
+    set_aside = (f"{wide} pair{'s' if wide != 1 else ''} whose bid/ask credit is under half the mid" if wide else "")
+    set_aside += (" and " if wide and thin else "") + (
+        f"{thin} with short-strike open interest under {MIN_OPEN_INTEREST}" if thin else "")
     if not passing:
-        if near is None and wide:
-            return {"symbol": sym, "kind": "quotes_too_wide",
-                    "not_shown": f"{wide} strike pairs 3–25% below the close, none pays anything at the bid/ask (quotes too wide)"}
+        if near is None and (wide or thin):
+            return {"symbol": sym, "kind": "quotes_too_wide" if wide >= thin else "open_interest_too_low",
+                    "not_shown": f"every strike pair 3–25% below the close was set aside: {set_aside}"}
+        if near and set_aside:
+            near["set_aside"] = set_aside
         if near:
             return {"symbol": sym, "kind": "none_pass", "nearest": near,
                     "not_shown": (f"no spread passes the price rule; nearest {near['short_strike']:g}/{near['long_strike']:g} "
                                   f"{near['expiry']}: credit {near['credit_share_of_width']:.0%} of width, "
-                                  f"needs {near['required_share_of_width']:.0%}")}
+                                  f"needs {near['required_share_of_width']:.0%}"
+                                  + (f" (set aside: {set_aside})" if set_aside else ""))}
         return {"symbol": sym, "kind": "none_pass", "not_shown": "no spread with a positive credit 3–25% below the close"}
     best = passing[0]
     losses = {id(p): p.pop("_loss") for p in passing}
@@ -270,7 +288,7 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
                 history_from=str(bars.index[0])[:10], capture_date=cap,
                 similar_vol={k: similar.get(k) for k in SIMILAR_KEYS},
                 next_earnings=nxt, earnings_basis=basis, passing_spreads=len(passing),
-                pairs_skipped_too_wide=wide,
+                pairs_skipped_too_wide=wide, pairs_set_aside=skipped,
                 expiries_searched=sorted(in_window),
                 why_this_pair=(f"highest credit ÷ break-even of {len(passing)} passing pair{'s' if len(passing) != 1 else ''} "
                                f"in {len(in_window)} captured expir{'ies' if len(in_window) != 1 else 'y'}, "
@@ -387,6 +405,9 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
             "search": {"dte": [MIN_DTE, MAX_DTE], "short_distance_pct": [MIN_DIST * 100, MAX_DIST * 100],
                        "long_leg": f"one of the next {MAX_LONGS} quoted strikes down", "right": "P",
                        "ranking": RANKING,
+                       "blocks": {"min_bid_ask_credit_share_of_mid": MIN_NATURAL_SHARE,
+                                  "min_short_open_interest": MIN_OPEN_INTEREST,
+                                  "open_interest_not_served": "warning, not a block"},
                        "choices": "per name, the passing pairs with a smaller max loss than every better-ranked pair — "
                                   "so the best pair for any loss budget is on the row or in its `choices`"},
             "coverage": {"names": len(syms), "candidates": len(cands), "not_shown": kinds,
@@ -397,7 +418,9 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                 "in the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000.",
                 "The pair shown per name is the one with the highest credit ÷ break-even, not the largest credit. "
                 "`choices` holds the same name at a smaller max loss; only the expiries the capture stored are searched.",
-                "Warnings are not blocks. Trend, earnings, held names and quote quality are for the owner to judge.",
+                "Blocked before the price rule: a pair whose bid/ask credit is under half its mid, and a short strike "
+                "with open interest under 100. Open interest that was not served is a warning, not a block.",
+                "Warnings are not blocks. Trend, earnings, held names and quote source are for the owner to judge.",
                 "Quotes are the nightly capture. Re-check a row live with spread_check before placing.",
                 "A screen of a rule, not a tested strategy. History is hold-to-expiry on daily bars.",
             ]}
