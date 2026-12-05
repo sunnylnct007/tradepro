@@ -339,6 +339,13 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
         return {"symbol": sym, "not_shown": f"no {word} with both a bid and an ask in the {cap} capture", "kind": "no_quotes"}
     if bars is None or len(bars) < 250:
         return {"symbol": sym, "not_shown": "under a year of settled daily bars", "kind": "no_history"}
+    # Strikes, distances and the trend are all measured from the last close. Bars
+    # that stop before the last settled session make every one of them wrong
+    # (5 Dec 2026: a call row was listed off bars that ended four weeks earlier).
+    bars_end = str(bars.index[-1])[:10]
+    if settled is not None and bars_end < settled.isoformat():
+        return {"symbol": sym, "kind": "stale_bars",
+                "not_shown": f"daily bars end {bars_end}, before the last session {settled}"}
     c = bars["close"].to_numpy(float)
     h, l = bars["high"].to_numpy(float), bars["low"].to_numpy(float)
     in_window = [e for e in chains if MIN_DTE <= (date.fromisoformat(e) - date.fromisoformat(cap)).days <= MAX_DTE]

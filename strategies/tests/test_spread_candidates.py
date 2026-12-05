@@ -196,3 +196,10 @@ def test_call_warnings_name_the_trend_and_existing_short_calls():
 
 def test_the_put_side_is_unchanged_and_carries_its_side():
     assert _judge()["candidate"]["side"] == "P"
+
+
+def test_bars_that_stop_before_the_last_session_block_the_name_on_both_sides():
+    old = _bars().iloc[:-20]
+    for right, chain in (("P", CHAIN), ("C", CALLS)):
+        out = _judge(chain, bars=old, right=right)
+        assert "candidate" not in out and out["kind"] == "stale_bars" and "before the last session" in out["not_shown"]

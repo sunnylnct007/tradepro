@@ -57,7 +57,7 @@ const KIND: Record<string, string> = {
   none_pass: "no spread passes the price rule", no_chain: "no option chain captured",
   stale_chain: "chain older than the last session", no_quotes: "no put quoted both sides",
   quotes_too_wide: "quotes too wide to trust", open_interest_too_low: "open interest under 100 on every short strike", no_expiry: "no expiry 14–60 days out",
-  no_history: "under a year of bars", error: "error", call_timing: "not at resistance after a rally",
+  no_history: "under a year of bars", error: "error", call_timing: "not at resistance after a rally", stale_bars: "daily bars older than the last session",
 };
 const BAD = "#f85149";
 const TREND_COL: Record<string, string> = { up: OK, pullback: OK, neutral: "var(--text-dim)", bounce: WARN, down: BAD, mixed: WARN };
