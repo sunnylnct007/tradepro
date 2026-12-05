@@ -391,7 +391,7 @@ def _slim_spread_candidates(art: dict) -> dict:
     """The published artifact, small enough for one tool reply."""
     drop = ("alternatives", "halves_breakeven", "sessions_to_expiry", "history_from", "pairs_skipped_too_wide")
     return {"as_of_utc": art.get("as_of_utc"), "last_settled_session": art.get("last_settled_session"),
-            "chain_capture_dates": art.get("chain_capture_dates"), "rule": art.get("rule"),
+            "chain_capture_dates": art.get("chain_capture_dates"), "market": art.get("market"), "rule": art.get("rule"),
             "search": art.get("search"), "coverage": art.get("coverage"),
             "candidates": [{k: v for k, v in c.items() if k not in drop} for c in art.get("candidates") or []],
             "not_shown": [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown") or []],

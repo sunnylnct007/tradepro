@@ -126,6 +126,9 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
                        "max_loss_usd": round((width - mid) * 100, 0),
                        "max_loss_gbp": round((width - mid) * 100 * fx, 0),
                        "short_delta": sh.get("delta"), "short_open_interest": sh.get("open_interest"),
+                       "short_mid": round((float(sh["bid"]) + float(sh["ask"])) / 2, 2),
+                       "long_mid": round((float(lg["bid"]) + float(lg["ask"])) / 2, 2),
+                       "short_iv": sh.get("iv"), "long_iv": lg.get("iv"),
                        "quote_source": "IBKR" if all(str(x.get("source") or "").startswith("g3") for x in (sh, lg)) else "Yahoo",
                        "_loss": loss}
                 if v == "PASS":
@@ -136,6 +139,20 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
                             "why": why[:2]}
     passing.sort(key=lambda r: (-r["margin_over_breakeven"], -r["credit_share_of_width"]))
     return passing, near, skipped_wide
+
+
+def trend_of(c: np.ndarray) -> dict | None:
+    """Where the last close sits against its own averages — facts, not a gate.
+    `label`: up = above the 50-day and the 200-day, down = below both, mixed = one of each."""
+    if c is None or len(c) < 200:
+        return None
+    close = float(c[-1])
+    a20, a50, a200 = (float(c[-n:].mean()) for n in (20, 50, 200))
+    up, dn = close > a50 and close > a200, close < a50 and close < a200
+    return {"label": "up" if up else "down" if dn else "mixed",
+            "vs_20d_pct": round((close / a20 - 1) * 100, 1), "vs_50d_pct": round((close / a50 - 1) * 100, 1),
+            "vs_200d_pct": round((close / a200 - 1) * 100, 1),
+            "ret_20d_pct": round((close / float(c[-21]) - 1) * 100, 1)}
 
 
 def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, held: bool,
@@ -212,6 +229,7 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
                 alternatives=[{k: p[k] for k in ("expiry", "short_strike", "long_strike", "credit_mid",
                                                  "credit_share_of_width", "margin_over_breakeven", "max_loss_gbp")}
                               for p in passing[1:1 + ALT_KEEP]])
+    best["trend"] = trend_of(c)
     best["warnings"] = warnings_for(best, c=c, similar=similar, multiple=float(rule["expectancy_multiple"]), held=held,
                                     next_earnings=nxt, earnings_basis=basis, bars_as_of=best["bars_as_of"], capture_date=cap)
     return {"symbol": sym, "candidate": best}
@@ -259,6 +277,18 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
     except Exception as exc:  # noqa: BLE001
         held, held_note = set(), f"held names not read: {str(exc)[:100]}"
 
+    from functools import lru_cache
+    from .sector_rs import sector_etf_for
+
+    @lru_cache(maxsize=None)
+    def etf_trend(etf: str) -> dict | None:
+        try:
+            b = load_bars(etf, "1d", lookback_days=500, fetched_by=STRATEGY)
+            t = trend_of(b["close"].to_numpy(float)) if b is not None else None
+            return {**t, "bars_as_of": str(b.index[-1])[:10]} if t else None
+        except Exception:  # noqa: BLE001 — a missing ETF series is "no sector trend", shown as such
+            return None
+
     def one(sym: str) -> dict:
         try:
             q = _quotes(base, token, sym)
@@ -277,6 +307,8 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                 cand["warnings"] = warnings_for(cand, c=c, similar=sim, multiple=float(rule["expectancy_multiple"]),
                                                 held=sym in held, next_earnings=nxt, earnings_basis=basis,
                                                 bars_as_of=cand["bars_as_of"], capture_date=cand["capture_date"])
+                etf, etf_src = sector_etf_for(sym)
+                cand["sector"] = {"etf": etf, "etf_source": etf_src, **(etf_trend(etf) or {"label": None})}
                 ev = I.events_in_life(base, sym, cand["expiry"])
                 cand["events"] = {"names": ev.get("names"), "count": ev.get("count"), "verified": ev.get("verified"),
                                   "gaps": ev.get("gaps")}
@@ -296,6 +328,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
     return {"strategy": STRATEGY, "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "last_settled_session": settled.isoformat() if settled else None,
             "chain_capture_dates": caps,
+            "market": {"etf": "SPY", **(etf_trend("SPY") or {"label": None})},
             "rule": {**rule, "source": rule_src, "fx_gbp_per_usd": fx, "fx_source": fx_src},
             "search": {"dte": [MIN_DTE, MAX_DTE], "short_distance_pct": [MIN_DIST * 100, MAX_DIST * 100],
                        "long_leg": f"one of the next {MAX_LONGS} quoted strikes down", "right": "P"},

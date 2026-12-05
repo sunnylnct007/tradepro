@@ -83,3 +83,14 @@ def test_a_close_below_its_averages_is_one_trend_warning():
 def test_an_ibkr_row_replaces_a_yahoo_row_for_the_same_strike():
     cap, chains = C.latest_put_chains([_q(92, 1.0, 1.2, source="yfinance_chain"), _q(92, 1.5, 1.6)])
     assert cap == CAP and chains[EXP][92.0]["source"] == "g3_chain"
+
+
+def test_trend_of_states_the_position_against_each_average():
+    import numpy as np
+    up = C.trend_of(np.linspace(50, 100, 260))
+    assert up["label"] == "up" and up["vs_50d_pct"] > 0 and up["vs_200d_pct"] > 0
+    down = C.trend_of(np.linspace(100, 50, 260))
+    assert down["label"] == "down" and down["ret_20d_pct"] < 0
+    mixed = C.trend_of(np.concatenate([np.linspace(50, 100, 230), np.linspace(99, 85, 30)]))
+    assert mixed["label"] == "mixed"          # under the 50-day, still over the 200-day
+    assert C.trend_of(np.ones(100)) is None   # under 200 bars: no trend claimed
