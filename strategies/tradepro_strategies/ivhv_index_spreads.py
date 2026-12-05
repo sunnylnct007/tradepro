@@ -35,9 +35,11 @@ def _sigma(atm, S, K, skew: bool):
 def frame(bars: pd.DataFrame, vol: pd.Series) -> pd.DataFrame:
     """Adjusted closes, HV30, EMAs, 30-day low and the vol index on one index."""
     f = bars["adj_factor"].fillna(1.0).astype(float) if "adj_factor" in bars.columns else 1.0
-    c = (bars["close"].astype(float) * f)
-    c.index = pd.to_datetime([str(t)[:10] for t in c.index])
-    c = c[~c.index.duplicated(keep="last")].sort_index()
+    idx = pd.to_datetime([str(t)[:10] for t in bars.index])
+    px = pd.DataFrame({k: (bars[k] if k in bars.columns else bars["close"]).astype(float).to_numpy() * np.asarray(f)
+                       for k in ("high", "low", "close")}, index=idx)
+    px = px[~px.index.duplicated(keep="last")].sort_index()
+    c = px["close"]
     v = vol.copy()
     v.index = pd.to_datetime([str(t)[:10] for t in v.index])
     v = v[~v.index.duplicated(keep="last")].sort_index()
@@ -49,48 +51,68 @@ def frame(bars: pd.DataFrame, vol: pd.Series) -> pd.DataFrame:
     df["low30"] = df["close"].rolling(30).min()
     df["iv"] = v.reindex(df.index) / 100.0
     df["trend"] = (df["close"] > df["ema50"]) & (df["close"] > df["ema200"])
+    # The income engine's trend (SPREAD_RULES_V1 R3): close above the 200-day
+    # SMA and above the cloud top from the ONE Ichimoku definition it uses.
+    try:
+        from .paper.strategies._equity_trader_signal import compute_indicators
+        ich = compute_indicators(pd.DataFrame({"High": px["high"], "Low": px["low"], "Close": c}))
+        cloud_top = pd.Series(np.asarray(ich["cloud_top"], float), index=df.index)
+        sma200 = df["close"].rolling(200).mean()
+        df["trend_engine"] = (df["close"] > sma200) & (df["close"] > cloud_top)
+    except Exception:  # noqa: BLE001 — only SPREAD_RULES_V1 reads it
+        df["trend_engine"] = False
     return df
 
 
-def trades(df: pd.DataFrame, *, delta: float = 0.30, horizon: int = 20, skew: bool = False) -> pd.DataFrame:
-    """One spread per trend-qualified day with the full exit set."""
+def trades(df: pd.DataFrame, *, delta: float = 0.30, horizon: int = 20, skew: bool = False,
+           expiry_of=None, trend_col: str = "trend") -> pd.DataFrame:
+    """One spread per trend-qualified day with the full exit set.
+
+    `expiry_of(i)` returns the row index of entry i's expiry (None = no
+    trade); default is a fixed `horizon` sessions. `trend_col` picks the trend
+    filter. Both added for SPREAD_RULES_V1; the defaults reproduce V1 exactly."""
     C = df["close"].to_numpy(); IV = df["iv"].to_numpy(); HV = df["hv30"].to_numpy()
-    L30 = df["low30"].to_numpy(); TR = df["trend"].to_numpy()
+    L30 = df["low30"].to_numpy(); TR = df[trend_col].to_numpy()
     dates = df.index
     z = Z_DELTA[delta]
+    if expiry_of is None:
+        expiry_of = lambda i: i + horizon if i + horizon < len(df) else None  # noqa: E731
     rows, skipped = [], 0
-    for i in range(200, len(df) - horizon):
+    for i in range(200, len(df) - 1):
         if not TR[i]:
+            continue
+        e = expiry_of(i)
+        if e is None or e <= i or e >= len(df):
             continue
         S, iv, hv = C[i], IV[i], HV[i]
         if not (np.isfinite(iv) and np.isfinite(hv) and iv > 0 and hv > 0):
             skipped += 1
             continue
-        T0 = (dates[i + horizon] - dates[i]).days / 365.0
+        T0 = (dates[e] - dates[i]).days / 365.0
         K1 = S * math.exp(-(z * iv * math.sqrt(T0) - (R + 0.5 * iv * iv) * T0))
         K2 = K1 - WIDTH_SHARE * S
         w = K1 - K2
         s1, s2 = _sigma(iv, S, K1, skew), _sigma(iv, S, K2, skew)
         credit = float(bs_put(S, K1, T0, s1, R) - bs_put(S, K2, T0, s2, R))
         # hold to expiry
-        Se = C[i + horizon]
+        Se = C[e]
         pay = min(max(K1 - Se, 0.0), w)
-        res = {"date": dates[i], "credit_share": credit / w, "iv": iv, "hv30": hv,
+        res = {"date": dates[i], "expiry": dates[e], "days": (dates[e] - dates[i]).days, "credit_share": credit / w, "iv": iv, "hv30": hv,
                "r_atm": iv / hv, "r_short": float(s1) / hv,
                "pnl_expiry": (credit - pay) / w - COST_ENTRY}
         # take profit 50% (b) and with the 30-day-low stop (c), repriced daily
         tp = st = None
-        for j in range(i + 1, i + horizon + 1):
+        for j in range(i + 1, e + 1):
             Sj, ivj = C[j], IV[j]
-            Tj = (dates[i + horizon] - dates[j]).days / 365.0
-            if j == i + horizon or not np.isfinite(ivj) or ivj <= 0:
-                debit = min(max(K1 - Sj, 0.0), w) if j == i + horizon else None
+            Tj = (dates[e] - dates[j]).days / 365.0
+            if j == e or not np.isfinite(ivj) or ivj <= 0:
+                debit = min(max(K1 - Sj, 0.0), w) if j == e else None
             else:
                 debit = float(bs_put(Sj, K1, Tj, _sigma(ivj, Sj, K1, skew), R)
                               - bs_put(Sj, K2, Tj, _sigma(ivj, Sj, K2, skew), R))
             if debit is None:
                 continue
-            final = j == i + horizon
+            final = j == e
             extra = 0.0 if final else COST_EXIT
             if st is None and not final and Sj < L30[i]:
                 st = (credit - debit) / w - COST_ENTRY - extra
