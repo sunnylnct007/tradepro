@@ -52,7 +52,7 @@ const QUIET_MAX = 2;          // rows with more warnings than this start folded 
 const KIND: Record<string, string> = {
   none_pass: "no spread passes the price rule", no_chain: "no option chain captured",
   stale_chain: "chain older than the last session", no_quotes: "no put quoted both sides",
-  quotes_too_wide: "quotes too wide to trust", no_expiry: "no expiry 14–60 days out",
+  quotes_too_wide: "quotes too wide to trust", open_interest_too_low: "open interest under 100 on every short strike", no_expiry: "no expiry 14–60 days out",
   no_history: "under a year of bars", error: "error",
 };
 const BAD = "#f85149";
@@ -134,7 +134,7 @@ function pickWithin(c: Cand, budget: number): Cand | null {
 const WARN_LABEL: Array<[string, string]> = [
   ["trend", "Trend"], ["earnings", "Earnings"], ["already held", "Already held"], ["quotes are", "Quote source"],
   ["wide market", "Wide quotes"], ["thin when", "Thin at today's volatility"], ["volatility is", "Unusual volatility"],
-  ["low open interest", "Low open interest"], ["bars end", "Data dates"],
+  ["open interest not", "Open interest unknown"], ["bars end", "Data dates"],
 ];
 /** A warning sentence → [short label, the sentence without its own prefix]. */
 function warnParts(w: string): [string, string] {
@@ -279,6 +279,7 @@ export function SpreadCandidatesCard() {
         One spread per name — the one with the highest credit ÷ break-even, not the largest credit — whose credit is at least {a.rule.expectancy_multiple}× what that distance has cost
         on that stock (full history and each half), at least {pct(a.rule.min_credit_share)} of width and ${a.rule.min_credit_usd.toFixed(2)},
         with max loss within £{a.rule.max_loss_gbp.toLocaleString()}. {a.coverage.candidates} of {a.coverage.names} names pass.
+        A pair is left out when its bid/ask credit is under half its mid or the short strike has open interest under 100.
         Warnings do not block — they are yours to judge. Stored quotes, not live: confirm a row in the session before placing.
         Click a row for its price chart, its sector, and what the spread would be worth if the stock moves.
       </div>

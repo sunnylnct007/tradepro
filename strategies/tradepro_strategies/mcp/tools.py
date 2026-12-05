@@ -424,7 +424,7 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
     the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000)
     — the best one per name, over every name whose chain the nightly capture
     stored. Trend, earnings inside the life, names already held, Yahoo-sourced
-    or wide quotes and thin similar-vol history are WARNINGS on the row, not
+    quotes and thin similar-vol history are WARNINGS on the row, not
     blocks; `not_shown` gives every other name's reason. The pair per name is
     the one with the highest credit ÷ break-even (`margin_over_breakeven`), not
     the largest credit; `why_this_pair` says so on each row and `choices` lists
