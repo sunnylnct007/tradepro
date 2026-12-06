@@ -388,7 +388,8 @@ def get_shadow_books() -> dict:
 
 
 _CHOICE_KEYS = ("expiry", "dte", "short_strike", "long_strike", "width", "short_distance_pct", "credit_mid",
-                "credit_natural", "credit_share_of_width", "margin_over_breakeven", "max_loss_gbp", "quote_source")
+                "credit_natural", "credit_share_of_width", "margin_over_breakeven", "max_loss_gbp", "quote_source",
+                "pop_implied", "pop_historical")
 
 
 def _slim_spread_candidates(art: dict, max_loss_gbp: float | None = None) -> dict:

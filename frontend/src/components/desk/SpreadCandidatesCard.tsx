@@ -24,6 +24,7 @@ type Trend = { label: "up" | "pullback" | "neutral" | "bounce" | "down" | "mixed
   ret_20d_pct?: number; etf?: string; etf_source?: string; bars_as_of?: string };
 type Cand = {
   side?: "P" | "C"; timing?: string;
+  pop_implied?: number | null; pop_historical?: number | null; pop_gap_pts?: number | null; breakeven_price?: number;
   trend?: Trend | null; sector?: Trend | null;
   short_mid?: number; long_mid?: number; short_iv?: number | null; long_iv?: number | null;
   symbol: string; expiry: string; dte: number; short_strike: number; long_strike: number; width: number;
@@ -196,6 +197,18 @@ function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
           <div style={{ color: "var(--text-muted)" }}>About {c.n_independent} independent periods, held to expiry.</div>
         </div>
         <div style={box}>
+          <div style={head}>Chance of profit{c.breakeven_price != null ? ` — break-even price ${c.breakeven_price}` : ""}</div>
+          <div>Market-implied: <b>{c.pop_implied != null ? pct(c.pop_implied) : "not available"}</b>
+            {c.pop_implied != null ? " (from the short strike's implied volatility)" : " (no usable implied volatility on the stored quote)"}.</div>
+          <div>History: <b>{c.pop_historical != null ? pct(c.pop_historical) : "–"}</b> of past start days ended in profit at this distance.</div>
+          {c.pop_gap_pts != null && (
+            <div style={{ color: "var(--text-muted)" }}>
+              History is {Math.abs(c.pop_gap_pts).toFixed(0)} points {c.pop_gap_pts >= 0 ? "above" : "below"} the market's figure.
+              A fact, not a tested signal: when volatility is far above normal, history is mostly calmer days.
+            </div>
+          )}
+        </div>
+        <div style={box}>
           <div style={head}>Events before expiry</div>
           <div>{c.events?.names ?? "None on the calendar."}</div>
         </div>
@@ -335,6 +348,7 @@ export function SpreadCandidatesCard() {
                 <th style={th} title="The stock's sector ETF: close vs its 50-day / 200-day average">Sector trend</th>
                 <th style={th}>Spread</th><th style={th} title="Puts: short strike below the price. Calls: above it.">From price</th>
                 <th style={th}>Credit (mid / bid-ask)</th><th style={th}>Of width</th>
+                <th style={th} title="Chance the spread ends in profit. Market: from today's implied volatility. History: the share of past start days this distance ended in profit.">Chance of profit (market / history)</th>
                 <th style={th}>Break-even</th><th style={th} title="Credit as a share of width ÷ the average historical loss at this distance. The list and the pair per name are ranked by this.">Credit ÷ break-even</th><th style={th}>Max loss</th>
                 <th style={th}>Quotes</th><th style={th}>Warnings</th>
               </tr>
@@ -352,6 +366,7 @@ export function SpreadCandidatesCard() {
                     <td style={td}>{c.side === "C" ? "+" : "−"}{c.short_distance_pct}% <span style={{ color: "var(--text-muted)" }}>of {c.spot}</span></td>
                     <td style={td}>${c.credit_mid.toFixed(2)} / ${c.credit_natural.toFixed(2)}</td>
                     <td style={td}>{pct(c.credit_share_of_width)}</td>
+                    <td style={td}>{c.pop_implied != null ? pct(c.pop_implied) : "–"} / {c.pop_historical != null ? pct(c.pop_historical) : "–"}</td>
                     <td style={td}>{pct(c.breakeven_share_of_width, 1)}</td>
                     <td style={{ ...td, fontWeight: 700 }}>{c.margin_over_breakeven}×</td>
                     <td style={td}>£{c.max_loss_gbp.toLocaleString()}</td>
@@ -362,7 +377,7 @@ export function SpreadCandidatesCard() {
                   </tr>
                   {open === idOf(c) && (
                     <tr style={{ borderBottom: "1px solid var(--border)" }}>
-                      <td colSpan={13} style={{ padding: "6px 10px 10px 24px", fontSize: 12, lineHeight: 1.6 }}>
+                      <td colSpan={14} style={{ padding: "6px 10px 10px 24px", fontSize: 12, lineHeight: 1.6 }}>
                         <Detail c={c} top={tops.get(idOf(c)) ?? c} budget={budget} />
                       </td>
                     </tr>

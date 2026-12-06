@@ -203,3 +203,23 @@ def test_bars_that_stop_before_the_last_session_block_the_name_on_both_sides():
     for right, chain in (("P", CHAIN), ("C", CALLS)):
         out = _judge(chain, bars=old, right=right)
         assert "candidate" not in out and out["kind"] == "stale_bars" and "before the last session" in out["not_shown"]
+
+
+def test_implied_chance_of_profit_is_the_lognormal_chance_past_the_break_even():
+    # break-even at the money, tiny vol-time: about a coin flip, slightly under for a put spread
+    p = C.implied_chance_of_profit(100, 100, 30, 0.20, "P")
+    assert 0.47 < p < 0.50 and abs(p + C.implied_chance_of_profit(100, 100, 30, 0.20, "C") - 1) < 1e-3
+    far = C.implied_chance_of_profit(100, 85, 30, 0.20, "P")
+    assert far > 0.99 and C.implied_chance_of_profit(100, 85, 30, 0.80, "P") < far      # more vol, less sure
+    assert C.implied_chance_of_profit(100, 115, 30, 0.20, "C") > 0.98
+    for bad in (None, 0.0, 9.0):
+        assert C.implied_chance_of_profit(100, 90, 30, bad, "P") is None
+
+
+def test_a_row_carries_both_chances_of_profit_and_the_gap():
+    quotes = [dict(_q(92, 1.50, 1.60), iv=0.30), dict(_q(90, 0.40, 0.50), iv=0.32), _q(88, 0.20, 0.25)]
+    c = _judge(quotes)["candidate"]
+    assert c["breakeven_price"] == 90.9 and 0 < c["pop_implied"] < 1 and 0 < c["pop_historical"] <= 1
+    assert c["pop_gap_pts"] == round((c["pop_historical"] - c["pop_implied"]) * 100, 1)
+    no_iv = _judge()["candidate"]
+    assert no_iv["pop_implied"] is None and no_iv["pop_gap_pts"] is None and no_iv["pop_historical"] > 0

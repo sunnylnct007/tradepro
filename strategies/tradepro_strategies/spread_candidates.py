@@ -20,6 +20,7 @@ Places nothing. Not a tested strategy: a screen of an owner rule.
 """
 from __future__ import annotations
 
+import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from typing import Any
@@ -65,6 +66,20 @@ def latest_put_chains(quotes: list[dict], right: str = "P") -> tuple[str | None,
         if cur is None or (str(q.get("source") or "").startswith("g3") and not str(cur.get("source") or "").startswith("g3")):
             out[e][k] = q
     return last, out
+
+
+def implied_chance_of_profit(spot: float, breakeven: float, dte: int, iv: float | None, right: str) -> float | None:
+    """The market's own estimate that the spread ends in profit: the lognormal
+    chance, at the short strike's implied volatility and zero drift, that the
+    close at expiry is on the right side of the break-even price (above it for
+    a put spread, below it for a call spread). What option tools call POP.
+    None when the stored implied volatility is missing or not believable."""
+    if iv is None or not 0.03 < float(iv) < 5 or dte <= 0 or min(spot, breakeven) <= 0:
+        return None
+    sd = float(iv) * math.sqrt(dte / 365.0)
+    d2 = (math.log(spot / breakeven) - 0.5 * sd * sd) / sd
+    above = 0.5 * (1.0 + math.erf(d2 / math.sqrt(2.0)))
+    return round(above if right == "P" else 1.0 - above, 4)
 
 
 def _margin(ctw: float, parts: list[float]) -> float:
@@ -151,6 +166,16 @@ def best_spreads(c: np.ndarray, h: np.ndarray, l: np.ndarray, index, chains: dic
                        "short_iv": sh.get("iv"), "long_iv": lg.get("iv"),
                        "quote_source": "IBKR" if all(str(x.get("source") or "").startswith("g3") for x in (sh, lg)) else "Yahoo",
                        "_loss": loss}
+                # Two readings of the same question. History: the share of past
+                # start days on which this distance, held to expiry, lost less
+                # than the credit. Market: the lognormal chance at today's implied
+                # volatility. The gap is shown as a fact; it is NOT a tested signal.
+                be_px = ks - sign * mid
+                row["breakeven_price"] = round(be_px, 2)
+                row["pop_historical"] = round(float(np.mean(loss < ctw)), 4)
+                row["pop_implied"] = implied_chance_of_profit(spot, be_px, dte, sh.get("iv"), right)
+                row["pop_gap_pts"] = (None if row["pop_implied"] is None
+                                      else round((row["pop_historical"] - row["pop_implied"]) * 100, 1))
                 if v == "PASS":
                     passing.append(row)
                 elif near is None or row["margin_over_breakeven"] > near["margin_over_breakeven"]:
@@ -568,6 +593,10 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                 "with open interest under 100. Open interest that was not served is a warning, not a block.",
                 "side P = put credit spread below the close; side C = call credit spread above it, listed only when the "
                 "timing condition in `search.calls` holds (a stated condition, not a tested signal).",
+                "pop_implied = the market's chance of profit (lognormal at the short strike's stored implied volatility, "
+                "against the break-even price); pop_historical = the share of past start days this distance ended in "
+                "profit; pop_gap_pts = history minus market. The gap is a fact on the row, not a tested signal: when "
+                "volatility is far above normal the history is mostly calmer days.",
                 "Warnings are not blocks. Trend, earnings, held names and quote source are for the owner to judge.",
                 "Quotes are the nightly capture. Re-check a row live with spread_check before placing.",
                 "A screen of a rule, not a tested strategy. History is hold-to-expiry on daily bars.",
