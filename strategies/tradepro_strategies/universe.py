@@ -249,6 +249,17 @@ def harvest_overrides() -> "dict[str, bool] | None":
 _RESOLUTION_DIR = re.compile(r"\d+[a-zA-Z]")
 
 
+def screened_names() -> tuple[list[str], str]:
+    """The names the credit-spread candidate list judges, and a note saying
+    which sources were read. Needs the API (settings-kv); every source is
+    fail-soft and a source that was not read says NOT READ in the note."""
+    try:
+        from .spread_candidates import universe as _u
+        return _u()
+    except Exception as exc:  # noqa: BLE001 — the harvest must still run on the committed universe
+        return [], f"NOT READ ({str(exc)[:80]})"
+
+
 def harvest_symbols(store_dir: "str | os.PathLike | None" = None) -> list[str]:
     """What the daily harvest should REFRESH — the one definition of it.
 
@@ -316,6 +327,21 @@ def harvest_symbols(store_dir: "str | os.PathLike | None" = None) -> list[str]:
     # here, the one definition of the harvest, rather than flipping 26 flags by
     # hand and waiting for the two lists to drift apart again.
     for sym in WHEEL_SLEEVE:
+        ok, _ = _instrument_ok(sym)
+        if ok:
+            out.setdefault(sym.upper(), None)
+
+    # THE SPREAD LIST'S NAMES (6 Dec 2026) — the same fault a third time. The
+    # credit-spread candidate list judges the income seed, the sector leaders
+    # and the owner's extra symbols (settings-kv). Five of those were in no
+    # harvested list; three had daily bars that stopped on 9 Nov, and one was
+    # listed as a call candidate measured from that four-week-old close. The
+    # screen's own universe function is asked, so the two cannot drift.
+    names, note = screened_names()
+    if "NOT READ" in note:
+        import sys
+        print(f"harvest_symbols: spread-list names incomplete — {note}", file=sys.stderr)
+    for sym in names:
         ok, _ = _instrument_ok(sym)
         if ok:
             out.setdefault(sym.upper(), None)

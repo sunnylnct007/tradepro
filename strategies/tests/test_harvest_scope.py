@@ -16,3 +16,16 @@ def test_every_options_screen_name_is_harvested():
     from tradepro_strategies.universe import WHEEL_SLEEVE, harvest_symbols
     missing = set(WHEEL_SLEEVE) - set(harvest_symbols(None))
     assert not missing, sorted(missing)
+
+
+def test_the_spread_lists_names_are_harvested(monkeypatch):
+    from tradepro_strategies import universe as U
+    monkeypatch.setattr(U, "screened_names", lambda: (["ZZTOP", "SPY"], "seed 2"))
+    assert "ZZTOP" in U.harvest_symbols(None)
+
+
+def test_an_unreadable_spread_list_does_not_stop_the_harvest(monkeypatch, capsys):
+    from tradepro_strategies import universe as U
+    monkeypatch.setattr(U, "screened_names", lambda: ([], "income settings NOT READ (boom)"))
+    assert "SPY" in U.harvest_symbols(None)
+    assert "spread-list names incomplete" in capsys.readouterr().err

@@ -106,6 +106,7 @@ def test_the_bound_actually_binds(tmp_path, monkeypatch):
     monkeypatch.setattr(_u, "MARKET_GAUGES", ())
     monkeypatch.setattr(_u, "BENCHMARK_EXTRAS", ())   # benchmark union tested elsewhere
     monkeypatch.setattr(_u, "_sector_benchmarks", lambda: set())
+    monkeypatch.setattr(_u, "screened_names", lambda: ([], "isolated"))   # spread-list union tested elsewhere
 
     root = tmp_path / "us_etf"
     root.mkdir()
