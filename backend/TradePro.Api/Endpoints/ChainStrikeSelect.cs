@@ -48,4 +48,25 @@ public static class ChainStrikeSelect
     private static List<decimal> Trim(List<decimal> strikes, decimal spot, int cap) =>
         strikes.OrderBy(s => Math.Abs(s - spot)).Take(cap).OrderBy(s => s).ToList();
 
+    /// <summary>
+    /// Turn the per-strike contract failures into the chain's error, or null.
+    ///
+    /// A month's strike list covers EVERY expiry in that month, so a strike in the
+    /// list is often not listed on the one expiry being priced and IBKR answers
+    /// "No Contracts retrieved" for it. That is a strike to skip, not a failed
+    /// chain. Until 6 Dec 2026 any one such answer became the chain's error and
+    /// the caller threw the whole chain away: with a 27% strike window that sent
+    /// QQQ, AMZN, MU, MSFT and AMD to the Yahoo fallback on a night IBKR was up.
+    ///
+    /// Tolerated: only "No Contracts retrieved", and only while at least two
+    /// thirds of the strikes asked for did resolve. Anything else — auth, a 5xx,
+    /// most strikes missing — is still the chain's error.
+    /// </summary>
+    public static string? ContractsError(IReadOnlyList<string> errors, int asked)
+    {
+        if (errors.Count == 0) return null;
+        var unlistedOnly = errors.All(e => e.Contains("No Contracts retrieved", StringComparison.OrdinalIgnoreCase));
+        if (unlistedOnly && asked > 0 && errors.Count * 3 <= asked) return null;
+        return string.Join("; ", errors);
+    }
 }
