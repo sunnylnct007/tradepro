@@ -105,3 +105,31 @@ def test_the_run_stops_waiting_after_its_limit(monkeypatch):
         return None
     C.capture_symbol_ibkr("X", target_dte=35, rights="P", fetch=down, wait=waits.append)
     assert waits == []
+
+
+def _leg(expiry):
+    return {"symbol": "X", "expiry": expiry, "strike": 100.0, "right": "P", "bid": 1.0, "ask": 1.1}
+
+
+def test_the_second_pass_stores_only_an_expiry_the_name_does_not_hold():
+    served = {"A": [_leg("2027-01-02")], "B": [_leg("2027-01-15")], "D": []}
+    asked, posted = [], []
+
+    def capture(sym, *, target_dte, rights, prefer_monthly):
+        asked.append((sym, target_dte, prefer_monthly))
+        return served[sym], {}
+    out = C.second_expiry_pass(["A", "B", "D"], {"A": {"2027-01-15"}, "B": {"2027-01-15"}, "D": {"2027-01-15"}},
+                               capture=capture, post=lambda rows: posted.append(rows) or len(rows))
+    assert out == {"asked": 3, "added": 1, "same_expiry": 1, "none": 1, "legs": 1, "stopped_at_budget": False}
+    assert posted == [[_leg("2027-01-02")]] and asked[0] == ("A", C.EXTRA_DTES[0], False)
+
+
+def test_the_second_pass_stops_at_its_budget_and_a_failure_does_not_stop_it():
+    ticks = iter([0, 0, 10, 2000, 2000])
+
+    def capture(sym, **k):
+        if sym == "A":
+            raise RuntimeError("boom")
+        return [_leg("2027-01-02")], {}
+    out = C.second_expiry_pass(["A", "B", "Z"], {}, capture=capture, post=len, clock=lambda: next(ticks), budget_s=1500)
+    assert out["asked"] == 2 and out["added"] == 1 and out["stopped_at_budget"] is True

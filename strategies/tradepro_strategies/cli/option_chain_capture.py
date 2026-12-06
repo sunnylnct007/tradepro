@@ -254,7 +254,7 @@ def session_down(reason: str | None) -> bool:
 
 
 def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
-                        fetch=None, wait=None) -> tuple[list[dict], dict[str, str]]:
+                        fetch=None, wait=None, prefer_monthly: bool | None = None) -> tuple[list[dict], dict[str, str]]:
     """IBKR legs for every right that is usable, and for each right that is
     not, the reason. → (rows, {right: why Yahoo is needed}).
 
@@ -273,8 +273,9 @@ def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
 
         def ask():
             _g3.LAST_FAIL.pop(symbol, None)
+            kw = {} if prefer_monthly is None else {"prefer_monthly": prefer_monthly}
             return fetch(symbol, target_dte=target_dte, right=right, max_strikes=IBKR_MAX_STRIKES,
-                         min_pct=lo, max_pct=hi, timeout=90.0)
+                         min_pct=lo, max_pct=hi, timeout=90.0, **kw)
         try:
             chain = ask()
             if chain is None and session_down(_g3.LAST_FAIL.get(symbol)) and _session_waits < MAX_SESSION_WAITS:
@@ -296,6 +297,50 @@ def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
             continue
         rows += got
     return rows, why
+
+
+EXTRA_DTES = (21,)             # a second, nearer expiry per name (IBKR only, never Yahoo)
+EXTRA_PASS_MAX_S = 25 * 60.0   # the second pass stops here so the 23:15 UTC list job is not kept waiting
+
+
+def second_expiry_pass(symbols: list[str], primary_expiries: dict[str, set], *, dtes=EXTRA_DTES, rights: str = "PC",
+                       capture=None, post=None, clock=time.monotonic, budget_s: float = EXTRA_PASS_MAX_S) -> dict:
+    """A second expiry for names IBKR already served, AFTER every name has its
+    first. The spread list could only compare pairs inside the one expiry the
+    capture stored (owner's agent, 5 Dec 2026: the pair it preferred was a week
+    later and was never in the data). IBKR only — a name IBKR cannot serve keeps
+    its one expiry; the fallback is not asked twice. Stops at `budget_s`.
+    → {"asked", "added", "same_expiry", "none", "legs", "stopped_at_budget"}."""
+    capture = capture or capture_symbol_ibkr
+    post = post or _post_rows
+    out = {"asked": 0, "added": 0, "same_expiry": 0, "none": 0, "legs": 0, "stopped_at_budget": False}
+    t0 = clock()
+    for sym in symbols:
+        if clock() - t0 > budget_s:
+            out["stopped_at_budget"] = True
+            break
+        out["asked"] += 1
+        have = set(primary_expiries.get(sym) or ())
+        new: list[dict] = []
+        for d in dtes:
+            try:
+                rows, _why = capture(sym, target_dte=d, rights=rights, prefer_monthly=False)
+            except Exception as exc:  # noqa: BLE001 — the second expiry is extra; never fails the run
+                log.warning("%s: second expiry not captured: %s", sym, str(exc)[:100])
+                rows = []
+            fresh = [r for r in rows if r.get("expiry") not in have]
+            if rows and not fresh:
+                out["same_expiry"] += 1
+            new += fresh
+            have |= {r.get("expiry") for r in fresh}
+        if not new:
+            if not rows:
+                out["none"] += 1
+            continue
+        if post(new):
+            out["added"] += 1
+            out["legs"] += len(new)
+    return out
 
 
 def capture_symbol_ibkr_first(symbol: str, *, target_dte: int, rights: str = "PC",
@@ -468,6 +513,8 @@ def main() -> int:
                          "degrades the wheel tail rather than the strangle data. "
                          "Empty (default) = skip them entirely.")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--no-second-expiry", action="store_true",
+                    help="skip the second-expiry pass (IBKR only, after every name has its first expiry)")
     ap.add_argument("--yahoo-only", action="store_true",
                     help="skip IBKR and capture every chain from Yahoo (the pre-5 Dec behaviour)")
     ap.add_argument("--force", action="store_true",
@@ -515,6 +562,7 @@ def main() -> int:
     pace = args.pace
     started = time.monotonic()
     stopped_early = False
+    primary_expiries: dict[str, set] = {}
     total_rows = upserted = ok = rate_limited = failed = 0
     stored_nothing: list[str] = []
     on_ibkr: list[str] = []
@@ -691,6 +739,7 @@ def main() -> int:
             print(f"  · {sym:<6} {status}", flush=True)
             continue
         n = _post_rows(rows)
+        primary_expiries[sym] = {r.get("expiry") for r in rows}
         total_rows += len(rows)
         upserted += n
         ok += 1
@@ -712,6 +761,16 @@ def main() -> int:
                 else f"IBKR {src['ibkr']} + YAHOO fallback {src['yahoo']}")
         print(f"  {_mark} {sym:<6} {len(rows):3d} legs (OI {withoi}, bid/ask {withba}) [{_src}] → {_tail}"
               + (f"  — {on_yahoo[sym]}" if sym in on_yahoo else ""), flush=True)
+
+    second = None
+    if on_ibkr and not args.yahoo_only and not args.no_second_expiry and not stopped_early:
+        print(f"\nsecond expiry (IBKR only, target {'/'.join(str(d) for d in EXTRA_DTES)} days) "
+              f"for {len(on_ibkr)} names…", flush=True)
+        second = second_expiry_pass(on_ibkr, primary_expiries, rights=args.rights)
+        print(f"      second expiry: added on {second['added']}/{second['asked']} names ({second['legs']} legs); "
+              f"{second['same_expiry']} resolved to the expiry already held, {second['none']} served nothing"
+              + (f"; STOPPED at the {EXTRA_PASS_MAX_S / 60:.0f}-minute budget with "
+                 f"{len(on_ibkr) - second['asked']} names not asked" if second["stopped_at_budget"] else ""), flush=True)
 
     print(f"\nDone: {ok} captured, {rate_limited} rate-limited, {failed} failed / {len(syms)}"
           + (" [STOPPED AT DEADLINE]" if stopped_early else ""))
