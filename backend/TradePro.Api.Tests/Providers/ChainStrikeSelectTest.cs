@@ -50,4 +50,22 @@ public class ChainStrikeSelectTest
         var got = ChainStrikeSelect.Pick(fives, 446m, 40, -0.27m, 0.05m);
         Assert.Equal(fives.Where(s => s >= 446m * 0.73m && s <= 446m * 1.05m), got);
     }
+
+    private const string Unlisted = "secdef/info failed for conid 1 month JAN27 strike 480.0 right P: {\"error\":\"No Contracts retrieved \"}";
+
+    [Fact]
+    public void A_few_strikes_not_listed_on_the_expiry_are_skipped_not_a_chain_error()
+    {
+        Assert.Null(ChainStrikeSelect.ContractsError(Array.Empty<string>(), 40));
+        Assert.Null(ChainStrikeSelect.ContractsError(new[] { Unlisted, Unlisted }, 40));
+        Assert.Null(ChainStrikeSelect.ContractsError(Enumerable.Repeat(Unlisted, 13).ToList(), 40));
+    }
+
+    [Fact]
+    public void Most_strikes_missing_or_any_other_failure_is_still_the_chains_error()
+    {
+        Assert.NotNull(ChainStrikeSelect.ContractsError(Enumerable.Repeat(Unlisted, 14).ToList(), 40));
+        var auth = ChainStrikeSelect.ContractsError(new[] { Unlisted, "secdef/info failed: 401 not authenticated" }, 40);
+        Assert.Contains("401", auth);
+    }
 }

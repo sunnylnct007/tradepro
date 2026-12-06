@@ -202,12 +202,12 @@ public static class ChainEndpoints
             var contractRight = new Dictionary<long, string>();
             var availableExpiries = new SortedSet<string>();
             var candidates = new List<(IBKROptionContract Contract, string Right)>();
-            string? contractsError = null;
+            var contractErrors = new List<string>();
             foreach (var (strike, r) in wanted)
             {
                 var cr = await ibkr.GetOptionContractsAsync(underlyingConId, chosenMonth, strike, r, ct);
                 if (cr.Error is not null)
-                    contractsError = contractsError is null ? cr.Error : $"{contractsError}; {cr.Error}";
+                    contractErrors.Add(cr.Error);
                 foreach (var c0 in cr.Contracts)
                     if (c0.MaturityDate is not null)
                         availableExpiries.Add(c0.MaturityDate);
@@ -257,6 +257,10 @@ public static class ChainEndpoints
                 contracts.Add(c0);
                 contractRight[c0.ConId] = r;
             }
+            // A strike not listed on this expiry is skipped; see ContractsError.
+            var contractsError = contracts.Count == 0 && contractErrors.Count > 0
+                ? string.Join("; ", contractErrors)
+                : ChainStrikeSelect.ContractsError(contractErrors, wanted.Count);
             if (contracts.Count == 0)
                 return Results.Ok(new ChainResponse(
                     sym, underlyingConId, chosenMonth, spot, Array.Empty<ChainLeg>(),
