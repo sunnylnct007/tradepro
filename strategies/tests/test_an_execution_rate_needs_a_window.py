@@ -114,3 +114,24 @@ def test_OUR_OWN_failure_does_NOT_count_as_reaching_the_broker(oms):
         c = _lane(D.check_execution("http://x", None), "momentum_rotation_ibkr")
         assert "0 reached the broker" in c.detail, f"{reason!r} -> {c.detail}"
         assert c.status != D.OK, f"{reason!r} should not read healthy"
+
+
+def test_a_bookkeeping_close_is_not_an_order_that_failed_to_reach_the_broker(oms):
+    # 7 Dec 2026: the reconciler closed a position in the book to match the
+    # broker. That row — FILLED, no broker id, fillOrigin position-reconcile —
+    # was the week's only "order" and the banner said EXECUTION BROKEN.
+    oms([_order(4, strategyId="momentum_pullback_ibkr", side="SELL", brokerOrderId=None,
+                fillOrigin="position-reconcile"),
+         _order(31, strategyId="momentum_pullback_ibkr")])
+    checks = D.check_execution("http://x", None)
+    c = _lane(checks, "momentum_pullback_ibkr")
+    assert c.status == D.WARN and "no orders in the last" in c.detail, c.detail
+    assert "1 position(s) closed in the book to match the broker" in c.detail
+    assert "31 days ago" in c.detail, "the bookkeeping row must not count as the last order"
+    assert not D.verdict_of(checks).startswith("EXECUTION BROKEN")
+
+
+def test_a_filled_order_with_no_broker_id_and_no_bookkeeping_origin_still_fails(oms):
+    oms([_order(1, strategyId="momentum_pullback_ibkr", brokerOrderId=None, fillOrigin="broker")])
+    c = _lane(D.check_execution("http://x", None), "momentum_pullback_ibkr")
+    assert c.status == D.BROKEN
