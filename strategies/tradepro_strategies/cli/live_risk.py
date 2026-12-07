@@ -959,6 +959,30 @@ def _env_float(name: str) -> float | None:
         return None
 
 
+#: An account value older than this is still used, and the artifact says how old it is.
+NAV_STALE_DAYS = 7
+
+
+def resolve_nav(guardrails: dict | None, env_value: float | None, today: date | None = None) -> tuple[float | None, str]:
+    """(account value in USD, where it came from). The owner's recorded value
+    (settings-kv `risk_guardrails.account_value_usd`, dated) comes first; the
+    fixed figure on the job is the fallback. 7 Dec 2026: every limit was being
+    judged against a figure typed into the job's settings weeks earlier."""
+    g = guardrails if isinstance(guardrails, dict) else {}
+    v = _f(g.get("account_value_usd"))
+    if v and v > 0:
+        as_of = str(g.get("account_value_as_of") or "")[:10]
+        try:
+            age = ((today or date.today()) - date.fromisoformat(as_of)).days
+        except ValueError:
+            age = None
+        note = ("date unknown" if age is None else f"{age} days old — refresh it" if age > NAV_STALE_DAYS else f"as of {as_of}")
+        return v, f"owner-recorded account value ({note})"
+    if env_value:
+        return env_value, "fixed figure on the job (TRADEPRO_LIVE_NAV_USD) — not refreshed from the account"
+    return None, "not supplied"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--push", action="store_true", help="publish the artifact")
@@ -986,6 +1010,15 @@ def main() -> int:
         print("no API base configured", file=sys.stderr)
         return 2
     H = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        from ..income_spreads import _kv_get
+        _rg = _kv_get(base, token or "", "risk_guardrails") or {}
+        _rg = _rg.get("value", _rg) if isinstance(_rg, dict) else _rg
+        _rg = json.loads(_rg) if isinstance(_rg, str) else _rg
+    except Exception:  # noqa: BLE001 — unreadable settings: the job's own figure, and the source says so
+        _rg = {}
+    a.nav_usd, nav_source = resolve_nav(_rg, a.nav_usd)
+    log.info("account value: %s", nav_source)             # the SOURCE, never the value
 
     # DIRECT when this machine holds a token, because IBKR 403s the cloud.
     # The API path stays as the fallback so nothing breaks if that changes.
@@ -1032,6 +1065,7 @@ def main() -> int:
         return window_for_contract(sym, expiry, api_base=base).to_dict()
 
     art = build(positions, nav_usd=a.nav_usd, events_for=_events_for)
+    art["artifact"]["nav_source"] = nav_source
     # EXPOSURE BY SEGMENT, OPTION-ADJUSTED (options review item 1, 28 Nov 2026).
     # Computed here, not in build(), so build() stays pure; a failure here is
     # reported inside the artifact, never allowed to sink the close verdicts.

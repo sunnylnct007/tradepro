@@ -31,6 +31,8 @@ PUT_DECISIONS = ("ACCEPT", "CLOSE", "HOLD", "ROLL", "CLEAR")
 FIELDS: dict[str, dict] = {
     "cash_available_usd": {"key": "risk_guardrails", "path": "cash_available_usd", "as_of": "cash_available_as_of",
                            "read_by": "put book ACCEPT test and the cash calendar"},
+    "account_value_usd": {"key": "risk_guardrails", "path": "account_value_usd", "as_of": "account_value_as_of",
+                          "read_by": "the live book's put limits, exposure and stress test (in place of the fixed figure on the job)"},
     "fomc_hike_odds_pct": {"key": "macro", "path": "fomc_hike_odds_pct", "as_of": "fomc_hike_odds_as_of",
                            "read_by": "the FOMC stress test (display)"},
     "trade_fit_symbol": {"key": "trade_fit", "path": "extra_symbols", "as_of": "extra_symbols_as_of",
@@ -60,13 +62,15 @@ def validate(field: str, value: Any, reason: str, contract: str | None) -> Any:
         raise OwnerInputError(f"'{field}' is not an owner input; allowed: {', '.join(sorted(FIELDS))}")
     if not (reason or "").strip():
         raise OwnerInputError("a reason is required — it is what the audit log shows the owner later")
-    if field == "cash_available_usd":
+    if field in ("cash_available_usd", "account_value_usd"):
         try:
             v = float(value)
         except (TypeError, ValueError):
-            raise OwnerInputError(f"cash_available_usd must be a number of US dollars, got {value!r}") from None
+            raise OwnerInputError(f"{field} must be a number of US dollars, got {value!r}") from None
         if v < 0:
-            raise OwnerInputError("cash_available_usd cannot be negative")
+            raise OwnerInputError(f"{field} cannot be negative")
+        if field == "account_value_usd" and v == 0:
+            raise OwnerInputError("account_value_usd must be above zero")
         return round(v, 2)
     if field == "fomc_hike_odds_pct":
         try:
