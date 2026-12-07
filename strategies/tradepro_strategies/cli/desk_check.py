@@ -722,6 +722,10 @@ def check_live_book(base: str, token: str | None, now_local=None) -> list[Check]
                   f"days to expiry and prices on the card are from {built:%d %b}", fix)]
 
 
+# fillOrigin values the OMS writes for a bookkeeping close (OmsTypes.cs).
+BOOK_CORRECTION_ORIGINS = ("position-reconcile", "purge")
+
+
 def check_execution(base: str, token: str | None) -> list[Check]:
     """Did orders reach the BROKER — not the OMS, the broker.
 
@@ -820,23 +824,43 @@ def check_execution(base: str, token: str | None) -> list[Check]:
         return bool(o.get("brokerOrderId")) and str(o.get("state") or "").upper() in (
             "SUBMITTED", "WORKING", "PARTIALLY_FILLED")
 
+    def _book_correction(o: dict) -> bool:
+        """A row the OMS wrote itself to match the broker's positions: FILLED
+        the instant it was created, no broker id, fillOrigin says so. It was
+        never an order, so it can neither reach the broker nor fail to.
+        7 Dec 2026: one such row was the lane's only "order" of the week and
+        the banner read "EXECUTION BROKEN — NOTHING has ever reached the
+        broker" beside "1 filled · exits 1/1"."""
+        return (not o.get("brokerOrderId")
+                and str(o.get("fillOrigin") or "") in BOOK_CORRECTION_ORIGINS)
+
     out = []
     for sid in LIVE_STRATEGIES:
         everything = [o for o in orders if o.get("strategyId") == sid]
         if not everything:
             continue
-        mine = [o for o in everything
-                if (_age_days(o) or 0) <= EXEC_WINDOW_DAYS and not _dead_duplicate(o)]
+        recent = [o for o in everything
+                  if (_age_days(o) or 0) <= EXEC_WINDOW_DAYS and not _dead_duplicate(o)]
+        corrections = [o for o in recent if _book_correction(o)]
+        mine = [o for o in recent if not _book_correction(o)]
+        # Not an execution failure, and not nothing: the broker stopped holding
+        # a position the book still had, with no order of ours behind it.
+        corrected = (f"{len(corrections)} position(s) closed in the book to match the broker, "
+                     f"with no order of ours behind the change" if corrections else "")
         if not mine:
             # NOT FAILING — NOT TRADING. Say which.
-            ages = [a for a in (_age_days(o) for o in everything) if a is not None]
+            real = [o for o in everything if not _book_correction(o)]
+            ages = [a for a in (_age_days(o) for o in real) if a is not None]
             last = min(ages) if ages else None
             out.append(Check(
-                f"Execution · {sid}", OK,
+                f"Execution · {sid}", WARN if corrections else OK,
                 (f"no orders in the last {EXEC_WINDOW_DAYS} days"
                  + (f" — last was {last:.0f} days ago" if last is not None else "")
                  + (" · DORMANT, not failing"
-                    if last is not None and last >= DORMANT_AFTER_DAYS else ""))))
+                    if last is not None and last >= DORMANT_AFTER_DAYS else "")
+                 + (f" · {corrected}" if corrected else "")),
+                "find what closed it at the broker (a manual trade, or a fill the OMS never saw)"
+                if corrections else ""))
             continue
         reached = [o for o in mine if _reached_broker(o)]
         refused = [o for o in mine
@@ -854,6 +878,8 @@ def check_execution(base: str, token: str | None) -> list[Check]:
                   + f" · {len(filled)} filled · exits {len(sells_filled)}/{len(sells)}"
                   + (f" ({len(sells_working)} working at the broker, awaiting the session)"
                      if sells_working else ""))
+        if corrected:
+            detail += f" · also {corrected}"
         reach_rate = len(reached) / len(mine)
         judged_sells = len(sells) - len(sells_working)
         exit_rate = (len(sells_filled) / judged_sells) if judged_sells > 0 else None
