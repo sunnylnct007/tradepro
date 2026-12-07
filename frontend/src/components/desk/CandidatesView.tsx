@@ -536,6 +536,7 @@ export function CandidatesView(_props: { onOpenSymbol?: (symbol: string) => void
                 session={movers.session}
                 barTime={movers.bar_time_ny}
                 notRanked={(movers.no_bars?.length ?? 0) + (movers.behind?.length ?? 0)}
+                stalePrevClose={(movers.stale_prev_close ?? []).map((x: any) => x.symbol)}
                 onPick={(sym) => setChartSym(sym)}
               />
             </div>

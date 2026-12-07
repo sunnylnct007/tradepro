@@ -14,7 +14,11 @@ download inside the pre-earnings watch job and was removed with that job on
     time of day over the prior 20 sessions (a 10:00 total against full days
     would always read "quiet");
   * a name with no 5-minute bar for the latest session is not ranked; it is
-    COUNTED, so a thin list reads as a thin scan, not a quiet market.
+    COUNTED, so a thin list reads as a thin scan, not a quiet market;
+  * a name whose last settled daily close is OLDER than the rest of the
+    list's is not ranked either: its "move today" would be the move since
+    that old close (7 Dec 2026: two names topped the gainers at +25% and +16%
+    against a close four weeks old).
 
 No strategy has judged these names. Nothing here places an order.
 """
@@ -114,6 +118,14 @@ def build(symbols: list[str] | None = None, held: set[str] | None = None) -> dic
     latest = max((r["session"] for r in rows), default=None)
     behind = sorted(r["symbol"] for r in rows if r["session"] != latest)
     ranked = [r for r in rows if r["session"] == latest]
+    # THE PREVIOUS SESSION IS THE ONE MOST OF THE LIST AGREES ON. A name whose
+    # daily bars stopped earlier still has "a close before today", and against
+    # it a month's move reads as today's. Such a name is named, not ranked.
+    dates = [r["prev_close_date"] for r in ranked]
+    base_day = max(set(dates), key=lambda d: (dates.count(d), d)) if dates else None
+    stale = sorted(({"symbol": r["symbol"], "prev_close_date": r["prev_close_date"]}
+                    for r in ranked if r["prev_close_date"] != base_day), key=lambda x: x["symbol"])
+    ranked = [r for r in ranked if r["prev_close_date"] == base_day]
     for r in ranked:
         r["status"] = "held" if held and r["symbol"] in held else ""
     ranked.sort(key=lambda r: -r["chg_pct"])
@@ -126,6 +138,7 @@ def build(symbols: list[str] | None = None, held: set[str] | None = None) -> dic
             sorted({r["bar_time"] for r in ranked})),
         "scanned": len(symbols), "ranked": len(ranked),
         "no_bars": sorted(no_bars), "behind": behind,
+        "prev_close_date": base_day, "stale_prev_close": stale,
         "gainers": [r for r in ranked if r["chg_pct"] > 0][:ROWS_EACH_SIDE],
         "losers": sorted([r for r in ranked if r["chg_pct"] < 0], key=lambda r: r["chg_pct"])[:ROWS_EACH_SIDE],
         "source": "harvested 5-minute bars vs the previous settled daily close (golden bar store)",

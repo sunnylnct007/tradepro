@@ -60,7 +60,9 @@ const num = (v: number | null | undefined, dp = 2, suffix = "") =>
 
 export function MoversGrid({
   gainers, losers, asOfUtc, scanned, named, namedTotal, onPick, session, barTime, ranked, notRanked,
+  stalePrevClose,
 }: {
+  stalePrevClose?: string[] | null;
   gainers: Mover[];
   losers: Mover[];
   asOfUtc?: string | null;
@@ -202,6 +204,8 @@ export function MoversGrid({
         <b>Chg %</b> = the latest harvested 5-minute close against the previous session's settled close.{" "}
         <b>Vol x20d</b> = today's volume so far against the average to the same time of day over the last 20 sessions.{" "}
         {notRanked ? <>{notRanked} stock(s) had no 5-minute bars for this session and are not ranked.{" "}</> : null}
+        {stalePrevClose?.length ? <>{stalePrevClose.join(", ")}: not ranked — the stored daily close is older than
+          the previous session, so a move against it would not be today's move.{" "}</> : null}
         {namedTotal != null && named != null && named < namedTotal && (
           <>{namedTotal - named} name(s) not looked up yet — company names fill
           in a few per cycle and are then cached, so the lookup never becomes a

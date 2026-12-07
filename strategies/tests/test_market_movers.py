@@ -58,3 +58,15 @@ def test_mixed_bar_times_are_shown_as_a_range(monkeypatch):
     monkeypatch.setattr(MM, "_five_min", lambda s: data[s])
     monkeypatch.setattr(MM, "_daily", lambda s: _daily([99.0] * 70, end="2026-11-16"))
     assert MM.build(["A", "B"])["bar_time_ny"] == "09:40–09:50"
+
+
+def test_a_name_whose_daily_close_is_weeks_old_is_named_not_ranked(monkeypatch):
+    """Its "move today" would be the move since that old close."""
+    m5 = _m5("2026-11-17", [100.0, 125.0])
+    ends = {"A": "2026-11-16", "B": "2026-11-16", "OLD": "2026-10-20"}
+    monkeypatch.setattr(MM, "_five_min", lambda s: m5)
+    monkeypatch.setattr(MM, "_daily", lambda s: _daily([100.0] * 70, end=ends[s]))
+    art = MM.build(["A", "B", "OLD"])
+    assert art["prev_close_date"] == "2026-11-16" and art["ranked"] == 2
+    assert art["stale_prev_close"] == [{"symbol": "OLD", "prev_close_date": "2026-10-20"}]
+    assert "OLD" not in {r["symbol"] for r in art["gainers"] + art["losers"]}
