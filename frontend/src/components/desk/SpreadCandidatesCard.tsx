@@ -154,6 +154,77 @@ function warnParts(w: string): [string, string] {
   return [hit ? hit[1] : "Check", body.charAt(0).toUpperCase() + body.slice(1)];
 }
 
+/** Re-check ONE pair at live prices. The list is built once a night from stored
+ *  closing quotes (owner, 7 Dec 2026: "a recheck repricing should be available").
+ *  Shows the stored figure beside the live one, the verdict and its reasons. */
+function Recheck({ c }: { c: Cand }) {
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<any>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const run = () => {
+    setBusy(true); setErr(null);
+    api.spreadRecheck({ symbol: c.symbol, side: c.side ?? "P", expiry: c.expiry, shortStrike: c.short_strike, longStrike: c.long_strike })
+      .then((r) => { if (r?.ok === false) setErr(String(r.error ?? "the re-check failed")); else setRes(r); })
+      .catch((e) => setErr(String(e?.message ?? e).slice(0, 240)))
+      .finally(() => setBusy(false));
+  };
+  const tone = res?.verdict === "PASSES" ? "#3fb950" : res?.verdict === "DOES NOT PASS" ? "#f85149" : WARN;
+  const live = res?.live ?? {};
+  const pct = (v: any) => (v == null ? "—" : `${Math.round(Number(v) * 100)}%`);
+  const num = (v: any, d = 2) => (v == null ? "—" : Number(v).toFixed(d));
+  const rows: Array<[string, string, string]> = res ? [
+    ["Stock price", String(c.spot), res.spot == null ? "—" : String(res.spot)],
+    ["Credit at the mid", `$${num(c.credit_mid)}`, live.credit_mid == null ? "—" : `$${num(live.credit_mid)}`],
+    ["Credit at the bid/ask", `$${num(c.credit_natural)}`, live.credit_natural == null ? "—" : `$${num(live.credit_natural)}`],
+    ["Short strike from the price", `${c.short_distance_pct}%`, live.short_distance_pct == null ? "—" : `${live.short_distance_pct}%`],
+    ["Credit ÷ break-even", `${num(c.margin_over_breakeven)}×`, live.margin_over_breakeven == null ? "—" : `${num(live.margin_over_breakeven)}×`],
+    ["Max loss", `£${c.max_loss_gbp.toLocaleString()}`, live.max_loss_gbp == null ? "—" : `£${Number(live.max_loss_gbp).toLocaleString()}`],
+    ["Chance of profit (market)", pct(c.pop_implied), pct(live.pop_implied)],
+  ] : [];
+  const th = { padding: "2px 14px 2px 0", color: "var(--text-muted)", fontWeight: 600 };
+  return (
+    <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 6 }}>
+      <button onClick={run} disabled={busy}
+              style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface-2)",
+                       color: "var(--text)", cursor: busy ? "default" : "pointer", fontSize: 12.5 }}>
+        {busy ? "Reading IBKR's live chain… (up to a minute)" : res ? "Re-check again" : "Re-check at live prices"}
+      </button>
+      <span style={{ marginLeft: 8, fontSize: 11.5, color: "var(--text-muted)" }}>
+        The list uses stored closing quotes. This re-prices this one pair from IBKR now and runs the same rule. Places nothing.
+      </span>
+      {err && <div style={{ color: WARN, marginTop: 6 }}>Not checked: {err}</div>}
+      {res && (
+        <div style={{ marginTop: 6 }}>
+          <b style={{ color: tone }}>
+            {res.verdict === "PASSES" ? "Still passes your rule" : res.verdict === "DOES NOT PASS" ? "No longer passes your rule" : "Could not be checked"}
+          </b>
+          <span style={{ color: "var(--text-muted)", fontSize: 11.5 }}> · checked {new Date(res.checked_at_utc).toLocaleTimeString()}</span>
+          {(res.why ?? []).map((w: string, i: number) => <div key={i} style={{ color: "var(--text-dim)" }}>{w}</div>)}
+          {res.note && <div style={{ color: WARN }}>{res.note}</div>}
+          {res.verdict !== "NOT CHECKED" && (
+            <table style={{ borderCollapse: "collapse", marginTop: 4, fontSize: 12.5 }}>
+              <thead><tr>
+                <th style={{ ...th, textAlign: "left" }}></th>
+                <th style={{ ...th, textAlign: "right" }}>On the list</th>
+                <th style={{ ...th, textAlign: "right" }}>Now</th>
+              </tr></thead>
+              <tbody>
+                {rows.map(([k, a, b]) => (
+                  <tr key={k}>
+                    <td style={{ padding: "2px 14px 2px 0", color: "var(--text-dim)" }}>{k}</td>
+                    <td style={{ padding: "2px 14px 2px 0", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{a}</td>
+                    <td style={{ padding: "2px 0", textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{b}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The expanded row: the trade in one sentence, why this pair, the checks, the evidence. */
 function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
   const usd = (v: number) => `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
@@ -170,6 +241,7 @@ function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
         The stock is {c.spot}; the short strike is {c.short_distance_pct}% {c.side === "C" ? "above" : "below"} it.
         {c.timing && <> Timing: {c.timing} (a stated condition, not a tested signal).</>}
       </div>
+      <Recheck key={`${c.symbol}-${c.side}-${c.expiry}-${c.short_strike}-${c.long_strike}`} c={c} />
       {(c.trend?.reason || c.sector?.reason) && (
         <div style={{ color: "var(--text-dim)", marginTop: 2 }}>
           {c.trend?.reason && <div>Stock trend — {c.trend.reason}.</div>}

@@ -124,6 +124,80 @@ public static class JobsEndpoints
         })
         .WithName("RunJobNow");
 
+        // POST /api/jobs/spread-recheck — re-price ONE listed spread at IBKR's
+        // live chain and run the list's own rule over it (owner, 7 Dec 2026:
+        // "a recheck repricing should be available"). The list is built once a
+        // night from stored closing quotes. Read-only: the Lambda reads a chain
+        // and returns a verdict; nothing is placed and nothing is published.
+        g.MapPost("/spread-recheck", async (SpreadRecheckRequest req, ILoggerFactory lf, CancellationToken ct) =>
+        {
+            var log = lf.CreateLogger("JobTrigger");
+            var bad = req.Problem();
+            if (bad is not null) return Results.BadRequest(new { ok = false, error = bad });
+            var region = System.Environment.GetEnvironmentVariable("AWS_REGION") ?? DefaultRegion;
+            try
+            {
+                using var client = new AmazonLambdaClient(RegionEndpoint.GetBySystemName(region));
+                var res = await client.InvokeAsync(new InvokeRequest
+                {
+                    FunctionName = FunctionName,
+                    InvocationType = InvocationType.RequestResponse,
+                    Payload = System.Text.Json.JsonSerializer.Serialize(req.Payload()),
+                }, ct);
+                using var reader = new StreamReader(res.Payload);
+                var body = await reader.ReadToEndAsync(ct);
+                if (res.FunctionError is not null)
+                {
+                    log.LogError("spread_recheck raised inside Lambda: {Err} {Body}", res.FunctionError, body);
+                    return Results.Json(new { ok = false, stage = "job", error = res.FunctionError, body }, statusCode: 502);
+                }
+                // The handler answers {"statusCode": n, "body": "<json>"}; hand the inner answer to the screen.
+                using var outer = System.Text.Json.JsonDocument.Parse(body);
+                var inner = outer.RootElement.TryGetProperty("body", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.String
+                    ? b.GetString() ?? "{}" : body;
+                return Results.Content(inner, "application/json");
+            }
+            catch (AmazonLambdaException ex)
+            {
+                log.LogError(ex, "Could not invoke {Function} for spread_recheck", FunctionName);
+                return Results.Json(new
+                {
+                    ok = false, stage = "invoke", error = ex.Message,
+                    hint = $"the API's IAM role needs lambda:InvokeFunction on {FunctionName}; check the role, not the job",
+                }, statusCode: 502);
+            }
+        })
+        .WithName("SpreadRecheck");
+
         return app;
     }
+}
+
+/// <summary>One spread to re-price. Validated here so the Lambda is only ever
+/// invoked with a ticker, a side, a date and two strikes — never free text.</summary>
+public sealed record SpreadRecheckRequest(string? Symbol, string? Side, string? Expiry, double? ShortStrike, double? LongStrike)
+{
+    private static readonly System.Text.RegularExpressions.Regex Ticker = new("^[A-Z][A-Z0-9.\\-]{0,9}$");
+
+    public string Sym => (Symbol ?? "").Trim().ToUpperInvariant();
+    public string Right => (Side ?? "").Trim().ToUpperInvariant() is { Length: > 0 } s ? s[..1] : "";
+
+    /// <summary>null when the request is usable; otherwise what is wrong with it.</summary>
+    public string? Problem()
+    {
+        if (!Ticker.IsMatch(Sym)) return $"symbol '{Symbol}' is not a ticker";
+        if (Right is not ("P" or "C")) return "side must be P or C";
+        if (!DateOnly.TryParseExact(Expiry, "yyyy-MM-dd", out _)) return "expiry must be YYYY-MM-DD";
+        if (ShortStrike is not > 0 || LongStrike is not > 0) return "both strikes must be positive numbers";
+        if (ShortStrike == LongStrike) return "the two strikes must differ";
+        if ((Right == "P") != (LongStrike < ShortStrike))
+            return "a put spread's long strike is below its short strike; a call spread's is above";
+        return null;
+    }
+
+    public object Payload() => new
+    {
+        job = "spread_recheck", symbol = Sym, side = Right, expiry = Expiry,
+        short_strike = ShortStrike, long_strike = LongStrike,
+    };
 }

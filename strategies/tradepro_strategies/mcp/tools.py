@@ -471,6 +471,24 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
         return _err("spread_candidates", str(e)[:200])
 
 
+def spread_recheck(symbol: str, side: str, expiry: str, short_strike: float, long_strike: float) -> dict:
+    """Re-price ONE spread from the candidates list at IBKR's live chain and run
+    the list's own rule over it: does it still pass NOW? The list is built once
+    a night from stored closing quotes, so a row can pass on the list and fail
+    at today's prices (or the reverse). side = P or C; expiry = YYYY-MM-DD.
+    Returns verdict (PASSES / DOES NOT PASS / NOT CHECKED), the reasons, the
+    live price and credit, and whether the US session is open. Read-only."""
+    from .. import spread_candidates as _c
+    try:
+        from ..cli.push_to_api import load_credentials
+        base, token = load_credentials()
+        out = _c.recheck(base, token, symbol=symbol, side=side, expiry=str(expiry)[:10],
+                         short_strike=float(short_strike), long_strike=float(long_strike))
+        return {"_source": "live://spread_candidates/recheck", "fetched_at": _now_iso(), "ok": True, **out}
+    except Exception as e:  # noqa: BLE001
+        return _err("spread_recheck", str(e)[:200])
+
+
 def income_scan(mode: str = "latest", symbols: str | None = None) -> dict:
     """Options Income Engine (INCOME_PUT_SPREADS_V1, spec §6 `income_scan`).
     mode="latest": the last scheduled scan (15:00 and 20:00 UTC — after the US open,

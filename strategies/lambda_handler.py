@@ -432,6 +432,32 @@ def _run(job: str) -> dict:
         sys.argv = old
 
 
+def spread_recheck_job(event: dict) -> dict:
+    """Validate the request, then run spread_candidates.recheck. A bad request
+    is an answer ({"ok": False, "error": ...}), not an exception."""
+    import re
+    from datetime import date as _date
+    sym = str(event.get("symbol") or "").strip().upper()
+    side = str(event.get("side") or "").strip().upper()[:1]
+    expiry = str(event.get("expiry") or "")[:10]
+    if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}", sym):
+        return {"ok": False, "error": f"symbol {sym!r} is not a ticker"}
+    if side not in ("P", "C"):
+        return {"ok": False, "error": "side must be P or C"}
+    try:
+        _date.fromisoformat(expiry)
+        ks, kl = float(event.get("short_strike")), float(event.get("long_strike"))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "expiry must be YYYY-MM-DD and both strikes numbers"}
+    if ks <= 0 or kl <= 0 or ks == kl or (side == "P") != (kl < ks):
+        return {"ok": False, "error": "a put spread's long strike is below its short strike; a call spread's is above"}
+    from tradepro_strategies import spread_candidates as C
+    from tradepro_strategies.cli.push_to_api import load_credentials
+    base, token = load_credentials()
+    out = C.recheck(base, token, symbol=sym, side=side, expiry=expiry, short_strike=ks, long_strike=kl)
+    return {"ok": True, **out}
+
+
 def handler(event, context):  # noqa: ANN001 — AWS signature
     """EventBridge passes {"job": "..."}; a UI invoke passes the same shape.
 
@@ -465,6 +491,18 @@ def handler(event, context):  # noqa: ANN001 — AWS signature
             return {"statusCode": 200, "body": json.dumps(out, default=str)}
         except Exception as exc:  # noqa: BLE001 — a readable reason, always
             log.exception("symbol_analysis failed for %s", sym)
+            return {"statusCode": 500, "body": json.dumps({"ok": False,
+                    "error": f"{type(exc).__name__}: {exc}"[:300]})}
+
+    # Re-check ONE listed spread at live prices (7 Dec 2026, owner: "a recheck
+    # repricing should be available"). Read-only: a live chain read and the
+    # list's own rule; the answer goes back to the caller, nothing is published.
+    if (event or {}).get("job") == "spread_recheck":
+        try:
+            out = spread_recheck_job(event or {})
+            return {"statusCode": 200 if out.get("ok", True) else 400, "body": json.dumps(out, default=str)}
+        except Exception as exc:  # noqa: BLE001 — a readable reason, always
+            log.exception("spread_recheck failed")
             return {"statusCode": 500, "body": json.dumps({"ok": False,
                     "error": f"{type(exc).__name__}: {exc}"[:300]})}
 

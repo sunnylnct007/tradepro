@@ -233,3 +233,49 @@ def test_a_chain_read_on_a_weekend_belongs_to_fridays_session_and_raises_no_date
     assert not any("bars end" in w for w in c["warnings"])
     assert C.quote_session("2026-12-07", date(2026, 12, 7)) == "2026-12-07"
     assert C.quote_session("2026-12-06", None) == "2026-12-06"
+
+
+# ── re-check one pair at live prices ─────────────────────────────────────
+
+def _live(spot=100.0, short=(1.50, 1.60), long=(0.40, 0.50)):
+    return [{**_q(92, *short), "spot": spot}, {**_q(90, *long), "spot": spot}]
+
+
+def _recheck(rows, **kw):
+    args = dict(side="P", expiry=EXP, short_strike=92, long_strike=90, rule=dict(SC.RULE_DEFAULTS), fx=0.75,
+                today=date(2026, 12, 7))
+    args.update(kw)
+    return C.recheck_pair(rows, _bars(), **args)
+
+
+def test_a_recheck_at_the_same_prices_passes_with_the_lists_own_numbers():
+    out = _recheck(_live())
+    assert out["verdict"] == "PASSES" and out["why"] == [] and out["spot"] == 100.0
+    assert out["live"]["credit_mid"] == 1.1 and out["live"]["credit_natural"] == 1.0
+    assert out["live"]["margin_over_breakeven"] >= 1.5
+
+
+def test_a_recheck_measures_the_distance_from_the_live_price_not_the_last_close():
+    out = _recheck(_live(spot=93.0))                        # the stock fell: the 92 strike is now 1.1% away
+    assert out["verdict"] == "DOES NOT PASS" and out["live"]["short_distance_pct"] == 1.1
+    assert any("1.1% from the price 93.00" in w for w in out["why"])
+
+
+def test_a_recheck_fails_when_the_live_credit_has_gone():
+    out = _recheck(_live(short=(0.30, 0.40), long=(0.25, 0.35)))     # mid 0.05, bid/ask −0.05
+    assert out["verdict"] == "DOES NOT PASS" and any("no credit at the bid/ask" in w for w in out["why"])
+
+
+def test_a_recheck_without_a_live_quote_is_not_checked_and_never_a_pass():
+    one_sided = _recheck([{**_q(92, 1.5, 1.6), "spot": 100.0}, {**_q(90, None, 0.5), "spot": 100.0}])
+    assert one_sided["verdict"] == "NOT CHECKED" and "no two-sided live quote on the 90 long strike" in one_sided["why"][0]
+    missing = _recheck([{**_q(92, 1.5, 1.6), "spot": 100.0}])
+    assert missing["verdict"] == "NOT CHECKED" and "not in IBKR's live chain" in missing["why"][0]
+    assert _recheck([])["verdict"] == "NOT CHECKED"
+
+
+def test_the_session_clock_knows_the_regular_us_hours():
+    from datetime import datetime, timezone
+    assert C.us_session_open(datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)) is True       # Monday 10:00 New York
+    assert C.us_session_open(datetime(2026, 12, 7, 13, 0, tzinfo=timezone.utc)) is False      # before the open
+    assert C.us_session_open(datetime(2026, 12, 6, 15, 0, tzinfo=timezone.utc)) is False      # Sunday
