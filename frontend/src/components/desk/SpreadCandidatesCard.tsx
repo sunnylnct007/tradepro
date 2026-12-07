@@ -41,7 +41,7 @@ type Cand = {
 /** The same name at a smaller max loss: a full pair, minus the name-level fields. */
 type Choice = Omit<Cand, "symbol" | "spot" | "trend" | "sector" | "capture_date" | "passing_spreads" | "choices" | "alternatives">;
 type Art = {
-  as_of_utc: string; last_settled_session: string | null; chain_capture_dates: string[];
+  as_of_utc: string; last_settled_session: string | null; chain_capture_dates: string[]; quote_sessions?: string[];
   rule: { default_max_loss_gbp?: number; expectancy_multiple: number; min_credit_share: number; min_credit_usd: number; max_loss_gbp: number };
   coverage: { names: number; candidates: number; put_candidates?: number; call_candidates?: number;
     not_shown: Record<string, number>; not_shown_calls?: Record<string, number> };
@@ -281,7 +281,9 @@ export function SpreadCandidatesCard() {
   if (!a) return <div style={frame}>{title}<div style={{ fontSize: 12.5, color: "var(--text-dim)", marginTop: 4 }}>{err ?? "Loading…"}</div></div>;
 
   const cap = a.chain_capture_dates.length ? a.chain_capture_dates[a.chain_capture_dates.length - 1] : null;
-  const ageDays = cap ? Math.floor((Date.now() - new Date(`${cap}T21:00:00Z`).getTime()) / 86_400_000) : null;
+  // a chain read on a weekend holds Friday's closing quotes: name the session, then the day it was read
+  const sess = a.quote_sessions?.length ? a.quote_sessions[a.quote_sessions.length - 1] : cap;
+  const ageDays = sess ? Math.floor((Date.now() - new Date(`${sess}T21:00:00Z`).getTime()) / 86_400_000) : null;
   const stale = ageDays == null || ageDays > 3;
   const capGbp = a.rule.max_loss_gbp;
   const typed = Number(budgetIn);
@@ -302,7 +304,7 @@ export function SpreadCandidatesCard() {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
         {title}
         <span style={{ fontSize: 11.5, color: stale ? WARN : "var(--text-muted)" }}>
-          {cap ? `quotes from the ${day(cap)} close` : "no chain captured"}{stale ? " — STALE" : ""}
+          {cap && sess ? `quotes from the ${day(sess)} close${sess !== cap ? ` (read ${day(cap)})` : ""}` : "no chain captured"}{stale ? " — STALE" : ""}
         </span>
       </div>
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>

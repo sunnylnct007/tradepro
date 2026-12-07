@@ -344,8 +344,15 @@ def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, he
     if oi is None:
         w.append(f"open interest not served on the short strike — the {MIN_OPEN_INTEREST}-contract minimum could not be checked")
     if bars_as_of != capture_date:
-        w.append(f"bars end {bars_as_of} but the chain was captured {capture_date}")
+        w.append(f"bars end {bars_as_of} but the quotes are from the {capture_date} session")
     return w
+
+
+def quote_session(capture_date: str, settled: date | None) -> str:
+    """The session a stored chain's quotes belong to. A chain read on a
+    weekend or holiday carries the last session's closing quotes, so its
+    session is that one, not the day it was read."""
+    return min(capture_date, settled.isoformat()) if settled is not None else capture_date
 
 
 def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, rule: dict, fx: float,
@@ -362,6 +369,7 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
         return {"symbol": sym, "not_shown": f"chain last captured {cap}, before the last session {settled}", "kind": "stale_chain"}
     if not chains:
         return {"symbol": sym, "not_shown": f"no {word} with both a bid and an ask in the {cap} capture", "kind": "no_quotes"}
+    qsess = quote_session(cap, settled)
     if bars is None or len(bars) < 250:
         return {"symbol": sym, "not_shown": "under a year of settled daily bars", "kind": "no_history"}
     # Strikes, distances and the trend are all measured from the last close. Bars
@@ -412,10 +420,10 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
         sim = SC.similar_vol_breakeven(c, losses[id(p)])
         ch = {**p, "similar_vol": {k: sim.get(k) for k in SIMILAR_KEYS}}
         ch["warnings"] = warnings_for(ch, c=c, similar=sim, multiple=multiple, held=held, next_earnings=nxt,
-                                      earnings_basis=basis, bars_as_of=bars_as_of, capture_date=cap, short_calls=short_calls)
+                                      earnings_basis=basis, bars_as_of=bars_as_of, capture_date=qsess, short_calls=short_calls)
         choices.append(ch)
     best.update(symbol=sym, spot=round(float(c[-1]), 2), bars_as_of=bars_as_of,
-                history_from=str(bars.index[0])[:10], capture_date=cap,
+                history_from=str(bars.index[0])[:10], capture_date=cap, quote_session=qsess,
                 similar_vol={k: similar.get(k) for k in SIMILAR_KEYS},
                 next_earnings=nxt, earnings_basis=basis, passing_spreads=len(passing),
                 pairs_skipped_too_wide=wide, pairs_set_aside=skipped,
@@ -429,7 +437,7 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
                 choices=choices)
     best["trend"] = trend_of(c)
     best["warnings"] = warnings_for(best, c=c, similar=similar, multiple=multiple, held=held,
-                                    next_earnings=nxt, earnings_basis=basis, bars_as_of=best["bars_as_of"], capture_date=cap,
+                                    next_earnings=nxt, earnings_basis=basis, bars_as_of=best["bars_as_of"], capture_date=qsess,
                                     short_calls=short_calls)
     if timing:
         best["timing"] = timing
@@ -520,7 +528,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
             row["warnings"] = warnings_for(row, c=c, similar=dict(row["similar_vol"]),
                                            multiple=float(rule["expectancy_multiple"]), held=sym in held,
                                            next_earnings=nxt, earnings_basis=basis,
-                                           bars_as_of=cand["bars_as_of"], capture_date=cand["capture_date"],
+                                           bars_as_of=cand["bars_as_of"], capture_date=cand["quote_session"],
                                            short_calls=sym in short_calls)
 
     def one(sym: str) -> list[dict]:
@@ -563,6 +571,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
     return {"strategy": STRATEGY, "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "last_settled_session": settled.isoformat() if settled else None,
             "chain_capture_dates": caps,
+            "quote_sessions": sorted({c["quote_session"] for c in cands}),
             "market": {"etf": "SPY", **(etf_trend("SPY") or {"label": None})},
             "rule": {**rule, "default_max_loss_gbp": min(DEFAULT_BUDGET_GBP, float(rule["max_loss_gbp"])), "source": rule_src, "fx_gbp_per_usd": fx, "fx_source": fx_src},
             "search": {"dte": [MIN_DTE, MAX_DTE], "short_distance_pct": [MIN_DIST * 100, MAX_DIST * 100],
