@@ -497,8 +497,8 @@ export function LiveBookCard() {
               {Object.entries(art.covered_calls.counts ?? {}).filter(([, v]) => (v as number) > 0).map(([k, v]) => `${v} ${k}`).join(" · ") || "no share lots"}
             </span>
             {(art.covered_calls.rolls ?? []).length > 0 && (
-              <span style={{ color: TONE.watch, fontSize: 11 }}>
-                roll: {art.covered_calls.rolls.map((r: any) => `${r.symbol} ${r.strike}C ${r.flag}`).join(", ")}
+              <span style={{ color: TONE.watch, fontSize: 11 }} title={art.covered_calls.rolls.map((r: any) => `${r.symbol} ${r.strike}C: ${r.why}`).join("\n")}>
+                call flags (yours to decide): {art.covered_calls.rolls.map((r: any) => `${r.symbol} ${r.strike}C ${String(r.flag).toLowerCase()}`).join(", ")}
               </span>
             )}
             {(art.covered_calls.calls ?? []).some((r: any) => r.flag === "SPREAD LEG") && (
