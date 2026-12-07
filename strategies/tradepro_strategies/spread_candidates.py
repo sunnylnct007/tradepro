@@ -616,3 +616,138 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                 "Quotes are the nightly capture. Re-check a row live with spread_check before placing.",
                 "A screen of a rule, not a tested strategy. History is hold-to-expiry on daily bars.",
             ]}
+
+
+# ── re-check one listed pair at live prices ───────────────────────────────
+#
+# Owner, 7 Dec 2026: "a recheck repricing should be available". The list is
+# built once a night from stored closing quotes; by the time a row is traded
+# the credit, the distance and the verdict can all have moved. This re-prices
+# ONE pair from IBKR's live chain and runs the SAME rule over it. Read-only.
+
+RECHECK_KEYS = ("credit_mid", "credit_natural", "credit_share_of_width", "margin_over_breakeven", "required_share_of_width",
+                "short_distance_pct", "max_loss_gbp", "breakeven_price", "pop_implied", "pop_historical", "short_open_interest",
+                "short_delta", "dte")
+
+
+def us_session_open(now: datetime | None = None) -> bool:
+    """Regular US session, 09:30–16:00 New York on a weekday (holidays not known here)."""
+    from zoneinfo import ZoneInfo
+    t = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/New_York"))
+    return t.weekday() < 5 and (9, 30) <= (t.hour, t.minute) < (16, 0)
+
+
+def recheck_pair(rows: list[dict], bars, *, side: str, expiry: str, short_strike: float, long_strike: float,
+                 rule: dict, fx: float, today: date) -> dict:
+    """Pure. `rows` = live legs (store shape: strike, right, bid, ask, iv, delta,
+    open_interest, spot, source). The pair is judged by `best_spreads` — the
+    list's own code — with the live price as the last close, so the distance
+    and its historical loss are measured from where the stock is NOW."""
+    out: dict[str, Any] = {"side": side, "expiry": expiry, "short_strike": float(short_strike),
+                           "long_strike": float(long_strike), "verdict": "NOT CHECKED", "why": [], "live": None}
+    spots = [float(r["spot"]) for r in rows if r.get("spot")]
+    if not spots:
+        out["why"].append("IBKR returned no live price for the stock")
+        return out
+    spot = spots[0]
+    legs: dict[float, dict] = {}
+    for r in rows:
+        if str(r.get("right")).upper() == side and str(r.get("expiry"))[:10] == expiry:
+            legs[float(r["strike"])] = r
+    for name, k in (("short", float(short_strike)), ("long", float(long_strike))):
+        q = legs.get(k)
+        if q is None:
+            out["why"].append(f"the {k:g} {name} strike is not in IBKR's live chain for {expiry}")
+        elif not _two_sided(q):
+            out["why"].append(f"no two-sided live quote on the {k:g} {name} strike (bid {q.get('bid')}, ask {q.get('ask')})")
+    out["spot"] = round(spot, 2)
+    if out["why"]:
+        return out
+    sign = 1.0 if side == "P" else -1.0
+    dist = sign * (spot - float(short_strike)) / spot
+    dte = (date.fromisoformat(expiry) - today).days
+    c = np.append(bars["close"].to_numpy(float), spot)
+    h = np.append(bars["high"].to_numpy(float), spot)
+    l = np.append(bars["low"].to_numpy(float), spot)
+    index = list(bars.index) + [today.isoformat()]
+    passing, near, skipped = best_spreads(c, h, l, index, {expiry: {float(short_strike): legs[float(short_strike)],
+                                                                    float(long_strike): legs[float(long_strike)]}},
+                                          today, rule, fx, right=side)
+    if passing:
+        row = passing[0]
+        out["verdict"] = "PASSES"
+        out["live"] = {k: row.get(k) for k in RECHECK_KEYS}
+        return out
+    out["verdict"] = "DOES NOT PASS"
+    if not MIN_DTE <= dte <= MAX_DTE:
+        out["why"].append(f"{dte} days to expiry, outside the {MIN_DTE}–{MAX_DTE} day search")
+    if not MIN_DIST <= dist <= MAX_DIST:
+        out["why"].append(f"short strike is now {dist * 100:.1f}% from the price {spot:,.2f}, outside the "
+                          f"{MIN_DIST * 100:g}%–{MAX_DIST * 100:g}% search")
+    sh, lg = legs[float(short_strike)], legs[float(long_strike)]
+    mid = (float(sh["bid"]) + float(sh["ask"])) / 2 - (float(lg["bid"]) + float(lg["ask"])) / 2
+    nat = float(sh["bid"]) - float(lg["ask"])
+    width = abs(float(short_strike) - float(long_strike))
+    out["live"] = {"credit_mid": round(mid, 2), "credit_natural": round(nat, 2),
+                   "credit_share_of_width": round(mid / width, 3) if width else None,
+                   "short_distance_pct": round(dist * 100, 1), "dte": dte,
+                   "max_loss_gbp": round((width - mid) * 100 * fx, 0) if mid > 0 else None,
+                   "short_open_interest": sh.get("open_interest"), "short_delta": sh.get("delta")}
+    if skipped.get("no_credit_at_bid_ask"):
+        out["why"].append(f"no credit at the bid/ask: selling the bid and buying the ask pays {nat:.2f}")
+    if skipped.get("credit_at_bid_ask_under_half_mid"):
+        out["why"].append(f"the bid/ask credit {nat:.2f} is under half the mid {mid:.2f} — not a quote to act on")
+    if skipped.get("open_interest_under_min"):
+        out["why"].append(f"open interest on the short strike is {sh.get('open_interest')}, under {MIN_OPEN_INTEREST}")
+    if near:
+        out["live"]["margin_over_breakeven"] = near.get("margin_over_breakeven")
+        out["live"]["required_share_of_width"] = near.get("required_share_of_width")
+        out["why"] += [str(w) for w in near.get("why") or []]
+    if not out["why"]:
+        out["why"].append("the mid credit is not above zero and under the width" if not 0 < mid < width
+                          else "no history at this distance to judge it against")
+    return out
+
+
+def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short_strike: float, long_strike: float) -> dict:
+    """Re-price one pair from IBKR's live chain and run the list's rule over it.
+    Read-only: places nothing, stores nothing but the chain read itself."""
+    from . import income_spreads as I
+    from .cli.option_chain_capture import capture_symbol_ibkr
+    from .daily_bars import load_bars
+    symbol, side = symbol.strip().upper(), side.strip().upper()[:1]
+    today = date.today()
+    now = datetime.now(timezone.utc)
+    out: dict[str, Any] = {"strategy": STRATEGY, "symbol": symbol, "checked_at_utc": now.isoformat(timespec="seconds"),
+                           "quotes": "IBKR live chain", "market_open": us_session_open(now), "placed_orders": 0}
+    if not out["market_open"]:
+        out["note"] = ("the US session is closed: these are the last quotes IBKR holds, not a live market — "
+                       "re-check after the open before placing")
+    dte = (date.fromisoformat(expiry) - today).days
+    rows, why = capture_symbol_ibkr(symbol, target_dte=max(dte, 1), rights=side, prefer_monthly=False, wait=lambda s: None)
+    rows = [{**r, "open_interest": r.get("openInterest", r.get("open_interest"))} for r in rows]
+    if not rows:
+        return {**out, "side": side, "expiry": expiry, "short_strike": short_strike, "long_strike": long_strike,
+                "verdict": "NOT CHECKED", "why": [f"IBKR live chain not read: {why.get(side) or 'no reason given'}"], "live": None}
+    got = sorted({str(r.get("expiry"))[:10] for r in rows})
+    try:
+        raw = I._kv_get(base, token, "spread_rule") or {}
+        raw = raw.get("value", raw) if isinstance(raw, dict) else raw
+        import json as _json
+        rule_kv = _json.loads(raw) if isinstance(raw, str) else (raw or {})
+    except Exception:  # noqa: BLE001 — unreadable kv: the defaults, as the list does
+        rule_kv = {}
+    rule, rule_src = SC.rule_from_kv(rule_kv)
+    try:
+        fx, _ = I._fx_gbp_per_usd(base, token, I.settings(base, token))
+    except Exception:  # noqa: BLE001
+        fx = float(I.DEFAULTS["fx_gbp_per_usd_fallback"])
+    bars = load_bars(symbol, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
+    if bars is None or len(bars) < 252:
+        return {**out, "side": side, "expiry": expiry, "short_strike": short_strike, "long_strike": long_strike,
+                "verdict": "NOT CHECKED", "why": ["under a year of daily bars to judge it against"], "live": None}
+    res = recheck_pair(rows, bars, side=side, expiry=expiry, short_strike=short_strike, long_strike=long_strike,
+                       rule=rule, fx=fx, today=today)
+    if expiry not in got:
+        res["why"].insert(0, f"IBKR served expiry {', '.join(got)} for this request, not {expiry}")
+    return {**out, **res, "rule_source": rule_src, "bars_as_of": str(bars.index[-1])[:10]}

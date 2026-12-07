@@ -454,8 +454,19 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         (`why_this_pair`); `choices` = the same name at a smaller max loss.
         max_loss_gbp = each name's best pair within that loss (default
         1500; 3000 = the rule's ceiling).
-        Stored quotes, not live: confirm a row with spread_check. Places nothing."""
+        Stored quotes, not live: confirm a row with spread_recheck. Places nothing."""
         return _json(t.spread_candidates(symbols or None, max_loss_gbp if max_loss_gbp and max_loss_gbp > 0 else None))
+
+    @mcp.tool()
+    @instrumented("spread_recheck")
+    def spread_recheck(symbol: str, side: str, expiry: str, short_strike: float, long_strike: float) -> str:
+        """Re-price ONE spread from spread_candidates at IBKR's LIVE chain and
+        run the same rule: does it still pass now? side P or C, expiry
+        YYYY-MM-DD. Returns verdict (PASSES / DOES NOT PASS / NOT CHECKED),
+        the reasons, live price, credit (mid and bid/ask), distance, max loss,
+        chance of profit, and `market_open` — outside US hours the quotes are
+        the last IBKR holds, not a live market. Read-only; places nothing."""
+        return _json(t.spread_recheck(symbol, side, expiry, short_strike, long_strike))
 
     @mcp.tool()
     @instrumented("income_scan")

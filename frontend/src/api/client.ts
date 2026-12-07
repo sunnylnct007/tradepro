@@ -299,6 +299,9 @@ export const api = {
   todaySetupsHistory: (universe: string, limit = 30) =>
     get<{ days: number; entries: Array<{ date: string; asOfUtc: string; artifact: any }> }>(
       `/api/today-setups/${universe}/history`, { limit, full: "true" }),
+  /** Re-price one listed spread at IBKR's live chain and run the list's rule over it. Read-only. */
+  spreadRecheck: (body: { symbol: string; side: string; expiry: string; shortStrike: number; longStrike: number }) =>
+    post<any, typeof body>("/api/jobs/spread-recheck", body),
   todaySetupsArtifact: (universe: string) =>
     get<{ universe: string; label: string; asOfUtc: string; artifact: any }>(
       `/api/today-setups/${universe}/latest`),
