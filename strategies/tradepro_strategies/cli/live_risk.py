@@ -215,18 +215,38 @@ def build(positions: list[dict], *, rules: ManageRules | None = None,
                 for _o, p in stocks}
     short_calls = [(occ, p) for occ, p in opts
                    if occ and occ[2] == "C" and (p.get("quantity") or 0) < 0]
+    # A short call with a BOUGHT call above it (same name, same expiry) is the
+    # short leg of a call spread: its risk is the width, the shares do not
+    # cover it, and covered-call advice ("roll up and out") does not apply.
+    # 7 Dec 2026: one such leg was listed as a covered call with a roll flag.
+    long_calls: dict = {}
+    for occ, p in opts:
+        if occ and occ[2] == "C" and (p.get("quantity") or 0) > 0:
+            long_calls.setdefault((occ[0], occ[1]), []).append([occ[3], float(p.get("quantity") or 0)])
+
+    def _call_pair(root: str, expiry: str, strike: float, qty: float):
+        for leg in sorted(long_calls.get((root, expiry)) or [], key=lambda l: l[0]):
+            if leg[0] > strike and leg[1] > 0:
+                take = min(leg[1], qty)
+                leg[1] -= take
+                return leg[0], take
+        return None, 0.0
+
     calls = []
-    for occ, p in short_calls:
+    for occ, p in sorted(short_calls, key=lambda x: (x[0][0], x[0][1], x[0][3])):
         root, expiry, _r, strike = occ
         q = abs(float(p.get("quantity") or 0))
+        long_k, spread_q = _call_pair(root, expiry, strike, q)
         calls.append({
+            "structure": ("call_spread" if spread_q >= q else "call_spread_partial" if spread_q > 0 else "short_call"),
+            "long_strike": long_k, "spread_qty": spread_q or None,
             "symbol": root, "contract": p.get("symbol"), "expiry": expiry,
             "strike": strike, "qty": -q,
             "dte": (date.fromisoformat(expiry) - today).days,
             "credit": _f(p.get("costBasisPrice")), "mark": _f(p.get("markPrice")),
             "unrealised": _f(p.get("unrealizedPnl")),
             # covered = shares on hand for the contracts sold (100/contract)
-            "covered": int(min(held_qty.get(root, 0.0), q * 100)) or None,
+            "covered": int(min(held_qty.get(root, 0.0), (q - spread_q) * 100)) or None,
             "events": _ev(root, expiry),
         })
     spot = _spots({occ[0] for occ, _ in shorts})

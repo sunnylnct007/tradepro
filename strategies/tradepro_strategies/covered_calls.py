@@ -178,11 +178,24 @@ def covered_calls(equity: list[dict], calls: list[dict], *, kv: dict | None, spo
         lot = lots.get(sym)
         g = call_greeks(c) if call_greeks else None
         c2 = dict(c, delta=(g or {}).get("delta", c.get("delta")))
+        spread_q = float(c.get("spread_qty") or 0)
+        free_q = abs(float(c.get("qty") or 0)) - spread_q        # contracts the shares would have to cover
+        if c.get("structure") == "call_spread":
+            # the short leg of a call spread: the bought call above it is the cover, not the shares
+            a = {"contract": c.get("contract"), "strike": c.get("strike"), "expiry": c.get("expiry"), "dte": c.get("dte"),
+                 "delta": c2.get("delta"), "flag": "SPREAD LEG", "captured_pct": None, "symbol": sym,
+                 "long_strike": c.get("long_strike"), "covered_by_shares": False,
+                 "why": (f"short leg of a {c.get('strike'):g}/{c.get('long_strike'):g} call spread — its risk is the width; "
+                         f"no covered-call roll advice applies")}
+            managed.append(a)
+            continue
         a = assess_call(c2, lot.spot if lot else None, s)
         a["symbol"] = sym
-        a["covered_by_shares"] = bool(lot and lot.shares >= abs(float(c.get("qty") or 0)) * 100)
+        a["covered_by_shares"] = bool(lot and lot.shares - lot.covered_shares >= free_q * 100)
+        if not a["covered_by_shares"]:
+            a["why"] += " · NOT fully covered by shares" + (f" ({spread_q:g} of the contracts are a spread with the {c.get('long_strike'):g} call)" if spread_q else "")
         if lot:
-            lot.covered_shares += abs(float(c.get("qty") or 0)) * 100
+            lot.covered_shares += free_q * 100
             lot.calls.append(a)
         managed.append(a)
         if a["flag"] != "HOLD":

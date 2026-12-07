@@ -501,6 +501,12 @@ export function LiveBookCard() {
                 roll: {art.covered_calls.rolls.map((r: any) => `${r.symbol} ${r.strike}C ${r.flag}`).join(", ")}
               </span>
             )}
+            {(art.covered_calls.calls ?? []).some((r: any) => r.flag === "SPREAD LEG") && (
+              <span style={{ color: TONE.muted, fontSize: 11 }}>
+                call spreads (not covered calls): {(art.covered_calls.calls ?? []).filter((r: any) => r.flag === "SPREAD LEG")
+                  .map((r: any) => `${r.symbol} ${r.strike}/${r.long_strike}C`).join(", ")}
+              </span>
+            )}
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5, marginTop: 6 }}>
             <thead>
