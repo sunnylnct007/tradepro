@@ -111,3 +111,14 @@ def test_live_risk_attaches_covered_calls_and_mcp_serves_it(monkeypatch):
 
 def _legs_with_right():
     return [dict(l, right="C") for l in _legs()]
+
+
+def test_a_call_spread_leg_gets_no_covered_call_advice_and_uses_no_shares():
+    from tradepro_strategies import covered_calls as CC
+    equity = [{"symbol": "AAA", "qty": 100}]
+    calls = [{"symbol": "AAA", "contract": "AAA C", "strike": 420.0, "expiry": "2027-01-15", "dte": 40, "qty": -1,
+              "credit": 5.0, "mark": 1.0, "delta": 0.7, "structure": "call_spread", "long_strike": 440.0, "spread_qty": 1.0}]
+    out = CC.covered_calls(equity, calls, kv={}, spots={"AAA": 430.0}, cost_basis={}, intraday_for=None, legs_for=None, expiry_for=None)
+    leg = out["calls"][0]
+    assert leg["flag"] == "SPREAD LEG" and "420/440 call spread" in leg["why"] and leg["covered_by_shares"] is False
+    assert out["rolls"] == [] and out["lots"][0]["covered_shares"] == 0

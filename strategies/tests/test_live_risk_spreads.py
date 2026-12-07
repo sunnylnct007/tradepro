@@ -46,3 +46,20 @@ def test_an_unpaired_short_put_is_still_naked(monkeypatch):
                 today=date(2026, 11, 24))["artifact"]
     r = art["positions"][0]
     assert r["structure"] == "naked" and r["obligation_usd"] == 30000.0
+
+
+def test_a_short_call_under_a_bought_call_is_a_call_spread_leg_not_a_covered_call(monkeypatch):
+    # 7 Dec 2026: the short leg of a call spread was listed as a covered call and told to "roll up and out".
+    monkeypatch.setattr("tradepro_strategies.cli.live_risk._spots", lambda syms: {s: None for s in syms})
+    book = [
+        _pos("CCC", 300, 50.0, 60.0, 3000.0),                  # shares
+        _pos("CCC   270115C00070000", -1, 2.0, 1.0, 100.0),    # a covered call on them
+        _pos("ETF   270115C00420000", -1, 5.0, 6.0, -100.0),   # short leg of a 420/440 call spread
+        _pos("ETF   270115C00440000", 1, 2.0, 2.5, 50.0),      # its long leg
+        _pos("DDD   270115C00100000", -2, 3.0, 2.0, 200.0),    # two short calls, one bought call above: half a spread
+        _pos("DDD   270115C00110000", 1, 1.0, 0.8, -20.0),
+    ]
+    calls = {c["symbol"]: c for c in build(book, today=date(2026, 11, 24))["artifact"]["calls"]}
+    assert calls["ETF"]["structure"] == "call_spread" and calls["ETF"]["long_strike"] == 440.0 and calls["ETF"]["covered"] is None
+    assert calls["CCC"]["structure"] == "short_call" and calls["CCC"]["covered"] == 100
+    assert calls["DDD"]["structure"] == "call_spread_partial" and calls["DDD"]["spread_qty"] == 1
