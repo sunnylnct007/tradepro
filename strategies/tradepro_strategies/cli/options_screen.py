@@ -2552,7 +2552,7 @@ def _apply_income_gates(rows: list[dict], *, judge=None, ctx=None) -> dict:
                 r["blocks"].append(f"income_rules (cash-secured): {why_c}")
             seen["rejected"] += 1
         for w in v.get("warnings") or []:
-            if str(w).startswith(("macro_event_inside_expiry", "below_owner_credit_rule")):
+            if str(w).startswith(("macro_event_inside_expiry", "below_owner_credit_rule", "segment_not_checked")):
                 r.setdefault("warnings", []).append(w)
     return dict(seen, live_book_read=bool((ctx or {}).get("live_book_read")))
 

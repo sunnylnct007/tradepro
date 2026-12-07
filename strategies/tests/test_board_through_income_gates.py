@@ -129,3 +129,15 @@ def test_the_board_drops_unpriced_and_rejected_rows_and_keeps_the_reason():
     assert by["OK"]["eligible"] is True and by["OK"]["income_gate"]["credit_to_width"] == 0.31
     assert "macro_event_inside_expiry: FOMC 2026-12-09" in by["OK"]["warnings"]
     assert out == {"judged": 2, "passed": 1, "rejected": 1, "unpriced": 1, "live_book_read": True}
+
+
+def test_a_name_in_no_book_segment_says_the_cap_was_not_checked(ctx, monkeypatch):
+    v = _judge(ctx, monkeypatch, "AAA", _legs(2.5, 2.6, 1.0, 1.1))
+    assert any(w.startswith("segment_not_checked: AAA is in none of your book segments") and "45%" in w for w in v["warnings"])
+    assert not any(str(w).startswith("segment_not_checked") for w in _judge(ctx, monkeypatch, "SEMI", _legs(2.5, 2.6, 1.0, 1.1))["warnings"])
+
+
+def test_the_cash_secured_put_needs_the_owners_rule_as_well_as_the_cash(ctx, monkeypatch):
+    legs = _legs(1.05, 1.15, 0.35, 0.45)                                  # thin spread, so only the put could stand
+    v = _judge(ctx, monkeypatch, "AAA", legs)
+    assert v["structures"]["csp"]["eligible"] is False and v["structures"]["csp"]["why"].startswith("owner_csp_rule")
