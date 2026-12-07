@@ -56,13 +56,18 @@ BOARDS = {
 }
 
 # Boards whose lane runs on WEEKDAYS only (3 Dec 2026: the rotation tick runs
-# 09:00–16:45 New York, Mon–Fri, for cost). Their age counts weekday hours, or
-# Friday's last run reads 48 h stale on Sunday.
+# 09:00–16:45 New York, Mon–Fri, for cost). Their age counts only the hours the
+# lane was due to run. Counting all weekday hours read Friday's last run as
+# "11h old — DO NOT TRADE" at 08:53 on a Monday (7 Dec 2026), hours before the
+# lane's first tick of the week: a board cannot be late for a run not yet due.
 WEEKDAY_ONLY_BOARDS = {"momentum_rotation"}
+LANE_WINDOW_NY = ((9, 0), (16, 45))
 
 
-def _weekday_hours_since(iso: str | None, now=None) -> float | None:
+def _lane_hours_since(iso: str | None, now=None) -> float | None:
+    """Hours of the lane's own run window (weekdays, New York) since `iso`."""
     import datetime as _dt
+    from zoneinfo import ZoneInfo
     if not iso:
         return None
     try:
@@ -72,12 +77,17 @@ def _weekday_hours_since(iso: str | None, now=None) -> float | None:
     if t.tzinfo is None:
         t = t.replace(tzinfo=_dt.timezone.utc)
     now = now or _dt.datetime.now(_dt.timezone.utc)
-    hours, cur = 0.0, t
-    while cur < now:
-        nxt = min(now, (cur + _dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0))
-        if cur.weekday() < 5:
-            hours += (nxt - cur).total_seconds() / 3600
-        cur = nxt
+    ny = ZoneInfo("America/New_York")
+    (oh, om), (ch, cm) = LANE_WINDOW_NY
+    hours, day = 0.0, t.astimezone(ny).date()
+    while day <= now.astimezone(ny).date():
+        if day.weekday() < 5:
+            start = _dt.datetime(day.year, day.month, day.day, oh, om, tzinfo=ny)
+            end = _dt.datetime(day.year, day.month, day.day, ch, cm, tzinfo=ny)
+            lo, hi = max(start, t), min(end, now)
+            if hi > lo:
+                hours += (hi - lo).total_seconds() / 3600
+        day += _dt.timedelta(days=1)
     return hours
 
 
@@ -640,7 +650,7 @@ def check_boards(base: str, token: str | None) -> list[Check]:
             continue
         age = _hours_since(d.get("asOfUtc"))
         if label in WEEKDAY_ONLY_BOARDS and age is not None:
-            age = _weekday_hours_since(d.get("asOfUtc"))
+            age = _lane_hours_since(d.get("asOfUtc"))
         if age is None:
             out.append(Check(f"Board · {human}", UNKNOWN,
                              "published with no timestamp — age unknowable"))
@@ -651,7 +661,7 @@ def check_boards(base: str, token: str | None) -> list[Check]:
         if age > max_h:
             out.append(Check(
                 f"Board · {human}", BROKEN,
-                f"{age:.0f}h old (limit {max_h}h) — {len(rows)} rows, "
+                f"{age:.0f}h {'of its weekday run window without a refresh' if label in WEEKDAY_ONLY_BOARDS else 'old'} (limit {max_h}h) — {len(rows)} rows, "
                 f"{n_elig} marked eligible",
                 "DO NOT TRADE these rows: the prices behind them have moved"))
         else:

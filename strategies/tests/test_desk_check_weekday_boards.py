@@ -1,17 +1,36 @@
-"""The rotation tick runs weekdays only (3 Dec 2026); its board must not read
-stale at the weekend."""
+"""The rotation tick runs weekdays only, 09:00–16:45 New York (3 Dec 2026).
+Its board is late only for runs that were due."""
 from datetime import datetime, timezone
 
 from tradepro_strategies.cli import desk_check as D
 
+LIMIT = D.BOARDS["momentum_rotation"][1]
+FRIDAY_LAST_RUN = "2026-12-04T21:45:00Z"
 
-def test_friday_close_to_sunday_evening_is_hours_not_days():
+
+def test_friday_close_to_sunday_evening_is_not_stale():
     now = datetime(2026, 12, 6, 21, 45, tzinfo=timezone.utc)          # Sunday
-    h = D._weekday_hours_since("2026-12-04T21:45:00Z", now=now)        # Friday's last run
-    assert 2.0 < h < 2.5
-    assert h < D.BOARDS["momentum_rotation"][1]
+    assert D._lane_hours_since(FRIDAY_LAST_RUN, now=now) == 0
 
 
-def test_a_missed_weekday_still_reads_stale():
-    now = datetime(2026, 12, 8, 21, 45, tzinfo=timezone.utc)          # Tuesday
-    assert D._weekday_hours_since("2026-12-04T21:45:00Z", now=now) > 24
+def test_monday_before_the_lanes_first_run_is_not_stale():
+    # 7 Dec 2026, 08:53 UTC: the banner read "11h old — DO NOT TRADE" over a
+    # board that was as fresh as it could be.
+    now = datetime(2026, 12, 7, 8, 53, tzinfo=timezone.utc)
+    assert D._lane_hours_since(FRIDAY_LAST_RUN, now=now) == 0
+
+
+def test_a_lane_that_stops_at_the_open_reads_stale_within_the_session():
+    now = datetime(2026, 12, 7, 20, 30, tzinfo=timezone.utc)          # Monday 15:30 New York
+    h = D._lane_hours_since(FRIDAY_LAST_RUN, now=now)
+    assert 6.4 < h < 6.6 and h > LIMIT
+
+
+def test_a_missed_weekday_still_reads_stale_the_next_morning():
+    now = datetime(2026, 12, 8, 8, 0, tzinfo=timezone.utc)            # Tuesday, before the open
+    assert D._lane_hours_since(FRIDAY_LAST_RUN, now=now) > LIMIT
+
+
+def test_a_board_refreshed_in_the_session_counts_from_that_refresh():
+    now = datetime(2026, 12, 7, 20, 0, tzinfo=timezone.utc)
+    assert 0.9 < D._lane_hours_since("2026-12-07T19:00:00Z", now=now) < 1.1
