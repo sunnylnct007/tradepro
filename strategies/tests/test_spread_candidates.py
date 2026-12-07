@@ -223,3 +223,13 @@ def test_a_row_carries_both_chances_of_profit_and_the_gap():
     assert c["pop_gap_pts"] == round((c["pop_historical"] - c["pop_implied"]) * 100, 1)
     no_iv = _judge()["candidate"]
     assert no_iv["pop_implied"] is None and no_iv["pop_gap_pts"] is None and no_iv["pop_historical"] > 0
+
+
+def test_a_chain_read_on_a_weekend_belongs_to_fridays_session_and_raises_no_date_warning():
+    # CAP is a Friday. The same chain read again on the Sunday holds Friday's closing quotes.
+    sunday = [{**q, "capture_date": "2026-12-06"} for q in CHAIN]
+    c = _judge(sunday)["candidate"]
+    assert c["capture_date"] == "2026-12-06" and c["quote_session"] == CAP
+    assert not any("bars end" in w for w in c["warnings"])
+    assert C.quote_session("2026-12-07", date(2026, 12, 7)) == "2026-12-07"
+    assert C.quote_session("2026-12-06", None) == "2026-12-06"

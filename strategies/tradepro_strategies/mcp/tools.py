@@ -412,7 +412,7 @@ def _slim_spread_candidates(art: dict, max_loss_gbp: float | None = None) -> dic
         cands.append(row)
     cands.sort(key=lambda r: (len(r.get("warnings") or []), -r["margin_over_breakeven"]))
     return {"as_of_utc": art.get("as_of_utc"), "last_settled_session": art.get("last_settled_session"),
-            "chain_capture_dates": art.get("chain_capture_dates"), "market": art.get("market"), "rule": art.get("rule"),
+            "chain_capture_dates": art.get("chain_capture_dates"), "quote_sessions": art.get("quote_sessions"), "market": art.get("market"), "rule": art.get("rule"),
             "search": art.get("search"), "coverage": art.get("coverage"),
             "max_loss_gbp_applied": max_loss_gbp, "candidates": cands,
             "not_shown": over + [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown") or []],
