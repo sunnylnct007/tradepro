@@ -609,7 +609,7 @@ def owner_inputs() -> dict:
 
 def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> dict:
     """Record one OWNER input (the reviewing agent's route for the owner's
-    answers). Allowed: cash_available_usd, fomc_hike_odds_pct, trade_fit_symbol,
+    answers). Allowed: cash_available_usd, account_value_usd, fomc_hike_odds_pct, trade_fit_symbol,
     spread_rule, put_override.
     Display-only — nothing that places or sizes an order reads them. Requires
     a reason; dated; every change appended to settings-kv owner_inputs_log."""
