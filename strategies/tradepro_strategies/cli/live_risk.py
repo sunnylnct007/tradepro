@@ -889,6 +889,19 @@ def _covered_calls_for(equity: list[dict], calls: list[dict], positions: list[di
         except Exception:  # noqa: BLE001
             return []
 
+    def fall_for(sym: str, sessions: int) -> float | None:
+        """How far the last settled close sits below the highest close of the
+        last `sessions` sessions, from the golden bar store. None = not measured."""
+        try:
+            from ..daily_bars import load_bars
+            df = load_bars(sym, "1d", lookback_days=int(sessions * 2) + 10, fetched_by="live_risk")
+            c = df["close"].dropna().tail(sessions) if df is not None else None
+            if c is None or len(c) < min(sessions, 10):
+                return None
+            return float((1 - c.iloc[-1] / c.max()) * 100.0)
+        except Exception:  # noqa: BLE001 — unmeasured, and the row says so
+            return None
+
     def call_greeks(c: dict) -> dict | None:
         try:
             legs = legs_for(str(c.get("symbol")), str(c.get("expiry")))
@@ -900,7 +913,7 @@ def _covered_calls_for(equity: list[dict], calls: list[dict], positions: list[di
         return None
 
     return covered_calls(equity, calls, kv=kv, spots=spots, cost_basis=basis, intraday_for=intraday_for,
-                         legs_for=legs_for, expiry_for=expiry_for, call_greeks=call_greeks)
+                         legs_for=legs_for, expiry_for=expiry_for, call_greeks=call_greeks, fall_for=fall_for)
 def _trade_fit_for(art: dict, base: str, token: str | None) -> dict:
     """HELD MODE (29 Nov 2026): this lane runs inside Lambda's 900 s and was at
     652 s. The whole universe is scored after the daily harvest on Fargate
@@ -1074,7 +1087,7 @@ def main() -> int:
     if cc.get("error"):
         print(f"  CALLS     {cc['error']}")
     elif cc:
-        print(f"  CALLS     {cc.get('counts')} · rolls: " + (", ".join(f"{r['symbol']} {r['flag']}" for r in cc.get('rolls') or []) or "none"))
+        print(f"  CALLS     {cc.get('counts')} · flags: " + (", ".join(f"{r['symbol']} {r['flag']}" for r in cc.get('rolls') or []) or "none"))
         for pr in cc.get("proposals") or []:
             if pr.get("status") in ("PROPOSE", "WAIT"):
                 print(f"            {pr['status']:7s} {pr.get('ticket')}")

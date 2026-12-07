@@ -21,7 +21,7 @@ LIVE = {
         "cheap_exits_now": [], "cash_calendar": {"month_at_risk": "2027-01", "month_at_risk_after_plan": None},
         "cash_input": {"value_usd": None}, "owner_overrides": 1},
     "covered_calls": {"lots": [{"symbol": "CCC", "shares": 500}], "calls": [],
-                      "rolls": [{"symbol": "CCC", "flag": "ROLL DOWN", "why": "50% captured"}],
+                      "rolls": [{"symbol": "CCC", "flag": "ROLL-DOWN CANDIDATE", "why": "50% captured"}],
                       "proposals": [{"symbol": "CCC", "status": "WAIT", "ticket": "SELL 2 × CCC"}]},
 }
 TF = {"as_of_utc": "2026-11-30T07:21:00+00:00", "symbols": {
@@ -54,7 +54,7 @@ def test_every_trigger_names_its_source():
     p = _pack()
     kinds = {(t["source"], t["kind"]) for t in p["triggers"]}
     assert {("exposure", "SECTOR_CAP"), ("stress", "STRESS"), ("put_book", "CLOSE"), ("put_book", "EARNINGS_INSIDE"),
-            ("covered_calls", "ROLL DOWN"), ("covered_calls", "CALL_WAIT"), ("income_monitor", "TAKE_PROFIT"),
+            ("covered_calls", "ROLL-DOWN CANDIDATE"), ("covered_calls", "CALL_WAIT"), ("income_monitor", "TAKE_PROFIT"),
             ("income_monitor", "UNMONITORED")} <= kinds
 
 

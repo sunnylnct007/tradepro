@@ -50,14 +50,20 @@ def test_owner_cap_preference_and_small_lots():
     assert small["status"] == "NONE"
 
 
-def test_roll_flags():
+def test_roll_flags_are_flags_and_the_roll_down_needs_the_fall():
     s = S
     up = assess_call({"strike": 100.0, "credit": 4.0, "mark": 6.0, "delta": 0.55}, spot=98.0, s=s)
-    assert up["flag"] == "ROLL UP/OUT" and "delta 0.55" in up["why"]
+    assert up["flag"] == "CALL TESTED" and "delta 0.55" in up["why"] and "not an instruction" in up["why"]
     near = assess_call({"strike": 100.0, "credit": 4.0, "mark": 3.0, "delta": 0.40}, spot=97.0, s=s)
-    assert near["flag"] == "ROLL UP/OUT" and "within 5.0% of the 100 strike" in near["why"]
-    down = assess_call({"strike": 120.0, "credit": 4.0, "mark": 1.5, "delta": 0.12}, spot=90.0, s=s)
-    assert down["flag"] == "ROLL DOWN" and down["captured_pct"] == 62.5
+    assert near["flag"] == "CALL TESTED" and "within 5.0% of the 100 strike" in near["why"]
+    call = {"strike": 120.0, "credit": 4.0, "mark": 1.5, "delta": 0.12}
+    down = assess_call(call, spot=90.0, s=s, fall_pct=14.0)
+    assert down["flag"] == "ROLL-DOWN CANDIDATE" and down["captured_pct"] == 62.5 and "14% below its 30-session high" in down["why"]
+    # 7 Dec 2026: a call that had only decayed with time read "buy it back"
+    decayed = assess_call(call, spot=100.0, s=s, fall_pct=3.0)
+    assert decayed["flag"] == "HOLD" and "only 3% below" in decayed["why"]
+    unmeasured = assess_call(call, spot=90.0, s=s)
+    assert unmeasured["flag"] == "HOLD" and "could not be measured" in unmeasured["why"]
     hold = assess_call({"strike": 120.0, "credit": 4.0, "mark": 3.2, "delta": 0.25}, spot=100.0, s=s)
     assert hold["flag"] == "HOLD"
 
@@ -67,10 +73,11 @@ def test_end_to_end_counts_cover_and_never_places():
     calls = [{"symbol": "AAA", "contract": "AAA 270115C00120000", "expiry": "2027-01-15", "strike": 120.0, "qty": -3, "credit": 4.0, "mark": 1.5, "dte": 48}]
     out = covered_calls(equity, calls, kv={"covered_call": {"min_premium_pct_per_month": 2.0}}, spots={"AAA": 100.0, "BBB": 50.0},
                         cost_basis={"AAA": 130.0, "BBB": 40.0}, intraday_for=lambda s: {"day_pct": 1.0, "above_vwap": True, "vwap": 99},
-                        legs_for=lambda s, e: _legs(), expiry_for=lambda s: ("2027-01-15", {"events": []}), today=TODAY)
+                        legs_for=lambda s, e: _legs(), expiry_for=lambda s: ("2027-01-15", {"events": []}), today=TODAY,
+                        fall_for=lambda sym, n: 12.0)
     aaa = next(l for l in out["lots"] if l["symbol"] == "AAA")
     assert aaa["covered_shares"] == 300 and aaa["uncovered_shares"] == 500
-    assert out["rolls"][0]["flag"] == "ROLL DOWN"
+    assert out["rolls"][0]["flag"] == "ROLL-DOWN CANDIDATE"
     assert out["counts"]["PROPOSE"] >= 1 and out["placed_orders"] == 0
 
 

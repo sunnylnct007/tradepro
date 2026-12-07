@@ -120,6 +120,10 @@ Per-name choices when a large unrealised loss exists: A roll down to a single
 call (flat or falling); B stock repair 1×2 (recovery expected); C no call +
 protective put spread (recovery expected, downside cover wanted).
 
+Owner ruling, 7 Dec 2026: the roll rules are FLAGS, not instructions. The screen names
+what tripped (CALL TESTED; ROLL-DOWN CANDIDATE) and leaves the choice. The roll-down flag
+needs both halves of rule 5: ≥50% captured AND the stock ≥10% below its 30-session high.
+
 ## 6. Intraday short rules
 
 | Item | Rule |
