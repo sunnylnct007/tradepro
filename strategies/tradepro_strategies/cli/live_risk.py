@@ -406,15 +406,16 @@ PUT_LIMIT_NAME = float(os.environ.get("TRADEPRO_PUT_LIMIT_NAME_X_NAV", "0.10"))
 
 def put_limits(rows: list[dict], *, nav_usd: float | None,
                sectors: dict[str, str] | None = None) -> dict:
-    """Is the book inside the owner's short-put limits, and may NEW puts be
-    sold? One answer every screen reads. Without an account value the answer
-    is "unknown", and screens treat unknown as no new puts."""
+    """Is the book inside the owner's short-put limits? One answer every
+    screen reads. It is a WARNING, not a block (owner, 7 Dec 2026: "more of
+    just a warning which we can always override"); `new_puts_allowed` keeps its
+    name and means "inside every limit". Without an account value the answer
+    is "unknown", and the screens say the limits could not be checked."""
     sectors = sectors or {}
     total = sum(_obligation(r) for r in rows)
     if not nav_usd:
         return {"status": "unknown", "new_puts_allowed": False, "strike_value_usd": round(total),
-                "detail": "account value not supplied, so the limit cannot be checked — "
-                          "treat as no new puts"}
+                "detail": "account value not supplied, so the short-put limits could not be checked"}
     by_sector: dict[str, float] = defaultdict(float)
     by_name: dict[str, float] = defaultdict(float)
     for r in rows:
@@ -435,7 +436,7 @@ def put_limits(rows: list[dict], *, nav_usd: float | None,
             "strike_value_usd": round(total), "nav_usd": round(nav_usd),
             "limits": {"total": PUT_LIMIT_TOTAL, "sector": PUT_LIMIT_SECTOR, "name": PUT_LIMIT_NAME},
             "breaches": breaches,
-            "detail": ("No new puts until the book is back within limits: " + "; ".join(breaches[:3])
+            "detail": ("Over your short-put limits: " + "; ".join(breaches[:3])
                        if breaches else "inside every short-put limit")}
 
 

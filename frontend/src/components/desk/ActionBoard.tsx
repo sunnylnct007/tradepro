@@ -314,7 +314,7 @@ export function ActionBoard() {
           {loading ? "loading…" : `${buys.filter((b) => b.verb === "BUY").length} to buy · `
             + `${buys.filter((b) => b.verb === "SELL").length} to sell · `
             + (putsStale ? "put ideas out of date"
-               : `${putsWorth.length} put idea(s)${putLimit.allowed ? "" : " — paper only, live is over its limit"}`)}
+               : `${putsWorth.length} put idea(s)${putLimit.allowed ? "" : " — warning: live is over its put limits"}`)}
         </span>
         <button
           onClick={() => setShowWhy((v) => !v)}
