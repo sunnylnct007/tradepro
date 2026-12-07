@@ -2492,7 +2492,57 @@ def _maybe_send_wheel_email(payload: dict, prev_payload: dict | None) -> bool:
         return False
 
 
-def _apply_income_gates(rows: list[dict], *, judge=None, ctx=None) -> dict:
+def _closes_for(sym: str) -> list[float]:
+    try:
+        from .. import income_spreads as I
+        df = I._bars(sym)
+        return [] if df is None else [float(x) for x in df["close"].astype(float)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _restate_as_spread(r: dict, v: dict, *, closes_for=_closes_for) -> bool:
+    """THE ROW MUST DESCRIBE THE STRUCTURE THAT PASSED. When the cash-secured
+    put is not offered and the spread is, a row still labelled
+    CASH_SECURED_PUT with "NO floor" economics tells the owner to sell the one
+    structure the rules refused (7 Dec 2026: two such rows on the board). The
+    row is restated from the income engine's own spread figures: its long
+    strike and its mid credit. False = the figures were not there to restate."""
+    econ = r.get("economics") or {}
+    if not econ.get("unbounded"):
+        return True                                   # already a spread row
+    st = (v.get("structures") or {}).get("spread") or {}
+    short = econ.get("short_strike") or r.get("suggested_strike")
+    long_k = st.get("long_strike") or (v.get("spread_alternative") or {}).get("long_strike")
+    credit = v.get("credit_mid") if v.get("credit_mid") is not None else st.get("credit_mid")
+    if not (short and long_k and credit) or float(long_k) >= float(short):
+        return False
+    short, long_k, credit = float(short), float(long_k), float(credit)
+    width = short - long_k
+    max_gain, max_loss = credit * 100, (width - credit) * 100
+    why_c = ((v.get("structures") or {}).get("csp") or {}).get("why")
+    r["structure"] = "BULL_PUT_SPREAD"
+    r["economics"] = {
+        "structure": "BULL_PUT_SPREAD", "short_strike": short, "long_strike": long_k,
+        "width_usd": round(width * 100, 2), "max_gain_usd": round(max_gain, 2), "max_loss_usd": round(max_loss, 2),
+        "breakeven": round(short - credit, 2), "capital_usd": round(width * 100, 2),
+        "return_on_risk_pct": round(max_gain / max_loss * 100, 1) if max_loss > 0 else None,
+        "unbounded": False, "net_theta_per_day": None, "daily_income_usd": None,
+        "credit_basis": "income engine, mid of both legs",
+        "why": (f"Sell the ${short:,.2f} put, buy the ${long_k:,.2f}. Worst case ${max_loss:,.0f} is fixed the day "
+                "it is opened and cannot grow. Priced at the mid of both legs."),
+    }
+    r.setdefault("structure_notes", []).append(
+        f"Only the put spread passes — the cash-secured put is not offered ({why_c})." if why_c
+        else "Only the put spread passes — the cash-secured put is not offered.")
+    closes = closes_for(r["symbol"])
+    r["spread_expectancy"] = (empirical_spread_ev(
+        closes, spot=r.get("ref_close"), short_strike=short, long_strike=long_k, credit_per_share=credit,
+        dte=r.get("dte"), short_abs_delta=r.get("suggested_delta")) if closes else None)
+    return True
+
+
+def _apply_income_gates(rows: list[dict], *, judge=None, ctx=None, closes_for=_closes_for) -> dict:
     """ONE DEFINITION OF A PUT SPREAD WORTH TAKING (owner ruling 29 Nov 2026:
     "route it through the income engine"). The board chose strikes under its
     own rules and showed a naked IWM put, 13–20% credits against the owner's
@@ -2544,6 +2594,12 @@ def _apply_income_gates(rows: list[dict], *, judge=None, ctx=None) -> dict:
             elif not csp_ok:
                 r.setdefault("warnings", []).append(
                     f"cash-secured put not offered: {(st.get('csp') or {}).get('why')} — the spread passes")
+                if not _restate_as_spread(r, v, closes_for=closes_for):
+                    r["eligible"] = False
+                    r.setdefault("blocks", []).append(
+                        "income_rules: only the spread passes, and its strikes or credit were not returned to restate the row")
+                    seen["passed"] -= 1
+                    seen["rejected"] += 1
         else:
             r["eligible"] = False
             r.setdefault("blocks", []).extend(f"income_rules (spread): {x}" for x in v["rejected"])
