@@ -327,7 +327,9 @@ def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, he
             w.append(f"trend: close {close:.2f} is below its " + " and its ".join(below))
     if next_earnings and next_earnings <= row["expiry"] and (earnings_basis or "").startswith("scheduled"):
         w.append(f"earnings inside the life: reports {next_earnings}, expiry {row['expiry']}")
-    elif next_earnings is None and earnings_basis:
+    elif next_earnings and next_earnings <= row["expiry"] and (earnings_basis or "").startswith("estimated"):
+        w.append(f"earnings likely inside the life: expected about {next_earnings} ({earnings_basis}), expiry {row['expiry']}")
+    elif next_earnings is None and earnings_basis and not earnings_basis.startswith("fund"):
         w.append(f"earnings date not known ({earnings_basis})")
     if held:
         w.append("already held: the live book has exposure in this name")
@@ -512,6 +514,9 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
         except Exception:  # noqa: BLE001 — a missing ETF series is "no sector trend", shown as such
             return None
 
+    from .cli.swing_candidates import ETFS as _ETFS
+    funds = set(_ETFS) | set(I.DEFAULTS.get("index_symbols") or [])
+
     def dress(sym: str, cand: dict, c: np.ndarray) -> None:
         etf, etf_src = sector_etf_for(sym)
         cand["sector"] = {"etf": etf, "etf_source": etf_src, **(etf_trend(etf) or {"label": None})}
@@ -520,7 +525,8 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
         for row in [cand, *cand["choices"]]:
             if row["expiry"] not in per_expiry:
                 ev = I.events_in_life(base, sym, row["expiry"])
-                per_expiry[row["expiry"]] = (I._earnings(base, token, sym, row["expiry"], s),
+                per_expiry[row["expiry"]] = ((None, "fund — no earnings report") if sym in funds
+                                             else I._earnings(base, token, sym, row["expiry"], s),
                                              {"names": ev.get("names"), "count": ev.get("count"),
                                               "verified": ev.get("verified"), "gaps": ev.get("gaps")})
             (nxt, basis), events = per_expiry[row["expiry"]]

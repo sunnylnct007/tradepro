@@ -809,50 +809,74 @@ def events_in_life(base: str, sym: str, expiry: str) -> dict:
                 "gaps": [f"events check failed: {str(exc)[:120]}"], "names": "events not checked"}
 
 
+EARNINGS_ESTIMATE_MARGIN_DAYS = 7
+
+
+def expected_report(past: list[str], today: str) -> tuple[str, str] | None:
+    """Where the next report is likely to fall when none is scheduled yet:
+    (estimated date, what it is estimated from). Companies report on a yearly
+    rhythm, so the same quarter a year ago + 364 days (same weekday) is the
+    estimate; with under a year of history, the last report + 91 days.
+    An estimate, labelled as one everywhere it is shown."""
+    past = sorted(d for d in past if d and d < today)
+    if not past:
+        return None
+    for d in past:
+        est = (date.fromisoformat(d) + timedelta(days=364)).isoformat()
+        # that quarter has already been reported this year (a little early): not the next one
+        done = (date.fromisoformat(est) - timedelta(days=45)).isoformat()
+        # and it must be the NEXT quarter, not a later one (under a year of history)
+        next_q = (date.fromisoformat(past[-1]) + timedelta(days=135)).isoformat()
+        if today <= est <= next_q and not any(done <= x < today for x in past):
+            return est, f"same quarter last year reported {d}"
+    est = date.fromisoformat(past[-1])
+    while est.isoformat() < today:
+        est += timedelta(days=91)
+    return est.isoformat(), f"last report {past[-1]}"
+
+
 def _earnings(base: str, token: str, sym: str, expiry: str | None = None, s: dict | None = None) -> tuple[str | None, str]:
-    """Next report date. Three honest answers:
+    """Next report date. Honest answers only:
     1. a SCHEDULED date in the store → that date;
-    2. none scheduled, but the store's forward window (its last harvest +
-       `earnings_store_window_days`) reaches past the expiry → no report
-       inside the expiry, basis says so;
-    3. otherwise ask Finnhub's calendar live when a key exists; else unknown
-       (a rejection, never a pass)."""
+    2. none scheduled → an ESTIMATE from the name's own past report dates,
+       labelled "estimated"; when the estimate falls within
+       EARNINGS_ESTIMATE_MARGIN_DAYS after the expiry it is too close to rule
+       out and the answer is unknown;
+    3. no date ever held for the name → unknown.
+    Unknown is never a pass. Until 7 Dec 2026 a name with nothing scheduled
+    was read as "no report inside the store's window" and shown with the
+    window's END as its next earnings date (2027-02-01 on 37 of 44 spread
+    rows). Companies confirm a date only weeks ahead, so the calendar's
+    silence about late January said nothing: the store held last January's
+    dates for those same names. An absence is not a clearance."""
     import requests
     s = s or DEFAULTS
     h = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        r = requests.get(f"{base.rstrip('/')}/api/earnings-calendar/{sym}", headers=h, timeout=30)
+        r = requests.get(f"{base.rstrip('/')}/api/earnings-calendar/{sym}", headers=h, timeout=30,
+                         params={"back": 800, "ahead": 400})
         j = r.json() if r.status_code == 200 else {}
     except Exception as exc:  # noqa: BLE001
         return None, f"earnings store unreachable: {exc}"[:120]
     from .events import one_row_per_print
     ev = one_row_per_print(j.get("events") or [])        # one row per print — never a stale estimate beside it
     dates = sorted({str(e.get("report_date") or "")[:10] for e in ev if e.get("report_date")})
-    today = date.today().isoformat()
+    return earnings_answer(dates, expiry, today=date.today().isoformat())
+
+
+def earnings_answer(dates: list[str], expiry: str | None, *, today: str) -> tuple[str | None, str]:
+    """Pure: the store's report dates for one name → (next date or None, basis)."""
     future = [d for d in dates if d >= today]
     if future:
         return future[0], "scheduled (earnings store)"
-    last_up = str((j.get("store") or {}).get("lastUploadUtc") or "")[:10]
-    if last_up and expiry:
-        horizon = (date.fromisoformat(last_up) + timedelta(days=int(s["earnings_store_window_days"]))).isoformat()
-        if horizon >= expiry:
-            return horizon, f"no report inside the store's window to {horizon} (harvested {last_up})"
-    try:
-        from .catalysts_finnhub import _get_api_key, fetch_upcoming_earnings
-        key = _get_api_key()
-        if key and expiry:
-            ahead = (date.fromisoformat(expiry) - date.today()).days + 10
-            rows = fetch_upcoming_earnings(sym, api_key=key, days_ahead=max(ahead, 30))
-            ds = sorted(str(getattr(c, "occurs_on", None) or getattr(c, "date", None) or "")[:10] for c in rows)
-            ds = [d for d in ds if d and d >= today]
-            if ds:
-                return ds[0], "scheduled (Finnhub calendar, live)"
-            return (date.today() + timedelta(days=max(ahead, 30))).isoformat(), f"no report inside the next {max(ahead, 30)} days (Finnhub calendar, live)"
-    except Exception as exc:  # noqa: BLE001
-        return None, f"Finnhub calendar unavailable: {exc}"[:120]
-    past = [d for d in dates if d < today]
-    return None, (f"no scheduled date held; last report {past[-1]}; store window ends before the expiry and no Finnhub key"
-                  if past else "no report date held for this name and no Finnhub key")
+    guess = expected_report(dates, today)
+    if guess is None:
+        return None, "no report date held for this name, past or scheduled"
+    est, src = guess
+    if expiry and expiry < est <= (date.fromisoformat(expiry) + timedelta(days=EARNINGS_ESTIMATE_MARGIN_DAYS)).isoformat():
+        return None, (f"not scheduled yet; expected about {est} ({src}), within "
+                      f"{EARNINGS_ESTIMATE_MARGIN_DAYS} days after the expiry — too close to rule out")
+    return est, f"estimated, not yet scheduled: {src}"
 
 
 def _live_chain(base: str, token: str, sym: str, expiry: str, s: dict) -> tuple[list[dict], str]:
