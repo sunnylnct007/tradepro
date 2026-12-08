@@ -62,6 +62,17 @@ public static class ChainStrikeSelect
     /// thirds of the strikes asked for did resolve. Anything else — auth, a 5xx,
     /// most strikes missing — is still the chain's error.
     /// </summary>
+    /// <summary>Is this IBKR's "No Contracts retrieved" answer for one strike —
+    /// the only failure the chain retries by naming the trading class?</summary>
+    public static bool IsUnlisted(string? error)
+        => error is not null && error.Contains("No Contracts retrieved", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>How many strikes in a row may fail the trading-class retry
+    /// before the chain stops trying it. A strike that really is not listed
+    /// costs one extra call per class; a whole window of them must not double
+    /// the chain's call volume.</summary>
+    public const int ClassRetryGiveUpAfter = 3;
+
     public static string? ContractsError(IReadOnlyList<string> errors, int asked)
     {
         if (errors.Count == 0) return null;

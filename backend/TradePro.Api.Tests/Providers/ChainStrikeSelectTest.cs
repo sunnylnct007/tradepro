@@ -62,6 +62,15 @@ public class ChainStrikeSelectTest
     }
 
     [Fact]
+    public void Only_the_no_contracts_answer_is_retried_by_trading_class()
+    {
+        Assert.True(ChainStrikeSelect.IsUnlisted(Unlisted));
+        Assert.False(ChainStrikeSelect.IsUnlisted("secdef/info failed: 401 not authenticated"));
+        Assert.False(ChainStrikeSelect.IsUnlisted(null));
+        Assert.Equal(3, ChainStrikeSelect.ClassRetryGiveUpAfter);
+    }
+
+    [Fact]
     public void Most_strikes_missing_or_any_other_failure_is_still_the_chains_error()
     {
         Assert.NotNull(ChainStrikeSelect.ContractsError(Enumerable.Repeat(Unlisted, 14).ToList(), 40));

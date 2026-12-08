@@ -254,7 +254,9 @@ def session_down(reason: str | None) -> bool:
 
 
 def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
-                        fetch=None, wait=None, prefer_monthly: bool | None = None) -> tuple[list[dict], dict[str, str]]:
+                        fetch=None, wait=None, prefer_monthly: bool | None = None,
+                        window: dict | None = None,
+                        min_two_sided: int | None = None) -> tuple[list[dict], dict[str, str]]:
     """IBKR legs for every right that is usable, and for each right that is
     not, the reason. → (rows, {right: why Yahoo is needed}).
 
@@ -269,7 +271,7 @@ def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
     wait = wait or time.sleep
     rows, why = [], {}
     for right in rights:
-        lo, hi = IBKR_WINDOW[right]
+        lo, hi = (window or IBKR_WINDOW)[right]
 
         def ask():
             _g3.LAST_FAIL.pop(symbol, None)
@@ -292,8 +294,9 @@ def capture_symbol_ibkr(symbol: str, *, target_dte: int, rights: str = "PC",
             continue
         got = ibkr_rows(chain, right, symbol)
         n = two_sided(got)
-        if n < MIN_IBKR_TWO_SIDED:
-            why[right] = f"IBKR quoted both sides on {n} of {len(got)} legs (need {MIN_IBKR_TWO_SIDED})"
+        need = MIN_IBKR_TWO_SIDED if min_two_sided is None else min_two_sided
+        if n < need:
+            why[right] = f"IBKR quoted both sides on {n} of {len(got)} legs (need {need})"
             continue
         rows += got
     return rows, why

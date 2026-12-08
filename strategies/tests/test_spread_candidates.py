@@ -279,3 +279,45 @@ def test_the_session_clock_knows_the_regular_us_hours():
     assert C.us_session_open(datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)) is True       # Monday 10:00 New York
     assert C.us_session_open(datetime(2026, 12, 7, 13, 0, tzinfo=timezone.utc)) is False      # before the open
     assert C.us_session_open(datetime(2026, 12, 6, 15, 0, tzinfo=timezone.utc)) is False      # Sunday
+
+
+# ── the re-check's own read: a narrow window, and one more try when prices are dark ──
+
+def test_the_recheck_window_covers_the_pair_and_a_margin_either_side():
+    w = C.recheck_window(100.0, 92.0, 90.0)
+    assert w["P"] == (-0.15, -0.03) and w["C"] == w["P"]
+    assert C.recheck_window(None, 92.0, 90.0) is None and C.recheck_window(0.0, 92.0, 90.0) is None
+
+
+def _recheck_with(monkeypatch, answers):
+    import pandas as pd
+    from tradepro_strategies import daily_bars
+    from tradepro_strategies.cli import option_chain_capture as OC
+    calls, sleeps = [], []
+    bars = pd.DataFrame({"close": [100.0] * 10, "high": [101.0] * 10, "low": [99.0] * 10},
+                        index=[f"2026-11-{d:02d}" for d in range(2, 12)])
+    monkeypatch.setattr(daily_bars, "load_bars", lambda *a, **k: bars)
+
+    def fake(symbol, **kw):
+        calls.append(kw)
+        return answers[min(len(calls), len(answers)) - 1]
+    monkeypatch.setattr(OC, "capture_symbol_ibkr", fake)
+    out = C.recheck("http://x", "t", symbol="AAA", side="P", expiry="2027-01-15", short_strike=92.0, long_strike=90.0,
+                     sleep=sleeps.append)
+    return out, calls, sleeps
+
+
+def test_dark_prices_get_one_more_try_and_then_say_what_to_do(monkeypatch):
+    dark = ([], {"P": "IBKR SESSION DOWN: chain error: could not read AAA spot — the stream never warmed"})
+    out, calls, sleeps = _recheck_with(monkeypatch, [dark, dark])
+    assert len(calls) == 2 and sleeps == [C.RECHECK_RETRY_WAIT_S] and out["attempts"] == 2
+    assert out["verdict"] == "NOT CHECKED" and "after 2 attempt(s)" in out["why"][0]
+    assert out["why"][1] == C.RECHECK_DARK_HINT
+    assert calls[0]["window"]["P"] == (-0.15, -0.03) and calls[0]["min_two_sided"] == 2
+
+
+def test_a_failure_that_is_not_the_session_is_not_retried(monkeypatch):
+    gone = ([], {"P": "IBKR returned no chain: no strikes for AAA JAN27"})
+    out, calls, sleeps = _recheck_with(monkeypatch, [gone])
+    assert len(calls) == 1 and sleeps == [] and out["attempts"] == 1
+    assert out["verdict"] == "NOT CHECKED" and len(out["why"]) == 1
