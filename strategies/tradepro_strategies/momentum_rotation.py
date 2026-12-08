@@ -290,7 +290,7 @@ def _sector_val(frame: pd.DataFrame | None, t, sector: str) -> float:
 
 
 def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float = 1.0,
-           board_n: int = 0) -> dict:
+           board_n: int = 0, ignore_market: bool = False) -> dict:
     """THE monthly decision for signal date t: picks, allocation, and why.
     The backtest and the paper sleeve both call this, so they cannot drift.
 
@@ -304,7 +304,10 @@ def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float 
     eligible = 0
     reason = "market filter: SPY below its trend -> cash"
     market = bool(D.market_ok.get(t, False))
-    if market and multiplier > 0:
+    # ignore_market is for DISPLAY ONLY (ranking_at): it ranks as if the market
+    # filter passed. `market_ok` in the result is always the real answer, and
+    # neither the backtest nor the paper sleeve ever passes it.
+    if (market or ignore_market) and multiplier > 0:
         elig = (D.history.loc[t] >= p.min_history) & D.score.loc[t].notna() \
             & (P.raw_close.loc[t].ffill() > p.min_price) \
             & (D.traded.loc[t] > p.min_traded_value)
@@ -692,6 +695,21 @@ def decide(today=None, p: Params = Params()) -> dict:
                                       "rebalance_every": p.rebalance_every}}
 
 
+def ranking_at(t: pd.Timestamp, D: Derived, P: Panels, p: Params, board_n: int = 25) -> dict:
+    """The ranking on close `t`, for the daily board. With the market filter
+    ON-side this is select(). With it OFF the rule's answer is cash — `picks`
+    stays empty — but the board still carries the ranking the filter is
+    holding back, marked `gate_off`, with `would_pick` = the names it would
+    take if the filter passed. Owner, 8 Dec 2026, on an empty screen while SPY
+    sat under its 200-day: "show but with warning"."""
+    dec = select(t, D, P, p, board_n=board_n)
+    if not dec.get("market_ok"):
+        shadow = select(t, D, P, p, board_n=board_n, ignore_market=True)
+        dec.update(board=shadow.get("board", []), eligible=shadow.get("eligible", 0),
+                   would_pick=shadow.get("picks", []), scores=shadow.get("scores", {}), gate_off=True)
+    return dec
+
+
 def ranking_today(p: Params = Params(), board_n: int = 25, history_sessions: int = 20) -> dict:
     """What the engine WOULD pick if it rebalanced on the latest close in the
     store. Display only (owner, 14 Nov: "I need to get signals everyday based on
@@ -708,7 +726,7 @@ def ranking_today(p: Params = Params(), board_n: int = 25, history_sessions: int
     P = cached_panels(p.symbols, ttl_s=900)
     D = derive(P, p)
     t = P.dates[-1]
-    dec = select(t, D, P, p, board_n=board_n)
+    dec = ranking_at(t, D, P, p, board_n=board_n)
     dec.pop("allocation_exact", None)
     hist_dates = list(P.dates[-history_sessions:])
     counts: dict[str, int] = {}

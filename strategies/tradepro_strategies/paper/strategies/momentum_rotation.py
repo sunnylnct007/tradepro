@@ -447,6 +447,8 @@ class MomentumRotationStrategy(MeanReversionSwingStrategy):
             cur = set(picks)
             today = {"as_of": tr.get("date"), "picks": tr.get("picks", []),
                      "scores": tr.get("scores", {}), "market_ok": tr.get("market_ok"),
+                     # the ranking the market filter is holding back — shown with a warning, never bought
+                     "gate_off": bool(tr.get("gate_off")), "would_pick": tr.get("would_pick", []),
                      "entering": [x for x in tr.get("picks", []) if x not in cur],
                      "leaving": [x for x in picks if x not in set(tr.get("picks", []))],
                      "eligible": tr.get("eligible"),

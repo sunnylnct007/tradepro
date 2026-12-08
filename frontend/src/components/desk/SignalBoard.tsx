@@ -93,7 +93,8 @@ type BoardRow = { rank: number; symbol: string; sector?: string; score: number; 
   held?: boolean; ret_3m_pct?: number | null; ret_6m_pct?: number | null; ret_12m_pct?: number | null;
   vs_sma50_pct?: number | null; vs_sma200_pct?: number | null; in_top_n?: number };
 type Today = { as_of?: string; picks: string[]; entering: string[]; leaving: string[]; market_ok?: boolean; scores?: Record<string, number>;
-  eligible?: number; board?: BoardRow[]; history_sessions?: number; history_from?: string };
+  eligible?: number; board?: BoardRow[]; history_sessions?: number; history_from?: string;
+  gate_off?: boolean; would_pick?: string[] };
 
 /** THE DAILY BOARD (owner, 2 Dec 2026: "each day we run the momentum engine we
  *  would get candidates ... we should have a daily board"). The engine ranks
@@ -113,6 +114,15 @@ function DailyBoard({ T, onOpenSymbol }: { T: Today; onOpenSymbol?: (s: string) 
         Daily board — the ranking on the {day(T.as_of)} close
         <span style={{ fontWeight: 400, color: "var(--text-muted)" }}> · top {rows.length} of {T.eligible ?? "?"} eligible · not an order</span>
       </summary>
+      {/* THE MARKET FILTER IS OFF-SIDE. The rule's answer today is cash, so
+          this is the ranking it is holding back (owner, 8 Dec 2026: "show but
+          with warning"). Nothing on it would be bought. */}
+      {T.gate_off && (
+        <div style={{ marginTop: 6, padding: "6px 10px", borderRadius: 6, border: "1px solid #d29922", color: "#d29922", fontSize: 12.5 }}>
+          <b>Warning — watch list only.</b> SPY is below its 200-day average, so the rule buys none of these and
+          holds cash at the next decision. This is how the ranking would stand if the market filter passed.
+        </div>
+      )}
       <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
         <thead><tr>
           <th style={{ ...TH, textAlign: "left" }}>#</th><th style={{ ...TH, textAlign: "left" }}>Stock</th>
@@ -137,6 +147,7 @@ function DailyBoard({ T, onOpenSymbol }: { T: Today; onOpenSymbol?: (s: string) 
               <td style={TD}>{r.in_top_n ?? 0}/{n}</td>
               <td style={{ ...TD, textAlign: "left", fontSize: 12 }}>
                 {r.picked ? (r.held ? <span style={{ color: "#8b949e" }}>top 10 · held</span>
+                                    : T.gate_off ? <span style={{ color: "#d29922" }}>top 10 · not bought while SPY is below its 200-day</span>
                                     : <b style={{ color: "#3fb950" }}>top 10 · would come in</b>)
                           : <span style={{ color: "var(--text-muted)" }}>{r.held ? "held · " : ""}{r.skip}</span>}
               </td>

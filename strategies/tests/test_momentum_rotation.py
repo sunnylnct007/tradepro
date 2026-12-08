@@ -103,3 +103,26 @@ def test_the_review_variants_are_off_by_default_and_change_the_picks_when_on():
     assert M.backtest(_p(top_n=1), P)["rebalances"][-1]["picks"] == ["A"]
     assert M.backtest(_p(top_n=1, entry_above_sma50=True), P)["rebalances"][-1]["picks"] == ["B"]
     assert M.backtest(_p(top_n=1, score_mode="vol_adjusted"), P)["rebalances"][-1]["picks"]
+
+
+def test_with_the_market_filter_off_the_board_ranks_but_nothing_is_picked():
+    """Owner, 8 Dec 2026: "show but with warning". The rule's answer stays cash."""
+    down = np.r_[np.full(N - 150, 0.0005), np.full(150, -0.004)]
+    P = _panels({"A": 0.002, "B": 0.0015, "C": 0.0005}, spy_drift=down)
+    p = _p()
+    D = M.derive(P, p)
+    t = P.dates[-1]
+    dec = M.ranking_at(t, D, P, p, board_n=5)
+    assert dec["market_ok"] is False and dec["picks"] == [] and dec["gate_off"] is True
+    assert dec["would_pick"] == ["A", "B"]
+    assert [r["symbol"] for r in dec["board"]][:2] == ["A", "B"] and dec["eligible"] >= 2
+    # the decision itself is untouched: select() without the display flag still says cash
+    assert M.select(t, D, P, p)["picks"] == []
+
+
+def test_with_the_market_filter_on_the_board_is_the_decision_and_carries_no_warning():
+    P = _panels({"A": 0.002, "B": 0.0015, "C": 0.0005})
+    p = _p()
+    D = M.derive(P, p)
+    dec = M.ranking_at(P.dates[-1], D, P, p, board_n=5)
+    assert dec["market_ok"] is True and dec["picks"] == ["A", "B"] and "gate_off" not in dec
