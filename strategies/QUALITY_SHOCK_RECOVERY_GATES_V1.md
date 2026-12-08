@@ -52,6 +52,19 @@ Pre-shock close = `close[t−1]` (one-day trigger) or `close[t−3]` (three-day)
 Tag: EARNINGS if a report falls within ±1 session of `t`; NEWS otherwise;
 UNKNOWN as above.
 
+## The slow fall (arm D, added before any run, 8 Dec 2026)
+
+The owner's own example is not a one-day shock: a strong company that has
+drifted down and "will bounce back". So a second trigger is tested beside the
+shock, with its own verdict:
+
+    close[t] ≤ 0.80 × the highest close of the 252 sessions ending at t
+    (first session at or below; one event a name per 120 sessions)
+
+A deeper band, ≤ 0.70 ×, is reported. Pre-fall level = that 252-session high.
+"Target exit" for arm D = the first close at or above 0.95 × that high.
+Entries E1, E2 and E3 are defined from `t` exactly as for a shock.
+
 ## Quality (proxy)
 
 From the latest ANNUAL statement whose fiscal year ended at least 90 days
@@ -74,8 +87,10 @@ and restated, not as first reported. Expect coverage from about 2023 only.
 Costs: 10 basis points a side.
 
 **Primary cell — the only one the gates are read on: E1, 120 sessions, no
-target, no stop.** Every other cell is reported and none can be substituted
-for it after the run.
+target, no stop**, for the shock; and for arm D, **E2 (wait for a new 10-day
+closing high), 250 sessions, no target, no stop** — a slow fall has no single
+day to buy the morning after, and the claim is about waiting. Every other
+cell is reported and none can be substituted after the run.
 
 ## Controls
 
@@ -104,7 +119,10 @@ Read on the primary cell, verdict window.
 | S4 | 10th percentile of event returns no worse than the 10th percentile of the control's | true |
 | Q1 | QUALITY shocks beat NON-QUALITY shocks at 120 sessions | by ≥ 2.0 points |
 
-* **S0–S4 are run first on ALL shocks** (no quality filter). That is the test
+* **The shock and arm D are separate verdicts.** Each is read on its own
+  primary cell with the same six gates (for arm D, read "250 sessions" where
+  the table says 120). One passing does not carry the other.
+* **S0–S4 are run first on ALL events** (no quality filter). That is the test
   the data supports back to 2018.
 * **S0–S4 and Q1 are then run on QUALITY shocks** over whatever window the
   proxy covers. S0 there is very likely to fail on count; if it does, the
@@ -118,6 +136,11 @@ below its 200-day on `t`; EARNINGS vs NEWS vs UNKNOWN; the share that
 regained the pre-shock close within 250 sessions and the distribution of
 sessions taken; **the names that never regained it, listed**; unpriced share
 per year; every entry × hold × exit cell.
+
+For arm D, two further figures, because "it will bounce back" is a claim
+about the bad cases as much as the average: the share of events still below
+their entry price after 250 sessions, and the mean further fall from entry to
+the lowest close while held.
 
 ## Prediction, recorded before the run
 
