@@ -713,9 +713,10 @@ def recheck_pair(rows: list[dict], bars, *, side: str, expiry: str, short_strike
 #: each strike, as a fraction of the last close.
 RECHECK_WINDOW_PAD = 0.05
 #: Live prices are dark while the owner's live login holds IBKR's market data
-#: and return within about 20 seconds of a logout (measured 8 Dec 2026). One
-#: more try after this wait covers that hand-over without holding the button
-#: for minutes.
+#: and return within about 20 seconds of a logout (measured 8 Dec 2026). The
+#: CALLER tries once more after this wait: a dark read already takes 25–45
+#: seconds, and waiting here as well ran past the 60-second request limit, so
+#: the button got a gateway timeout instead of an answer (8 Dec 2026).
 RECHECK_RETRY_WAIT_S = 20.0
 RECHECK_DARK_HINT = ("IBKR is giving TradePro no live prices. This happens while the live account is logged in to "
                      "IBKR (TWS, mobile or web): log out there and re-check")
@@ -731,15 +732,12 @@ def recheck_window(close: float | None, short_strike: float, long_strike: float)
     return {"P": (round(lo, 4), round(hi, 4)), "C": (round(lo, 4), round(hi, 4))}
 
 
-def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short_strike: float, long_strike: float,
-            sleep=None) -> dict:
+def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short_strike: float, long_strike: float) -> dict:
     """Re-price one pair from IBKR's live chain and run the list's rule over it.
     Read-only: places nothing, stores nothing but the chain read itself."""
-    import time as _time
     from . import income_spreads as I
     from .cli.option_chain_capture import capture_symbol_ibkr, session_down
     from .daily_bars import load_bars
-    sleep = sleep or _time.sleep
     symbol, side = symbol.strip().upper(), side.strip().upper()[:1]
     today = date.today()
     now = datetime.now(timezone.utc)
@@ -757,17 +755,13 @@ def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short
         return capture_symbol_ibkr(symbol, target_dte=max(dte, 1), rights=side, prefer_monthly=False,
                                    wait=lambda s: None, window=window, min_two_sided=2)
     rows, why = read()
-    out["attempts"] = 1
-    if not rows and session_down(why.get(side)):
-        sleep(RECHECK_RETRY_WAIT_S)
-        rows, why = read()
-        out["attempts"] = 2
     rows = [{**r, "open_interest": r.get("openInterest", r.get("open_interest"))} for r in rows]
     if not rows:
         reason = why.get(side) or "no reason given"
-        whys = [f"IBKR live chain not read after {out['attempts']} attempt(s): {reason}"]
+        whys = [f"IBKR live chain not read: {reason}"]
         if session_down(reason):
             whys.append(RECHECK_DARK_HINT)
+            out["retry_after_s"] = RECHECK_RETRY_WAIT_S
         return {**out, "side": side, "expiry": expiry, "short_strike": short_strike, "long_strike": long_strike,
                 "verdict": "NOT CHECKED", "why": whys, "live": None}
     got = sorted({str(r.get("expiry"))[:10] for r in rows})

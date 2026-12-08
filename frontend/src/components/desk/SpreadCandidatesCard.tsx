@@ -161,13 +161,26 @@ function Recheck({ c }: { c: Cand }) {
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
-  const run = () => {
-    setBusy(true); setErr(null);
+  const [waiting, setWaiting] = useState<number | null>(null);
+  // ONE MORE TRY, FROM HERE. When IBKR serves no live price the answer carries
+  // retry_after_s; prices return about 20 seconds after the live account logs
+  // out. The wait is in the browser because a second read inside the request
+  // ran past its 60-second limit (8 Dec 2026).
+  const ask = (again: boolean) => {
+    setBusy(true); setErr(null); setWaiting(null);
     api.spreadRecheck({ symbol: c.symbol, side: c.side ?? "P", expiry: c.expiry, shortStrike: c.short_strike, longStrike: c.long_strike })
-      .then((r) => { if (r?.ok === false) setErr(String(r.error ?? "the re-check failed")); else setRes(r); })
-      .catch((e) => setErr(String(e?.message ?? e).slice(0, 240)))
-      .finally(() => setBusy(false));
+      .then((r) => {
+        if (r?.ok === false) { setErr(String(r.error ?? "the re-check failed")); setBusy(false); return; }
+        setRes(r);
+        const wait = Number(r?.retry_after_s);
+        if (again && wait > 0) {
+          setWaiting(wait);
+          window.setTimeout(() => ask(false), wait * 1000);
+        } else setBusy(false);
+      })
+      .catch((e) => { setErr(String(e?.message ?? e).slice(0, 240)); setBusy(false); });
   };
+  const run = () => ask(true);
   const tone = res?.verdict === "PASSES" ? "#3fb950" : res?.verdict === "DOES NOT PASS" ? "#f85149" : WARN;
   const live = res?.live ?? {};
   const pct = (v: any) => (v == null ? "—" : `${Math.round(Number(v) * 100)}%`);
@@ -187,7 +200,8 @@ function Recheck({ c }: { c: Cand }) {
       <button onClick={run} disabled={busy}
               style={{ padding: "4px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--surface-2)",
                        color: "var(--text)", cursor: busy ? "default" : "pointer", fontSize: 12.5 }}>
-        {busy ? "Reading IBKR's live chain… (up to a minute)" : res ? "Re-check again" : "Re-check at live prices"}
+        {waiting ? `No live price yet — trying once more in ${waiting} seconds…`
+          : busy ? "Reading IBKR's live chain… (up to a minute)" : res ? "Re-check again" : "Re-check at live prices"}
       </button>
       <span style={{ marginLeft: 8, fontSize: 11.5, color: "var(--text-muted)" }}>
         The list uses stored closing quotes. This re-prices this one pair from IBKR now and runs the same rule. Places nothing.
