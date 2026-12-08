@@ -57,6 +57,7 @@ class Leg:
     segment: str = "other"
     is_hedge: bool = False
     hedges_segment: Optional[str] = None
+    iv: Optional[float] = None      # solved from the option's own mark; the stress test reprices with it
 
     @property
     def delta_dollars(self) -> Optional[float]:
@@ -196,19 +197,21 @@ def legs_from_positions(positions: list[dict], *, spots: dict[str, float | None]
             if delta is not None:
                 src = "chain"
         mark = p.get("markPrice")
-        if delta is None or gamma is None:
-            bs = bs_greeks_from_mark(mark=float(mark) if mark is not None else None, spot=spot,
-                                     strike=strike, expiry=expiry, right=right, today=today)
-            if bs is not None:
-                if delta is None:
-                    delta, src = bs["delta"], "black_scholes(mark)"
-                if gamma is None:
-                    gamma = bs["gamma"]
+        # Solved for every option, not only when the chain gave no greeks: the
+        # stress test reprices each leg at the shocked price with this vol.
+        bs = bs_greeks_from_mark(mark=float(mark) if mark is not None else None, spot=spot,
+                                 strike=strike, expiry=expiry, right=right, today=today)
+        if bs is not None:
+            if delta is None:
+                delta, src = bs["delta"], "black_scholes(mark)"
+            if gamma is None:
+                gamma = bs["gamma"]
         is_hedge = root in INDEX_ETFS
         legs.append(Leg(contract=sym, root=root, kind="put" if right == "P" else "call", qty=qty,
                         spot=spot, delta=delta, gamma=gamma, delta_source=src, expiry=expiry, strike=strike,
                         segment=("hedges" if is_hedge else cfg.segment_for(root)),
-                        is_hedge=is_hedge, hedges_segment=cfg.hedged_segment(root) if is_hedge else None))
+                        is_hedge=is_hedge, hedges_segment=cfg.hedged_segment(root) if is_hedge else None,
+                        iv=(bs or {}).get("iv")))
     return legs
 
 
@@ -268,7 +271,9 @@ def exposure(legs: list[Leg], *, cfg: ExposureConfig, nav_usd: float | None,
                   "segment": (l.hedges_segment or "unassigned_hedge") if l.is_hedge else l.segment, "is_hedge": l.is_hedge,
                   "delta_usd": round(float(l.delta_dollars), 0),
                   "gamma_usd_per_1pct": (round(float(l.gamma_dollars_per_1pct), 0) if l.gamma_dollars_per_1pct is not None else None),
-                  "delta_source": l.delta_source} for l in priced],
+                  "delta_source": l.delta_source,
+                  # what the stress test needs to reprice the leg instead of extrapolating its greeks
+                  "spot": l.spot, "strike": l.strike, "expiry": l.expiry, "iv": l.iv} for l in priced],
         "delta_sources": {src: sum(1 for l in legs if l.delta_source == src)
                           for src in ("shares", "chain", "black_scholes(mark)", "missing")},
         "how": ("delta-dollars = qty × delta × multiplier × spot; shares delta 1; short puts count as long "

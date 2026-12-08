@@ -84,3 +84,56 @@ def test_live_risk_attaches_the_stress_block_and_mcp_serves_it(monkeypatch):
     assert '@instrumented("fomc_stress")' in src
     monkeypatch.setattr(T, "_get", lambda path, **k: {"artifact": {"stress": {"version": "FOMC_STRESS_V1"}}})
     assert T.fomc_stress()["ok"] is True and T.fomc_stress()["placed_orders"] == 0
+
+
+# ── repricing: a spread is bounded by its width, whatever its gamma says ──
+
+from tradepro_strategies.stress_test import leg_pnl  # noqa: E402
+
+TODAY = date(2026, 12, 8)
+EXP3 = "2026-12-11"                                  # three days out: gamma is huge and local
+
+
+def _leg(kind, qty, strike, *, spot=98.0, iv=0.25, seg="hedged", gamma=None, delta_usd=0.0):
+    return {"kind": kind, "qty": qty, "spot": spot, "strike": strike, "expiry": EXP3, "iv": iv,
+            "segment": seg, "delta_usd": delta_usd, "gamma_usd_per_1pct": gamma}
+
+
+def _spread_expo():
+    """Short 1 × 100 call, long 1 × 105 call, three days out, stock at 98."""
+    legs = [_leg("call", -1, 100.0, gamma=-9_000.0, delta_usd=-3_000.0),
+            _leg("call", 1, 105.0, gamma=2_000.0, delta_usd=400.0)]
+    return {"segments": [{"segment": "hedged", "net_usd": -2_600.0, "gamma_usd_per_1pct": -7_000.0, "gamma_unknown_legs": 0}],
+            "legs": legs}
+
+
+def test_a_short_call_spread_gains_when_the_stock_falls_and_never_more_than_its_credit():
+    down = run_scenario(_spread_expo(), {"moves": {"default": -7.0}}, today=TODAY)
+    assert down["method"] == "repriced" and 0 < down["pnl_usd"] < 150           # it keeps what is left of the credit
+    # the old formula on the same greeks: −2,600 × −7% + ½ × −7,000 × 49 = a loss of about $171,000
+    assert segment_pnl(_spread_expo()["segments"][0], -7.0)["pnl_usd"] < -150_000
+
+
+def test_a_short_call_spread_cannot_lose_more_than_its_width():
+    up = run_scenario(_spread_expo(), {"moves": {"default": 25.0}}, today=TODAY)
+    assert -500 <= up["pnl_usd"] < -350                                         # width $500 less the credit held
+
+
+def test_shares_move_one_for_one_and_an_expired_option_is_its_intrinsic_value():
+    assert leg_pnl({"kind": "stock", "qty": 100, "spot": 50.0}, -4.0, TODAY) == (-200.0, "shares")
+    put = {"kind": "put", "qty": -1, "spot": 100.0, "strike": 95.0, "expiry": "2026-12-08", "iv": 0.3}
+    assert leg_pnl(put, -10.0, TODAY) == (-500.0, "repriced")                   # 95 − 90 = 5 a share, short one
+
+
+def test_a_leg_that_cannot_be_repriced_falls_back_and_is_counted():
+    expo = _spread_expo()
+    expo["legs"][1]["iv"] = None
+    r = run_scenario(expo, {"moves": {"default": -4.0}}, today=TODAY)
+    assert r["legs_approximated"] == 1
+    out = stress(expo, nav_usd=None, floor_gbp=None, gbp_per_usd=None, today=TODAY)
+    assert any("could not be repriced" in g for g in out["gaps"]) and "repriced at the shocked price" in out["how"]
+
+
+def test_an_exposure_block_without_leg_detail_keeps_the_segment_formula():
+    r = run_scenario(EXPO, DEFAULT_SCENARIOS["hawkish_shock"], segment_to_etf=ETF)
+    assert r["method"] == "delta_gamma" and r["legs_approximated"] == 0
