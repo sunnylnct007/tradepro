@@ -9,8 +9,18 @@ Harness (to be written against this file): `backtests/studies/spread_real_chain_
 
 V1 took the entry credit from captured chains and the loss from price
 history, held to expiry. V2 uses captured quotes on the way IN and on the way
-OUT, tests three exits, applies the owner's entry rule, and judges fills
-worse than mid.
+OUT, tests three exits, compares three entry filters, and judges fills worse
+than mid.
+
+**Changed before any scoring (8 Dec 2026, same day):** the gated entry filter
+is the 6-month momentum ranking, not the 50/200-day uptrend. The owner's
+reviewing agent reported from its own 40-name, four-year sample that the
+top quarter by momentum ended below the short strike less often (15.1% vs
+17.7%) while the uptrend filter did not help (18.8%). That sample is a lead,
+not evidence: today's large caps, overlapping weekly setups, no significance
+test. It is checked on 20 years of point-in-time data in
+`SPREAD_MOMENTUM_BREAKEVEN_GATES_V1.md`; this study then tests it on real
+quotes. The uptrend filter stays in as an arm so the two can be compared.
 
 ## Data
 
@@ -24,9 +34,20 @@ golden bar store.
 * **Names**: every single name with captured chains. Index funds are reported
   separately and carry no gate here.
 * **Entry day**: the first capture day 18 to 24 calendar days before an
-  expiry, on which the name's last settled close is above both its 50-day and
-  200-day exponential averages (owner's rule, 4 Dec 2026). One unit per
-  (name, expiry).
+  expiry. One unit per (name, expiry), in each arm it qualifies for.
+* **Entry arms**, judged on the settled close before the entry day:
+
+  | Arm | Filter |
+  |---|---|
+  | **M — gated** | the name is in the top quarter of the captured single names by 6-month return skipping the latest month (close 21 sessions ago ÷ close 126 sessions ago), AND the correlation cap below |
+  | U | close above both its 50-day and 200-day exponential averages (the 4 Dec 2026 rule) |
+  | ALL | no filter |
+
+  Momentum quarters 1 to 4 are also reported side by side, without the cap.
+* **Correlation cap (arm M)**: for each expiry, names are taken in momentum
+  order, strongest first; a name is skipped if its daily returns over the 60
+  sessions before entry correlate above 0.7 with a name already taken for an
+  expiry whose life overlaps. Skipped names are counted.
 * **Short put**: the captured strike whose delta is closest to −0.30.
 * **Long put**: the captured strike nearest (short − 10% of spot), strictly
   below the short (guardrail G2). A second width, nearest (short − 5% of
@@ -66,7 +87,7 @@ expiry day.
 
 ## Gates
 
-Read at F50, 10% width.
+Read on arm M, at F50, 10% width.
 
 | # | Test | Pass |
 |---|---|---|
@@ -76,6 +97,10 @@ Read at F50, 10% width.
 | R3 | The exit's mean realised result is positive in each half of the expiries, split by date | both |
 
 Each of X1, X2 and X3 gets its own R2 and R3. R1 is one test, shared.
+
+Reported beside them, no gate: the same four numbers for arm U and arm ALL,
+and for each momentum quarter. Arm M "works" only relative to these: a pass
+on M with the same result on ALL means the premium paid, not the filter.
 
 ## This study cannot be scored yet
 
