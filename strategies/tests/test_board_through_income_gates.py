@@ -129,3 +129,45 @@ def test_the_board_drops_unpriced_and_rejected_rows_and_keeps_the_reason():
     assert by["OK"]["eligible"] is True and by["OK"]["income_gate"]["credit_to_width"] == 0.31
     assert "macro_event_inside_expiry: FOMC 2026-12-09" in by["OK"]["warnings"]
     assert out == {"judged": 2, "passed": 1, "rejected": 1, "unpriced": 1, "live_book_read": True}
+
+
+def test_a_name_in_no_book_segment_says_the_cap_was_not_checked(ctx, monkeypatch):
+    v = _judge(ctx, monkeypatch, "AAA", _legs(2.5, 2.6, 1.0, 1.1))
+    assert any(w.startswith("segment_not_checked: AAA is in none of your book segments") and "45%" in w for w in v["warnings"])
+    assert not any(str(w).startswith("segment_not_checked") for w in _judge(ctx, monkeypatch, "SEMI", _legs(2.5, 2.6, 1.0, 1.1))["warnings"])
+
+
+def test_the_cash_secured_put_needs_the_owners_rule_as_well_as_the_cash(ctx, monkeypatch):
+    legs = _legs(1.05, 1.15, 0.35, 0.45)                                  # thin spread, so only the put could stand
+    v = _judge(ctx, monkeypatch, "AAA", legs)
+    assert v["structures"]["csp"]["eligible"] is False and v["structures"]["csp"]["why"].startswith("owner_csp_rule")
+
+
+def _single_put_row(sym):
+    return {"symbol": sym, "eligible": True, "expiry": EXP, "structure": "CASH_SECURED_PUT", "suggested_strike": 105.0,
+            "ref_close": 118.0, "dte": 39, "suggested_delta": 0.25, "blocks": [], "warnings": [],
+            "economics": {"structure": "CASH_SECURED_PUT", "short_strike": 105.0, "long_strike": None,
+                          "unbounded": True, "max_loss_usd": 10_250.0, "max_gain_usd": 250.0}}
+
+
+def test_a_row_where_only_the_spread_passes_is_restated_as_the_spread():
+    rows = [_single_put_row("SPRD")]
+    verdict = {"rejected": [], "warnings": [], "credit_mid": 2.5, "spread_alternative": {"long_strike": 95.0},
+               "structures": {"spread": {"eligible": True, "long_strike": 95.0, "credit_mid": 2.5},
+                              "csp": {"eligible": False, "why": "owner_csp_rule: market in a downtrend"}}}
+    O._apply_income_gates(rows, judge=lambda *a: verdict, ctx={"live_book_read": True}, closes_for=lambda s: [])
+    r = rows[0]
+    e = r["economics"]
+    assert r["eligible"] is True and r["structure"] == "BULL_PUT_SPREAD" and e["structure"] == "BULL_PUT_SPREAD"
+    assert e["unbounded"] is False and e["long_strike"] == 95.0
+    assert e["max_gain_usd"] == 250.0 and e["max_loss_usd"] == 750.0 and e["breakeven"] == 102.5
+    assert any("Only the put spread passes" in n and "market in a downtrend" in n for n in r["structure_notes"])
+
+
+def test_a_row_that_cannot_be_restated_is_not_left_as_a_single_put():
+    rows = [_single_put_row("GAP")]
+    verdict = {"rejected": [], "warnings": [], "structures": {"spread": {"eligible": True},
+                                                               "csp": {"eligible": False, "why": "low_pop"}}}
+    seen = O._apply_income_gates(rows, judge=lambda *a: verdict, ctx={"live_book_read": True}, closes_for=lambda s: [])
+    assert rows[0]["eligible"] is False and any("not returned to restate" in b for b in rows[0]["blocks"])
+    assert seen["passed"] == 0 and seen["rejected"] == 1

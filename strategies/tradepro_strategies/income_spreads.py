@@ -91,6 +91,7 @@ DEFAULTS: dict = {
     "csp_max_notional_per_name_gbp": 25_000,
     "csp_total_notional_gbp": 50_000,
     "csp_min_pop_full_credit": 0.75,
+    "csp_max_open": 2,
     # ── Stage 2 scan fixes (options review item 12, 28 Nov 2026) ─────────
     # Two monthlies are tried, nearest first; the first that prices and clears
     # every gate is kept (one expiry only had V failing on thin credit at
@@ -653,6 +654,103 @@ def book_blocks(sym: str, ctx: dict) -> list[str]:
     return out
 
 
+# ── the owner's rule for a cash-secured put (RISK_GUARDRAILS_V1, 27 Nov 2026) ──
+
+def _above_50d(sym: str) -> bool | None:
+    """Last settled close above the 50-day average; None when it cannot be read."""
+    try:
+        df = _bars(sym)
+        if df is None or len(df) < 50:
+            return None
+        c = df["close"].astype(float)
+        return bool(float(c.iloc[-1]) > float(c.tail(50).mean()))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def csp_rule_inputs(live_art: dict | None, *, above_50d=_above_50d) -> dict:
+    """The book-wide inputs of the cash-secured-put rule, read once per run:
+    SPY and QQQ against their 50-day, and how many uncovered short puts the
+    live book already holds. `sector_above_50d(etf)` is answered per name and
+    cached. Anything unreadable stays None, and None is never a pass."""
+    a = (live_art or {}).get("artifact", live_art) or {}
+    pb = a.get("put_book")
+    naked = (sum(1 for r in (pb.get("rows") or []) if r.get("structure") != "credit_spread")
+             if isinstance(pb, dict) and "rows" in pb else None)
+    cache: dict[str, bool | None] = {}
+
+    def sector_above_50d(etf: str) -> bool | None:
+        if etf not in cache:
+            cache[etf] = above_50d(etf)
+        return cache[etf]
+
+    return {"spy_above_50d": above_50d("SPY"), "qqq_above_50d": above_50d("QQQ"),
+            "naked_short_puts": naked, "sector_above_50d": sector_above_50d}
+
+
+def owner_csp_rule(sym: str, strike: float | None, expiry: str | None, ctx: dict) -> list[str]:
+    """Why a cash-secured put on `sym` is NOT allowed under the owner's written
+    rule — "at most 2 open, want-to-own names only, cash covers assignment
+    after the reserve, and only when SPY and QQQ are above their 50-day and the
+    sector gate passes". Empty = allowed. An input that could not be read is a
+    reason, never a pass: the screen offered an uncovered put on a name with no
+    want-to-own flag, in a market below its 50-day, because the cash-secured
+    verdict tested only the cash caps (7 Dec 2026)."""
+    rule = ctx.get("csp_rule")
+    if rule is None:
+        return ["the cash-secured-put rule was not checked (market and book inputs not read)"]
+    s = ctx.get("s") or {}
+    rg = s.get("_risk_guardrails") or {}
+    out: list[str] = []
+    try:
+        from .put_book import flag_for
+        flag = flag_for(sym, rg.get("want_to_own") or {}, expiry=expiry, strike=strike)
+    except Exception:  # noqa: BLE001
+        flag = "unknown"
+    if flag != "want":
+        out.append(f"not on your want-to-own list (flag: {flag})")
+    spy, qqq = rule.get("spy_above_50d"), rule.get("qqq_above_50d")
+    if spy is None or qqq is None:
+        out.append("SPY / QQQ against the 50-day could not be read")
+    elif not (spy and qqq):
+        out.append(f"market in a downtrend: SPY {'above' if spy else 'below'}, QQQ {'above' if qqq else 'below'} the 50-day")
+    try:
+        from .sector_rs import sector_etf_for
+        etf = sector_etf_for(sym)[0]
+    except Exception:  # noqa: BLE001
+        etf = None
+    sec = rule["sector_above_50d"](etf) if etf and rule.get("sector_above_50d") else None
+    if sec is None:
+        out.append(f"sector gate could not be read ({etf or 'no sector fund known'})")
+    elif not sec:
+        out.append(f"sector gate fails: {etf} is below its 50-day")
+    naked, cap = rule.get("naked_short_puts"), int(s.get("csp_max_open") or 2)
+    if naked is None:
+        out.append("the live book's open puts could not be read")
+    elif naked >= cap:
+        out.append(f"{naked} uncovered short puts already open (limit {cap})")
+    cash, reserve = rg.get("cash_available_usd"), rg.get("cash_reserve_usd") or 0
+    if cash is None or strike is None:
+        out.append("cash available is not recorded")
+    elif float(cash) - float(reserve) < float(strike) * 100:
+        out.append(f"free cash after the reserve does not cover ${float(strike) * 100:,.0f} for 100 shares")
+    return out
+
+
+def apply_owner_csp_rule(row: dict, sym: str, ctx: dict) -> dict:
+    """Withdraw the cash-secured put from a judged row when the owner's rule
+    does not allow it. The cash verdict stays on the row; the reasons lead."""
+    csp = row.get("csp")
+    if not csp or not csp.get("eligible"):
+        return row
+    fails = owner_csp_rule(sym, csp.get("short_strike"), row.get("expiry"), ctx)
+    if fails:
+        csp.update(eligible=False, cash_verdict=csp.get("why"),
+                   why="owner_csp_rule: " + "; ".join(fails))
+        csp.pop("instruction_hint", None)
+    return row
+
+
 def attach_events(row: dict, base: str, sym: str) -> dict:
     """Every dated event inside the spread's life on the row, and a warning that
     NAMES the macro ones (agent item 19: a spread across the 9 Dec FOMC and CPI
@@ -685,11 +783,13 @@ def scan_context(base: str, token: str) -> dict:
     except Exception:  # noqa: BLE001
         s["_risk_guardrails"] = {}
     seg_share, seg_of, cap = {}, {}, None
+    live_art: dict = {}
     try:
         import requests
         h = {"Authorization": f"Bearer {token}"} if token else {}
         r = requests.get(f"{base.rstrip('/')}/api/today-setups/live-book-risk/latest", headers=h, timeout=30)
-        expo = ((r.json().get("artifact") or {}).get("exposure") or {}) if r.status_code == 200 else {}
+        live_art = (r.json().get("artifact") or {}) if r.status_code == 200 else {}
+        expo = live_art.get("exposure") or {}
         cap = expo.get("cap_pct")
         for sg in expo.get("segments") or []:
             seg_share[sg.get("segment")] = sg.get("share_of_gross_long_pct")
@@ -703,7 +803,7 @@ def scan_context(base: str, token: str) -> dict:
     return {"s": s, "rec": rec, "fx": fx, "fx_src": fx_src, "held": held_names(base, token, rec),
             "per_sector": per_sector, "total": total, "csp_open": open_csp_notional_gbp(rec, fx),
             "segment_share": seg_share, "segment_of": seg_of, "cap_pct": cap,
-            "live_book_read": bool(seg_share)}
+            "live_book_read": bool(seg_share), "csp_rule": csp_rule_inputs(live_art)}
 
 
 def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: float, long_strike: float | None,
@@ -724,6 +824,13 @@ def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: flo
     # put is judged on cash (OWNER BASICS 6: backed by cash, not margin).
     row["asked"] = "CASH_SECURED_PUT" if long_strike is None else "BULL_PUT_SPREAD"
     row["rejected"] += book_blocks(sym, ctx)
+    seg_gap = None
+    if bucket == "single" and ctx.get("live_book_read") and sym not in (ctx.get("segment_of") or {}):
+        # A name in none of the owner's segments passes the sector cap by
+        # default. Say so on the row rather than let the silence read as a pass.
+        seg_gap = (f"segment_not_checked: {sym} is in none of your book segments (sector: {sector}) — "
+                   f"the {ctx.get('cap_pct'):g}% sector cap was not checked for it" if ctx.get("cap_pct") is not None
+                   else f"segment_not_checked: {sym} is in none of your book segments (sector: {sector})")
     df = _bars(sym)
     tech = technicals(df) if df is not None else {"error": "no settled daily bars held"}
     spot = float(tech.get("close") or 0)
@@ -735,7 +842,7 @@ def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: flo
                                 "engine_min_credit_to_width": float(s["min_credit_to_width"])}
     hard, warn = stage_a(sym, bucket, tech, nxt, basis, expiry, ctx["held"], sector,
                          ctx["per_sector"].get(sector, 0.0), ctx["total"], s)
-    row["warnings"] = warn
+    row["warnings"] = warn + ([seg_gap] if seg_gap else [])
     row["rejected"] += hard
     attach_events(row, base, sym)
     if row["rejected"]:
@@ -767,7 +874,7 @@ def judge_spread(base: str, token: str, sym: str, expiry: str, short_strike: flo
         row["csp"] = _csp_verdict(dict(sh, symbol=sym), spot=spot, dte=row["dte"], tech=tech, expiry=expiry,
                                   next_earnings=nxt, fx_gbp_per_usd=ctx["fx"],
                                   csp_open_notional_gbp=ctx["csp_open"], s=s)
-    return with_structures(row)
+    return with_structures(apply_owner_csp_rule(row, sym, ctx))
 
 
 def with_structures(row: dict) -> dict:
@@ -1181,6 +1288,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, today: date | N
             _bb = book_blocks(sym, book_ctx)
             if _bb:
                 row["rejected"] = list(row.get("rejected") or []) + _bb
+            apply_owner_csp_rule(row, sym, book_ctx)
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
             row = {"symbol": sym, "sector": sector, "bucket": bucket, "rejected": [f"error: {exc}"[:200]]}
         rows.append(row)

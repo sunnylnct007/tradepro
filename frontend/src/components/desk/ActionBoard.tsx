@@ -250,8 +250,15 @@ export function ActionBoard() {
               !sx && econ && !econ.unbounded && econ.max_loss_usd + econ.max_gain_usd > 0
                 ? `needs ${fmt((econ.max_loss_usd / (econ.max_loss_usd + econ.max_gain_usd)) * 100, 0)}% to break even at max loss`
                 : null,
+              // "% OF WIDTH" BELONGS TO A SPREAD. On a single put it is the
+              // figure of the spread that was NOT offered, and it has to say
+              // so: "credit 24% of width" beside one strike read as nonsense.
               c.income_gate?.credit_to_width != null
-                ? `credit ${fmt(c.income_gate.credit_to_width * 100, 0)}% of width`
+                ? (isSpread
+                    ? `credit ${fmt(c.income_gate.credit_to_width * 100, 0)}% of width`
+                    : `the spread instead${c.income_gate.spread_alternative?.long_strike != null
+                        ? ` (${c.suggested_strike}/${c.income_gate.spread_alternative.long_strike})` : ""}`
+                      + ` pays ${fmt(c.income_gate.credit_to_width * 100, 0)}% of its width`)
                   + (c.income_gate.credit_rule_owner?.min_credit_to_width != null
                      ? ` (your min ${fmt(c.income_gate.credit_rule_owner.min_credit_to_width * 100, 0)}%)` : "")
                 : null,
