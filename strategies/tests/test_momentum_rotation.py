@@ -126,3 +126,35 @@ def test_with_the_market_filter_on_the_board_is_the_decision_and_carries_no_warn
     D = M.derive(P, p)
     dec = M.ranking_at(P.dates[-1], D, P, p, board_n=5)
     assert dec["market_ok"] is True and dec["picks"] == ["A", "B"] and "gate_off" not in dec
+
+
+# ── the panel load never holds a caller past its timeout ──
+
+def test_a_cold_load_answers_warming_and_a_finished_one_answers_none():
+    import threading
+    gate, calls = threading.Event(), []
+
+    def slow(key):
+        calls.append(key)
+        gate.wait(5)
+    M._WARM.clear()
+    first = M.ensure_panels(("ZZZ",), wait_s=0.05, loader=slow)
+    assert first["status"] == "warming" and first["retry_after_s"] > 0
+    again = M.ensure_panels(("ZZZ",), wait_s=0.05, loader=slow)       # joins the same load, starts no second one
+    assert again["status"] == "warming" and calls == [("ZZZ",)]
+    gate.set()
+    assert M.ensure_panels(("ZZZ",), wait_s=2.0, loader=slow) is None
+    assert M.ensure_panels(("ZZZ",), wait_s=0.0, loader=slow) is None and calls == [("ZZZ",)]
+
+
+def test_a_failed_load_is_reported_and_the_next_call_retries():
+    M._WARM.clear()
+    n = []
+
+    def boom(key):
+        n.append(1)
+        raise RuntimeError("store unreachable")
+    out = M.ensure_panels(("YYY",), wait_s=1.0, loader=boom)
+    assert out["status"] == "load_failed" and "store unreachable" in out["error"]
+    M.ensure_panels(("YYY",), wait_s=1.0, loader=boom)
+    assert len(n) == 2

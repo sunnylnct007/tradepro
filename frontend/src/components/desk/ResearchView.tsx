@@ -38,6 +38,8 @@ const TONE = { ok: "#1D9E75", warn: "#E6A817", bad: "#D85A30", dim: "var(--text-
 function verdictTone(v: string) {
   if (v.startsWith("PASS")) return TONE.ok;
   if (v.startsWith("PARTIAL")) return TONE.warn;
+  // Not run yet is not a failure: a pre-registered or accumulating study has no verdict to colour.
+  if (v.startsWith("PRE-REGISTERED") || v.startsWith("ACCUMULATING")) return TONE.dim;
   return TONE.bad;
 }
 

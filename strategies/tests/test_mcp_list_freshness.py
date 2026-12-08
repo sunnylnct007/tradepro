@@ -40,3 +40,16 @@ def test_income_scan_latest_carries_freshness(monkeypatch):
     monkeypatch.setattr(t, "_get", lambda path, **kw: env)
     r = t.income_scan("latest")
     assert r["stale"] is True and r["age_sessions"] == 1 and r["freshness_note"].startswith("STALE")
+
+
+def test_market_movers_names_what_it_left_out(monkeypatch):
+    env = {"asOfUtc": "2026-12-08T16:00:00Z", "stale": False, "ageSessions": 0, "freshness": {},
+           "artifact": {"session": "2026-12-08", "prev_close_date": "2026-12-07", "scanned": 5, "ranked": 3,
+                        "no_bars": ["NB"], "behind": [], "stale_prev_close": [{"symbol": "OLD", "prev_close_date": "2026-11-09"}],
+                        "gainers": [{"symbol": "A", "chg_pct": 2.0}, {"symbol": "B", "chg_pct": 1.0}],
+                        "losers": [{"symbol": "C", "chg_pct": -1.0}]}}
+    monkeypatch.setattr(t, "_get", lambda path, **kw: env)
+    r = t.get_market_movers(limit=1)
+    assert r["stale"] is False and r["prev_close_date"] == "2026-12-07"
+    assert r["not_ranked"] == {"no_bars": ["NB"], "behind": [], "stale_prev_close": [{"symbol": "OLD", "prev_close_date": "2026-11-09"}]}
+    assert [g["symbol"] for g in r["gainers"]] == ["A"] and r["placed_orders"] == 0
