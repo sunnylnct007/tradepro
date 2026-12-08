@@ -709,12 +709,37 @@ def recheck_pair(rows: list[dict], bars, *, side: str, expiry: str, short_strike
     return out
 
 
-def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short_strike: float, long_strike: float) -> dict:
+#: The re-check asks IBKR only for strikes around the pair: this far beyond
+#: each strike, as a fraction of the last close.
+RECHECK_WINDOW_PAD = 0.05
+#: Live prices are dark while the owner's live login holds IBKR's market data
+#: and return within about 20 seconds of a logout (measured 8 Dec 2026). One
+#: more try after this wait covers that hand-over without holding the button
+#: for minutes.
+RECHECK_RETRY_WAIT_S = 20.0
+RECHECK_DARK_HINT = ("IBKR is giving TradePro no live prices. This happens while the live account is logged in to "
+                     "IBKR (TWS, mobile or web): log out there and re-check")
+
+
+def recheck_window(close: float | None, short_strike: float, long_strike: float) -> dict | None:
+    """The strike window for one pair, as fractions of the last close. None
+    (the capture's full window) when there is no close to measure from."""
+    if not close or close <= 0:
+        return None
+    lo = min(short_strike, long_strike) / close - 1 - RECHECK_WINDOW_PAD
+    hi = max(short_strike, long_strike) / close - 1 + RECHECK_WINDOW_PAD
+    return {"P": (round(lo, 4), round(hi, 4)), "C": (round(lo, 4), round(hi, 4))}
+
+
+def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short_strike: float, long_strike: float,
+            sleep=None) -> dict:
     """Re-price one pair from IBKR's live chain and run the list's rule over it.
     Read-only: places nothing, stores nothing but the chain read itself."""
+    import time as _time
     from . import income_spreads as I
-    from .cli.option_chain_capture import capture_symbol_ibkr
+    from .cli.option_chain_capture import capture_symbol_ibkr, session_down
     from .daily_bars import load_bars
+    sleep = sleep or _time.sleep
     symbol, side = symbol.strip().upper(), side.strip().upper()[:1]
     today = date.today()
     now = datetime.now(timezone.utc)
@@ -724,11 +749,27 @@ def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short
         out["note"] = ("the US session is closed: these are the last quotes IBKR holds, not a live market — "
                        "re-check after the open before placing")
     dte = (date.fromisoformat(expiry) - today).days
-    rows, why = capture_symbol_ibkr(symbol, target_dte=max(dte, 1), rights=side, prefer_monthly=False, wait=lambda s: None)
+    bars = load_bars(symbol, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
+    close = float(bars["close"].iloc[-1]) if bars is not None and len(bars) else None
+    window = recheck_window(close, float(short_strike), float(long_strike))
+
+    def read():
+        return capture_symbol_ibkr(symbol, target_dte=max(dte, 1), rights=side, prefer_monthly=False,
+                                   wait=lambda s: None, window=window, min_two_sided=2)
+    rows, why = read()
+    out["attempts"] = 1
+    if not rows and session_down(why.get(side)):
+        sleep(RECHECK_RETRY_WAIT_S)
+        rows, why = read()
+        out["attempts"] = 2
     rows = [{**r, "open_interest": r.get("openInterest", r.get("open_interest"))} for r in rows]
     if not rows:
+        reason = why.get(side) or "no reason given"
+        whys = [f"IBKR live chain not read after {out['attempts']} attempt(s): {reason}"]
+        if session_down(reason):
+            whys.append(RECHECK_DARK_HINT)
         return {**out, "side": side, "expiry": expiry, "short_strike": short_strike, "long_strike": long_strike,
-                "verdict": "NOT CHECKED", "why": [f"IBKR live chain not read: {why.get(side) or 'no reason given'}"], "live": None}
+                "verdict": "NOT CHECKED", "why": whys, "live": None}
     got = sorted({str(r.get("expiry"))[:10] for r in rows})
     try:
         raw = I._kv_get(base, token, "spread_rule") or {}
@@ -742,7 +783,6 @@ def recheck(base: str, token: str, *, symbol: str, side: str, expiry: str, short
         fx, _ = I._fx_gbp_per_usd(base, token, I.settings(base, token))
     except Exception:  # noqa: BLE001
         fx = float(I.DEFAULTS["fx_gbp_per_usd_fallback"])
-    bars = load_bars(symbol, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
     if bars is None or len(bars) < 252:
         return {**out, "side": side, "expiry": expiry, "short_strike": short_strike, "long_strike": long_strike,
                 "verdict": "NOT CHECKED", "why": ["under a year of daily bars to judge it against"], "live": None}

@@ -203,9 +203,37 @@ public static class ChainEndpoints
             var availableExpiries = new SortedSet<string>();
             var candidates = new List<(IBKROptionContract Contract, string Right)>();
             var contractErrors = new List<string>();
+            // NAME THE CHAIN BEFORE BELIEVING "NOT LISTED" (8 Dec 2026). The
+            // order resolver has done this since October; the chain read never
+            // did. Measured with the market open: a stock's JAN27 puts 27% to
+            // 11% below spot all answered "No Contracts retrieved" while the
+            // CALLS at the same strikes resolved — and US options list in
+            // pairs. That block was more than a third of the window, so the
+            // whole chain was thrown away and the capture fell back to Yahoo.
+            // Strictly additive: reached only after the unqualified request
+            // returned nothing, and abandoned once it has failed three strikes
+            // running, so strikes that really are unlisted stay cheap.
+            IReadOnlyList<string>? classes = null;
+            var classRetryMisses = 0;
             foreach (var (strike, r) in wanted)
             {
                 var cr = await ibkr.GetOptionContractsAsync(underlyingConId, chosenMonth, strike, r, ct);
+                if (cr.Contracts.Count == 0 && ChainStrikeSelect.IsUnlisted(cr.Error)
+                    && classRetryMisses < ChainStrikeSelect.ClassRetryGiveUpAfter)
+                {
+                    classes ??= await ibkr.GetOptionTradingClassesAsync(sym, underlyingConId, ct);
+                    var found = false;
+                    foreach (var cls in classes)
+                    {
+                        var byClass = await ibkr.GetOptionContractsAsync(
+                            underlyingConId, chosenMonth, strike, r, ct, tradingClass: cls);
+                        if (byClass.Contracts.Count == 0) continue;
+                        cr = byClass;
+                        found = true;
+                        break;
+                    }
+                    classRetryMisses = found ? 0 : classRetryMisses + 1;
+                }
                 if (cr.Error is not null)
                     contractErrors.Add(cr.Error);
                 foreach (var c0 in cr.Contracts)
