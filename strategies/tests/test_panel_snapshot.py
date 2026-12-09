@@ -123,3 +123,51 @@ def test_the_status_says_whether_a_reader_would_use_it(tmp_path):
     assert st["present"] is True and st["usable"] is True and st["symbols"] == 2 and st["last_date"] == meta["last_date"]
     old = PS.status(store=_store(tmp_path), now=datetime.now(timezone.utc) + timedelta(days=PS.MAX_AGE_DAYS + 1))
     assert old["usable"] is False and "not used" in old["note"]
+
+
+# ── prices as CSV text over MCP (9 Dec 2026) ─────────────────────────────
+# An agent with a sandbox and no internet cannot open a download link; a tool
+# answer is the only way prices reach it, so the answer is paged to fit.
+
+def _long(days=30, syms=("AAA", "BBB")):
+    import pandas as pd
+    idx = pd.bdate_range("2026-01-05", periods=days)
+    rows = [{"date": d, "symbol": s, "adj_close": 10.0 * (k + 1) + i, "adj_open": 1.0,
+             "raw_close": 20.0 * (k + 1) + i, "volume": 1.0}
+            for k, s in enumerate(syms) for i, d in enumerate(idx) if not (s == "BBB" and i < 3)]
+    return pd.DataFrame(rows)
+
+
+def test_the_price_panel_is_csv_with_one_column_a_symbol_and_names_what_is_not_held():
+    from tradepro_strategies.mcp import tools as T
+    out = T.price_panel(_long(), ["aaa", "BBB", "NOPE"], None, None, "D", "total_return")
+    lines = out["csv"].strip().split("\n")
+    assert lines[0] == "date,AAA,BBB" and lines[1] == "2026-01-05,10.0," and len(lines) == 31
+    assert out["not_held"] == ["NOPE"] and out["complete"] and out["first_bar"]["BBB"] == "2026-01-08"
+    assert T.price_panel(_long(), ["AAA"], None, None, "D", "raw")["csv"].split("\n")[1] == "2026-01-05,20.0"
+
+
+def test_weekly_and_monthly_rows_are_the_last_session_of_the_period():
+    from tradepro_strategies.mcp import tools as T
+    wk = T.price_panel(_long(), ["AAA"], None, None, "W", "total_return")["csv"].strip().split("\n")[1:]
+    assert [r.split(",")[0] for r in wk[:2]] == ["2026-01-09", "2026-01-16"]
+    mo = T.price_panel(_long(), ["AAA"], None, None, "M", "total_return")["csv"].strip().split("\n")[1:]
+    assert [r.split(",")[0] for r in mo] == ["2026-01-30", "2026-02-13"]      # the last row is the latest session so far
+
+
+def test_a_long_range_comes_back_in_pages_that_join_without_overlap():
+    from tradepro_strategies.mcp import tools as T
+    a = T.price_panel(_long(), ["AAA", "BBB"], None, None, "D", "total_return", max_values=20)
+    assert a["rows"] == 10 and not a["complete"] and a["rows_in_range"] == 30 and a["next_start"] == "2026-01-19"
+    b = T.price_panel(_long(), ["AAA", "BBB"], a["next_start"], None, "D", "total_return", max_values=100)
+    assert b["first"] == "2026-01-19" and b["complete"] and a["last"] == "2026-01-16"
+
+
+def test_a_bad_frequency_or_field_is_refused():
+    import pytest
+    from tradepro_strategies.mcp import tools as T
+    for kw in ({"freq": "H", "field": "raw"}, {"freq": "D", "field": "open"}):
+        with pytest.raises(ValueError):
+            T.price_panel(_long(), ["AAA"], None, None, kw["freq"], kw["field"])
+    with pytest.raises(ValueError):
+        T.price_panel(_long(), [], None, None, "D", "raw")
