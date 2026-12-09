@@ -224,7 +224,7 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         Computes only; never trades.
 
         IF THE ANSWER HAS status "warming": nothing ran. The price history is
-        loading (70-120 s after a restart); call again with the same arguments
+        loading (seconds with the nightly snapshot); call again with the same arguments
         after `retry_after_s`. Every answer carries `allowed`, the exact
         override names. The ones asked for most: top_n, lookbacks (sessions,
         e.g. [63,126,252]), skip_recent (sessions skipped at the end of each
@@ -234,7 +234,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         base_allocation, rebalance_day, rebalance_every ("monthly",
         "biweekly", "weekly"), entry_above_sma50, min_ret_3m, start, end, and
         symbols (a list of tickers to use INSTEAD of the default universe —
-        the only universe choice; there is no point-in-time universe here)."""
+        funds included; get_backtest_universe lists what is held; there is no
+        point-in-time universe here). `data` in the answer names any ticker
+        never eligible and why. For many combinations use
+        sweep_momentum_rotation."""
         return _json(t.backtest_momentum_rotation(overrides))
 
     @mcp.tool()
@@ -247,6 +250,45 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         fails the spec's robustness gate. status "warming" means nothing ran:
         call again with the same variants after `retry_after_s`."""
         return _json(t.compare_momentum_rotation_variants(variants))
+
+    @mcp.tool()
+    @instrumented("sweep_momentum_rotation")
+    def sweep_momentum_rotation(grid: dict, base: dict | None = None, periods: list | None = None,
+                                skip: int = 0) -> str:
+        """Run EVERY combination of a grid of rotation settings in one call,
+        over the full period and any sub-periods, beside the control.
+
+        grid:    {"corr_cap": [0.6, 0.7, 0.8], "top_n": [3, 5, 6]} = 9 combinations
+                 (null is a value: "trailing_stop": [0.15, 0.2, null]).
+        base:    overrides shared by every run AND the control, e.g. a custom
+                 universe {"symbols": ["SPY","QQQ","TLT","GLD"]}.
+        periods: [["2008-01-01","2017-12-31"], ["2018-01-01", null]] — the
+                 full period is always run as well.
+
+        Returns the control per period, every combination per period, and each
+        row's difference from the control (CAGR points, Sharpe, drawdown
+        points). It stops after about 35 seconds: when `complete` is false,
+        call again with the SAME arguments and skip=`next_skip`. Setting names
+        are in `allowed`. `data` lists names never eligible and why, names
+        that only became eligible part-way (`eligible_from`), and names with
+        no sector label (sector_cap does not count those).
+
+        Funds and other tickers: any name in get_backtest_universe can go in
+        `symbols`. The stop, volatility target and market filter were chosen
+        on single stocks — vary them in the grid rather than assume they fit.
+        Default universe and any list you choose are today's names: results
+        are leads, not evidence, until tested point-in-time. Report the number
+        of combinations tested with any row you quote. Computes only."""
+        return _json(t.sweep_momentum_rotation(grid, base, periods, skip))
+
+    @mcp.tool()
+    @instrumented("get_backtest_universe")
+    def get_backtest_universe(symbols: list[str] | None = None) -> str:
+        """Which tickers a backtest can use: each name in the nightly price
+        snapshot with first bar, last bar, sector label, and whether it is in
+        the rotation's default universe. Pass `symbols` to check a list before
+        a run — `not_held` names the ones with no history here. Read-only."""
+        return _json(t.get_backtest_universe(symbols))
 
     @mcp.tool()
     @instrumented("get_symbol_outlook")

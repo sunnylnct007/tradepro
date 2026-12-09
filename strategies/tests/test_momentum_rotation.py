@@ -158,3 +158,74 @@ def test_a_failed_load_is_reported_and_the_next_call_retries():
     assert out["status"] == "load_failed" and "store unreachable" in out["error"]
     M.ensure_panels(("YYY",), wait_s=1.0, loader=boom)
     assert len(n) == 2
+
+
+# ── any universe, any combination (9 Dec 2026) ───────────────────────────
+# The reviewing agent asked for a fund-only universe. Every fund reads as
+# sector "?" and the cap of 4 held the book to 4 names without saying so.
+
+def test_names_with_no_sector_label_are_not_capped_as_one_sector():
+    P = _panels({"A": 0.003, "B": 0.0025, "C": 0.002, "D": 0.0004},
+                sectors={"D": "Energy"})
+    P.sectors.update({"A": "?", "B": "?", "C": "?"})
+    r = M.backtest(_p(sector_cap=1, top_n=3), P)
+    assert r["rebalances"][-1]["picks"] == ["A", "B", "C"]
+    assert r["data"]["no_sector_label"] == ["A", "B", "C"] and "sector_cap" in r["data"]["no_sector_label_note"]
+
+
+def test_the_result_names_what_could_never_be_picked_and_why():
+    P = _panels({"A": 0.002, "B": 0.0015, "CHEAP": 0.0})
+    P.raw_close["CHEAP"] = 5.0                                   # under the $10 floor on every day
+    P.adj_close.loc[P.dates[:350], "B"] = np.nan                 # B lists late: 252 sessions only by mid-2021
+    d = M.backtest(_p(), P)["data"]
+    assert list(d["never_eligible"]) == ["CHEAP"] and "$10" in d["never_eligible"]["CHEAP"]
+    assert "B" in d["eligible_from"] and "A" not in d["eligible_from"]
+    assert d["eligible_at_some_point"] == 2
+
+
+def _sweep(monkeypatch, P, *a, **kw):
+    monkeypatch.setattr(M, "cached_panels", lambda symbols, ttl_s=3600: P)
+    return M.sweep(*a, **kw)
+
+
+def test_a_sweep_returns_every_combination_beside_the_control(monkeypatch):
+    P = _panels({"A": 0.002, "B": 0.0015, "C": 0.0005, "D": 0.0001})
+    base = dict(start="2020-03-01", vol_target=None, alert_halve=None, alert_cash=None, min_traded_value=1.0)
+    out = _sweep(monkeypatch, P, {"top_n": [1, 2], "trailing_stop": [None, 0.2]}, base,
+                 [["2020-03-01", "2020-12-31"], ["2021-01-01", None]])
+    assert out["combinations"] == 4 and out["returned"] == 4 and out["complete"] and out["next_skip"] is None
+    assert [r["overrides"] for r in out["rows"]] == [
+        {"top_n": 1, "trailing_stop": None}, {"top_n": 1, "trailing_stop": 0.2},
+        {"top_n": 2, "trailing_stop": None}, {"top_n": 2, "trailing_stop": 0.2}]
+    assert out["periods"] == ["2020-03-01..latest", "2020-03-01..2020-12-31", "2021-01-01..latest"]
+    assert set(out["control"]) == set(out["periods"]) == set(out["rows"][0]["periods"]) == set(out["rows"][0]["vs_control"])
+    row, full = out["rows"][0], "2020-03-01..latest"
+    assert row["vs_control"][full]["cagr_pts"] == round(row["periods"][full]["cagr_pct"] - out["control"][full]["cagr_pct"], 2)
+    # the control is `base` alone, and equals a plain backtest of it
+    assert out["control"][full]["cagr_pct"] == M.backtest(M.with_overrides(**base), P)["metrics"]["account"]["cagr_pct"]
+
+
+def test_a_sweep_out_of_time_says_where_to_resume_and_resumes_there(monkeypatch):
+    P = _panels({"A": 0.002, "B": 0.0015, "C": 0.0005})
+    base = dict(start="2020-03-01", min_traded_value=1.0)
+    first = _sweep(monkeypatch, P, {"top_n": [1, 2, 3]}, base, budget_s=0.0)
+    assert first["returned"] == 0 and not first["complete"] and first["next_skip"] == 0 and "skip=0" in first["note"]
+    rest = _sweep(monkeypatch, P, {"top_n": [1, 2, 3]}, base, skip=2)
+    assert rest["from"] == 2 and [r["overrides"] for r in rest["rows"]] == [{"top_n": 3}] and rest["complete"]
+
+
+def test_a_sweep_refuses_a_typo_an_empty_grid_and_an_oversized_one(monkeypatch):
+    import pytest
+    P = _panels({"A": 0.002, "B": 0.0015})
+    for grid in ({"topn": [1]}, {}, {"top_n": []}, {"top_n": 5}):
+        with pytest.raises(ValueError):
+            _sweep(monkeypatch, P, grid)
+    with pytest.raises(ValueError, match="narrow the grid"):
+        _sweep(monkeypatch, P, {"top_n": list(range(1, 22)), "rebalance_offset": list(range(20))})
+
+
+def test_the_mcp_sweep_answers_a_bad_name_with_the_allowed_ones(monkeypatch):
+    from tradepro_strategies.mcp import tools as T
+    monkeypatch.setattr(M, "ensure_panels", lambda *a, **k: None)
+    out = T.sweep_momentum_rotation({"topn": [1]})
+    assert "topn" in out["error"] and "top_n" in out["allowed"]

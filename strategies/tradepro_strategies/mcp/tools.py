@@ -5836,6 +5836,48 @@ def compare_momentum_rotation_variants(variants: list[dict]) -> dict:
     return compare(variants)
 
 
+def sweep_momentum_rotation(grid: dict, base: dict | None = None, periods: list | None = None,
+                            skip: int = 0) -> dict:
+    """Every combination of a grid of settings, per period, beside the control."""
+    from dataclasses import fields
+
+    from ..momentum_rotation import Params, ensure_panels, sweep, with_overrides
+    allowed = sorted(f.name for f in fields(Params))
+    try:
+        warming = ensure_panels(with_overrides(**(base or {})).symbols)
+        if warming:
+            return {**warming, "returned": 0, "allowed": allowed}
+        return {**sweep(grid, base, periods, skip), "allowed": allowed}
+    except (TypeError, ValueError) as exc:
+        return {"error": f"bad sweep: {exc}", "allowed": allowed}
+
+
+def get_backtest_universe(symbols: list[str] | None = None) -> dict:
+    """What a backtest can be run on: every name in the price snapshot with
+    its first and last bar, whether it has a sector label, and — for
+    `symbols` — which of them are not held. Read-only."""
+    from .. import panel_snapshot as PS
+    from ..momentum_rotation import _snapshot, load_universe
+    snap = _snapshot()
+    if snap is None:
+        return {"_source": "bar store /_snapshots/daily_panel", "fetched_at": _now_iso(), "usable": False,
+                **PS.status()}
+    df, meta = snap
+    default, sectors = load_universe()
+    span = df.groupby("symbol")["date"].agg(["min", "max", "count"])
+    want = [str(x).upper() for x in symbols] if symbols else list(span.index)
+    rows = [{"symbol": s, "first_bar": str(span.at[s, "min"])[:10], "last_bar": str(span.at[s, "max"])[:10],
+             "sessions": int(span.at[s, "count"]), "sector": sectors.get(s),
+             "in_default_universe": s in set(default)} for s in want if s in span.index]
+    return {"_source": "bar store /_snapshots/daily_panel", "fetched_at": _now_iso(),
+            "built_at_utc": meta.get("built_at_utc"), "held": len(span), "default_universe": len(default),
+            "not_held": [s for s in want if s not in span.index],
+            "not_held_note": ("a name not held is read from the bar store if it is harvested, else reported as "
+                              "`missing` by the backtest; ask the TradePro agent to add it to the harvest"),
+            "no_sector_label": [r["symbol"] for r in rows if not r["sector"]],
+            "symbols": rows}
+
+
 def get_panel_snapshot_status() -> dict:
     """Is the nightly one-file price snapshot there, and how old is it? Long
     backtests (backtest_momentum_rotation) load it in seconds; without a
