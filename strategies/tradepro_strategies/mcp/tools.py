@@ -5836,6 +5836,15 @@ def compare_momentum_rotation_variants(variants: list[dict]) -> dict:
     return compare(variants)
 
 
+def get_panel_snapshot_status() -> dict:
+    """Is the nightly one-file price snapshot there, and how old is it? Long
+    backtests (backtest_momentum_rotation) load it in seconds; without a
+    usable one they read the whole bar store and answer "warming" for a long
+    time. Read-only."""
+    from .. import panel_snapshot as PS
+    return {"_source": "bar store /_snapshots/daily_panel", "fetched_at": _now_iso(), **PS.status()}
+
+
 def get_momentum_signal() -> dict:
     """The core engine's BUY / SELL / HOLD board and what paper execution did."""
     return _get("/api/today-setups/momentum_rotation/latest")
