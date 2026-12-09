@@ -105,11 +105,93 @@ class Panels:
     #: name is eligible at a decision only if True on that date. None = off
     #: (live and every earlier study).
     member: pd.DataFrame | None = None
+    #: Where the prices came from: "bar store", or the nightly snapshot and
+    #: when it was built. Reported in every result's `data` block.
+    source: str = "bar store"
+
+
+#: More names than this missing from the snapshot and it is not used at all:
+#: each one is a whole history read from the store, which is the slow path
+#: the snapshot exists to avoid.
+SNAPSHOT_MAX_GAPS = 15
+_SNAPSHOT_MEMO: dict = {"at": 0.0, "value": None}
+
+
+def _snapshot(ttl_s: float = 600.0):
+    """The nightly panel snapshot (panel_snapshot.read), remembered briefly so
+    the panels and the sector prices come from one read."""
+    import time
+    if time.time() - _SNAPSHOT_MEMO["at"] < ttl_s:
+        return _SNAPSHOT_MEMO["value"]
+    from . import panel_snapshot
+    _SNAPSHOT_MEMO.update(at=time.time(), value=panel_snapshot.read())
+    return _SNAPSHOT_MEMO["value"]
+
+
+def panels_from_snapshot(snap, symbols: list[str], sectors: dict[str, str], *, loader=None) -> Panels | None:
+    """The same Panels load_panels builds, from the one-file snapshot. None
+    when the snapshot cannot stand in: no SPY, or too many of the names asked
+    for are not in it. A few absent names are read from the store one by one."""
+    from . import panel_snapshot
+    df, meta = snap
+    held = set(meta.get("symbols") or [])
+    if "SPY" not in held:
+        return None
+    absent = [s for s in symbols if s not in held]
+    if len(absent) > SNAPSHOT_MAX_GAPS:
+        return None
+    w = panel_snapshot.wide(df, list(dict.fromkeys(["SPY", *symbols])))
+    spy = w["adj_close"]["SPY"].dropna()
+    dates = spy.index
+    extra: dict[str, dict[str, pd.Series]] = {f: {} for f in panel_snapshot.FIELDS}
+    missing = []
+    if absent:
+        if loader is None:
+            from .daily_bars import load_daily as loader
+        for s in absent:
+            one = panel_snapshot._one(s, loader)
+            if one is None:
+                missing.append(s)
+                continue
+            one = one.set_index("date")
+            for f in panel_snapshot.FIELDS:
+                extra[f][s] = one[f]
+    order = [s for s in symbols if s not in missing]
+
+    def _panel(f: str) -> pd.DataFrame:
+        base = w[f].drop(columns=[c for c in ("SPY",) if c not in symbols], errors="ignore")
+        if extra[f]:
+            base = pd.concat([base, pd.DataFrame(extra[f])], axis=1)
+        out = base.reindex(dates).reindex(columns=order)
+        out.columns.name = None
+        out.index.name = None
+        return out
+
+    return Panels(dates=dates, adj_close=_panel("adj_close"), adj_open=_panel("adj_open"),
+                  raw_close=_panel("raw_close"), volume=_panel("volume"),
+                  spy=spy.rename(None), sectors=sectors, missing=missing,
+                  source=f"nightly snapshot built {meta.get('built_at_utc')}"
+                         + (f" + {len(absent) - len(missing)} name(s) read from the bar store" if absent else ""))
 
 
 def load_panels(symbols: list[str], sectors: dict[str, str]) -> Panels:
-    """Daily panels aligned on SPY's sessions, from the golden store."""
+    """Daily panels aligned on SPY's sessions: from the nightly one-file
+    snapshot when it is usable (seconds), else from the golden store itself
+    (one read per symbol per month — minutes on a machine without the store
+    on disk). `Panels.source` says which."""
     from .daily_bars import load_daily
+
+    snap = _snapshot()
+    if snap is not None:
+        try:
+            P = panels_from_snapshot(snap, symbols, sectors)
+        except Exception as exc:  # noqa: BLE001 — the snapshot is an optimisation; the store is the fallback
+            import logging
+            logging.getLogger("tradepro.momentum_rotation").warning(
+                "panel snapshot unusable (%s: %s) — reading the store", type(exc).__name__, str(exc)[:160])
+            P = None
+        if P is not None:
+            return P
 
     def _day_index(df: pd.DataFrame) -> pd.DataFrame:
         df = df.copy()
@@ -162,7 +244,18 @@ def load_sector_px(dates: pd.DatetimeIndex) -> pd.DataFrame:
         return _SECTOR_PX_CACHE[key]
     from .daily_bars import load_daily
     cols = {}
+    snap = _snapshot()
+    snap_px = None
+    if snap is not None:
+        from . import panel_snapshot
+        try:
+            snap_px = panel_snapshot.wide(snap[0], list(SECTOR_ETF.values()))["adj_close"]
+        except Exception:  # noqa: BLE001
+            snap_px = None
     for sec, etf in SECTOR_ETF.items():
+        if snap_px is not None and etf in snap_px.columns and snap_px[etf].notna().any():
+            cols[sec] = snap_px[etf].dropna()
+            continue
         df = load_daily(etf, fetched_by="momentum_rotation")
         if df is None or df.empty:
             continue
@@ -592,7 +685,8 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                          "avg_invested_pct": round(float(np.mean(invested)) * 100, 1),
                          "max_sector_weight_pct": round(float(np.max(sector_max)) * 100, 1)},
             "data": {"symbols_requested": int(adj.shape[1] + len(P.missing)), "missing": P.missing,
-                     "first": str(run_dates[0].date()), "last": str(run_dates[-1].date())},
+                     "first": str(run_dates[0].date()), "last": str(run_dates[-1].date()),
+                     "source": getattr(P, "source", "bar store")},
             "rebalances": rebalance_log, "nav": navs}
 
 
@@ -828,9 +922,10 @@ def ensure_panels(symbols: tuple[str, ...] | None = None, wait_s: float = 25.0, 
                 "note": "the price panels could not be loaded; calling again retries the load"}
     waited = round(time.time() - st["started_at"])
     return {"status": "warming", "loading_for_s": waited, "retry_after_s": 45,
-            "note": ("the price history is still loading (about 70-120 seconds after a restart, then held in "
-                     "memory for an hour). Nothing has been tested yet: call again with the SAME arguments in "
-                     "about 45 seconds.")}
+            "note": ("the price history is still loading. Nothing has been tested yet: call again with the SAME "
+                     "arguments in about 45 seconds. With the nightly snapshot this takes seconds; if "
+                     "loading_for_s is past a few minutes there is no usable snapshot and the full store is "
+                     "being read, which can take half an hour on the server — say so to the TradePro agent.")}
 
 
 def run(overrides: dict | None = None) -> dict:

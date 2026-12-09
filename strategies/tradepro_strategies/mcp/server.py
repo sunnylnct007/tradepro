@@ -186,6 +186,16 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_momentum_signal())
 
     @mcp.tool()
+    @instrumented("get_panel_snapshot_status")
+    def get_panel_snapshot_status() -> str:
+        """Whether the nightly one-file price snapshot exists and is usable:
+        when it was built, how many symbols, the last date it holds. Call this
+        when backtest_momentum_rotation keeps answering "warming": with a
+        usable snapshot the load takes seconds; without one the whole bar
+        store is read and that can take half an hour on this server."""
+        return _json(t.get_panel_snapshot_status())
+
+    @mcp.tool()
     @instrumented("get_market_movers")
     def get_market_movers(limit: int = 25) -> str:
         """Today's biggest gainers and losers across every harvested stock —

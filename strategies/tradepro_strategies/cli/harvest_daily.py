@@ -55,6 +55,11 @@ FOLLOW_UPS = (
     # Every harvested name scored for the trade-fit panel + the sector-leaders
     # list (29 Nov 2026) — here because it needs the warm disk and no 900 s cap.
     ("tradepro-trade-fit-scan", "tradepro_strategies.cli.trade_fit_scan", ["--push"]),
+    # One file of every harvested name's daily history (9 Dec 2026). Readers
+    # without the store on disk — the MCP server's backtests — load this
+    # instead of ~32,000 monthly partitions. Last, so a failure here costs
+    # nothing above it.
+    ("tradepro-panel-snapshot", "tradepro_strategies.cli.panel_snapshot", ["--symbols", SYMBOLS]),
 )
 
 
