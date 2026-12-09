@@ -5806,20 +5806,59 @@ def backtest_momentum_rotation(overrides: dict | None = None) -> dict:
     """Backtest the monthly momentum rotation on the golden store."""
     from dataclasses import fields
 
-    from ..momentum_rotation import Params, run
+    from ..momentum_rotation import Params, ensure_panels, run, with_overrides
+    allowed = sorted(f.name for f in fields(Params))
     try:
+        p = with_overrides(**(overrides or {}))
+        warming = ensure_panels(p.symbols)
+        if warming:
+            return {**warming, "allowed": allowed}
         return run(overrides)
     except (TypeError, ValueError) as exc:
-        return {"error": f"bad override: {exc}",
-                "allowed": sorted(f.name for f in fields(Params))}
+        return {"error": f"bad override: {exc}", "allowed": allowed}
 
 
 def compare_momentum_rotation_variants(variants: list[dict]) -> dict:
     """Run several variants on the same data; every row is reported."""
-    from ..momentum_rotation import compare
-    return compare(variants[:40])
+    from dataclasses import fields
+
+    from ..momentum_rotation import Params, compare, ensure_panels, with_overrides
+    allowed = sorted(f.name for f in fields(Params))
+    variants = variants[:40]
+    try:
+        keys = {with_overrides(**(v or {})).symbols for v in variants} or {None}
+    except (TypeError, ValueError) as exc:
+        return {"error": f"bad override: {exc}", "allowed": allowed}
+    for k in keys:                       # usually one: every variant on the default universe
+        warming = ensure_panels(k)
+        if warming:
+            return {**warming, "variants_run": 0, "allowed": allowed}
+    return compare(variants)
 
 
 def get_momentum_signal() -> dict:
     """The core engine's BUY / SELL / HOLD board and what paper execution did."""
     return _get("/api/today-setups/momentum_rotation/latest")
+
+
+def get_market_movers(limit: int = 25) -> dict:
+    """Today's biggest gainers and losers across every harvested stock: the
+    latest 5-minute close against the previous session's settled close. The
+    market's list, not a signal. Names left OUT of the ranking are named with
+    the reason: `no_bars` (no 5-minute bar this session), `behind` (bars from
+    an earlier session) and `stale_prev_close` (the stored daily close is
+    older than the previous session, so a move against it is not today's)."""
+    try:
+        d = _get("/api/today-setups/market-movers/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_market_movers", str(e))
+    a = d.get("artifact") or {}
+    n = max(1, min(int(limit or 25), 25))
+    return {"_source": "api://today-setups/market-movers/latest", "fetched_at": _now_iso(), **_freshness(d),
+            "as_of_utc": a.get("as_of_utc"), "session": a.get("session"), "bar_time_ny": a.get("bar_time_ny"),
+            "prev_close_date": a.get("prev_close_date"),
+            "scanned": a.get("scanned"), "ranked": a.get("ranked"),
+            "not_ranked": {"no_bars": a.get("no_bars") or [], "behind": a.get("behind") or [],
+                           "stale_prev_close": a.get("stale_prev_close") or []},
+            "gainers": (a.get("gainers") or [])[:n], "losers": (a.get("losers") or [])[:n],
+            "source": a.get("source"), "note": a.get("note"), "placed_orders": 0}

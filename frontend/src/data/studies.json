@@ -868,6 +868,200 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "quality_shock_recovery_v1",
+   "date": "2026-12-08",
+   "title": "Buying strong large caps after a hard fall — the sudden shock and the slow fall",
+   "gatesFile": "strategies/QUALITY_SHOCK_RECOVERY_GATES_V1.md",
+   "gatesCommit": "04be6077",
+   "question": "After a strong large cap falls hard (8% in a day or 12% in three on double volume, or 20% below its 52-week high), does buying it beat the same names on ordinary days, and SPY? Point-in-time S&P 500 members, shares only.",
+   "prediction": "The excess over the random-date control fails on all shocks: two earlier controlled tests put it at -7.1 points (120 sessions) and +0.91% (10 sessions). Waiting for a new 10-day high is where the prediction could be wrong.",
+   "headline": "Not run yet. Gates committed 8 Dec 2026.",
+   "verdict": "PRE-REGISTERED — not run",
+   "why": "Fourth test of this idea; the first three ran on today's survivor list. No point-in-time fundamentals are held, so the quality arm runs on an annual-statement proxy from about 2023 and may be untestable on free data. Members with no free price history (16% in 2019, 8% in 2022) flatter the result.",
+   "gates": [
+    {
+     "id": "S0",
+     "test": "Events >= 300",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "S1",
+     "test": "Mean excess over the random-date control >= +3.0 points (120 sessions; 250 for the slow fall)",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "S2",
+     "test": "t of the monthly means of that excess >= 2.5",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "S3",
+     "test": "Excess positive in each half",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "S4",
+     "test": "10th percentile no worse than the control's",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "Q1",
+     "test": "Quality beats non-quality by >= 2.0 points",
+     "result": "not run",
+     "pass": null
+    }
+   ]
+  },
+  {
+   "id": "spread_real_chain_v2",
+   "date": "2026-12-08",
+   "title": "Single-name put spreads on captured chains — real fills in and out, momentum entry, three exits",
+   "gatesFile": "strategies/SPREAD_REAL_CHAIN_GATES_V2.md",
+   "gatesCommit": "04be6077",
+   "question": "On TradePro's own captured quotes, filled halfway between mid and the bid/ask on entry and exit, do ~21-day 0.30-delta put spreads on the top quarter by 6-month momentum (with a 0.7 correlation cap) make money, under each of three exits?",
+   "prediction": "None recorded: the study cannot be scored until twelve independent expiries are held.",
+   "headline": "Accumulating. About 4 independent expiries captured at 8 Dec 2026; the gate is 12 (around mid-2027).",
+   "verdict": "ACCUMULATING — cannot be scored before 12 independent expiries",
+   "why": "V1 passed at mid on about four expiries in one volatile period, and failed at the bid/ask. The harness may run and report at any time, but no exit is adopted, dropped or changed until R0 passes. The uptrend filter and an unfiltered arm are reported beside the gated momentum arm.",
+   "gates": [
+    {
+     "id": "R0",
+     "test": "Independent expiries (>= 21 days apart) >= 12",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "R1",
+     "test": "Mean entry credit >= 1.5 x break-even, full history and each half",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "R2",
+     "test": "Mean realised result after costs > 0, per exit",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "R3",
+     "test": "Positive in each half of the expiries, per exit",
+     "result": "not run",
+     "pass": null
+    }
+   ]
+  },
+  {
+   "id": "xsp_0dte_condor_v1",
+   "date": "2026-12-08",
+   "title": "Intraday defined-risk short condor on same-day S&P 500 options, low-volatility days",
+   "gatesFile": "strategies/XSP_0DTE_CONDOR_GATES_V1.md",
+   "gatesCommit": "04be6077",
+   "question": "Does a short iron condor opened at 10:30 New York on days VIX is below its 20-day median, closed at 15:45 or at 2x credit, make money after costs?",
+   "prediction": "The mean is positive under the base pricing model; the harsh-pricing gate (C6) is the most likely to fail, then the worst-day gate (C4).",
+   "headline": "Not run yet. Gates committed 8 Dec 2026.",
+   "verdict": "PRE-REGISTERED — not run",
+   "why": "Every option price is MODELLED (Black-Scholes from VIX1D with an assumed skew): TradePro holds no historical same-day quotes. A pass earns 60 sessions of capturing real same-day quotes and a re-score, not money.",
+   "gates": [
+    {
+     "id": "C0",
+     "test": "Trades >= 300",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "C1",
+     "test": "Mean per trade > 0 after costs",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "C2",
+     "test": "t of the monthly means >= 2.5",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "C3",
+     "test": "Positive in each half",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "C4",
+     "test": "Worst day <= 1.5 x the average monthly gain",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "C5",
+     "test": "No month > 30% of the total",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "C6",
+     "test": "C1 and C3 hold under harsh pricing",
+     "result": "not run",
+     "pass": null
+    }
+   ]
+  },
+  {
+   "id": "spread_momentum_breakeven_v1",
+   "date": "2026-12-08",
+   "title": "Does 6-month momentum lower what a put spread costs?",
+   "gatesFile": "strategies/SPREAD_MOMENTUM_BREAKEVEN_GATES_V1.md",
+   "gatesCommit": "04be6077",
+   "question": "On point-in-time S&P 500 members from 2018, is the break-even credit of a 21-session put spread lower for the top quarter by 6-month momentum (skipping the latest month) than for all names? No option prices used.",
+   "prediction": "Top quarter is lower than all names and than the bottom quarter; the monthly t is close; the worst-year gate (B5) is the most likely to fail (2022, March 2020).",
+   "headline": "Not run yet. Gates committed 8 Dec 2026.",
+   "verdict": "PRE-REGISTERED — not run",
+   "why": "Tests a lead from the owner's reviewing agent (40 large caps, four years: break-even 10.6% of width for the top quarter vs 12.8% for all) that had no significance test and used today's survivors with overlapping weekly setups.",
+   "gates": [
+    {
+     "id": "B0",
+     "test": "Months in the verdict window >= 90",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "B1",
+     "test": "Top quarter's break-even lower than all names' by >= 10%",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "B2",
+     "test": "t of the monthly gap >= 2.5",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "B3",
+     "test": "Gap positive in each half",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "B4",
+     "test": "Top quarter lower than bottom quarter",
+     "result": "not run",
+     "pass": null
+    },
+    {
+     "id": "B5",
+     "test": "Top quarter's worst year no worse than all names'",
+     "result": "not run",
+     "pass": null
+    }
+   ]
   }
  ]
 }

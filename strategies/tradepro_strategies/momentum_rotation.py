@@ -778,6 +778,61 @@ def cached_panels(symbols: tuple[str, ...] | None, ttl_s: float = 3600) -> Panel
     return panels
 
 
+# ── loading the panels without holding a caller past its timeout ─────────
+#
+# The first load of 19 years × ~140 names takes about 70 seconds from local
+# disk and longer through S3. A remote MCP call gives up before that, so the
+# reviewing agent's control run and a 3-variant batch both returned
+# ReadTimeout on 8 Dec 2026 without ever reaching the backtest (which takes
+# under a second once the panels are in memory). The load now runs on its own
+# thread; a caller waits a short while and is otherwise told to come back.
+
+_WARM: dict[tuple | None, dict] = {}
+_WARM_LOCK = __import__("threading").Lock()
+#: Re-warm a little before cached_panels' own one-hour expiry.
+WARM_TTL_S = 3300.0
+
+
+def ensure_panels(symbols: tuple[str, ...] | None = None, wait_s: float = 25.0, *, loader=None) -> dict | None:
+    """None when the panels for `symbols` are in memory. Otherwise starts (or
+    joins) the load, waits up to `wait_s`, and returns a "warming" answer
+    saying when to ask again. A failed load is reported once and retried on
+    the next call."""
+    import threading
+    import time
+    key = tuple(symbols) if symbols else None
+    loader = loader or cached_panels
+    now = time.time()
+    with _WARM_LOCK:
+        st = _WARM.get(key)
+        fresh = st is not None and st.get("done_at") and now - st["done_at"] < WARM_TTL_S
+        if fresh:
+            return None
+        if st is None or st.get("done_at") or st.get("error"):
+            st = {"started_at": now, "done_at": None, "error": None}
+            _WARM[key] = st
+
+            def _load(state=st):
+                try:
+                    loader(key)
+                    state["done_at"] = time.time()
+                except Exception as exc:  # noqa: BLE001 — reported to the next caller
+                    state["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+            st["thread"] = threading.Thread(target=_load, name="rotation-panels", daemon=True)
+            st["thread"].start()
+    st["thread"].join(max(0.0, wait_s))
+    if st.get("done_at"):
+        return None
+    if st.get("error"):
+        return {"status": "load_failed", "error": st["error"],
+                "note": "the price panels could not be loaded; calling again retries the load"}
+    waited = round(time.time() - st["started_at"])
+    return {"status": "warming", "loading_for_s": waited, "retry_after_s": 45,
+            "note": ("the price history is still loading (about 70-120 seconds after a restart, then held in "
+                     "memory for an hour). Nothing has been tested yet: call again with the SAME arguments in "
+                     "about 45 seconds.")}
+
+
 def run(overrides: dict | None = None) -> dict:
     """Backtest the decided design with optional overrides; summarised."""
     p = with_overrides(**(overrides or {}))

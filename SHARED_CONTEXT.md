@@ -89,6 +89,17 @@ changes this section; each rule carries the date it was set.
 - That correlation is an input to the decision: a view on a stock is given
   alongside what its sector and the market index are doing.
 
+### 8. Everything new or changed is exposed over MCP (set 2026-12-08)
+The owner reviews the desk through another agent, and an agent cannot read a
+screen. Owner, 8 Dec 2026: "ensure any new thing is exposed via mcp" and "all
+these functionality we adding or modifying should be exposed via MCP".
+- A feature is not done until an MCP tool returns what the screen shows: the
+  numbers, the reasons, and what was left out and why.
+- A change to an existing feature updates its tool in the same PR (new fields
+  passed through, the docstring says what changed).
+- A study is not registered until it is in the evidence register
+  (`get_research_studies`), pre-registration included.
+
 ### Owner observations — general tendencies, NOT hard rules
 What the owner has seen hold in general from his own trading. They may not
 be true for every trade. Agents weigh them when finding and judging trades;

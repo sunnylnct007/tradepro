@@ -186,6 +186,18 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_momentum_signal())
 
     @mcp.tool()
+    @instrumented("get_market_movers")
+    def get_market_movers(limit: int = 25) -> str:
+        """Today's biggest gainers and losers across every harvested stock —
+        the latest 5-minute close against the previous session's settled
+        close, with 52-week range and volume against the same time of day.
+        The market's list, NOT a signal: no strategy has judged these names.
+        Read `not_ranked` before trusting a thin list: it names the stocks
+        left out and why (no bars today, bars behind, or a stored daily close
+        older than the previous session). Check `stale` and `bar_time_ny`."""
+        return _json(t.get_market_movers(limit))
+
+    @mcp.tool()
     @instrumented("backtest_momentum_rotation")
     def backtest_momentum_rotation(overrides: dict | None = None) -> str:
         """Backtest the monthly momentum rotation (the core engine, owner spec
@@ -199,7 +211,20 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         at each rebalance (252 days of history, close > $10, $20M median traded
         value). Those symbols were chosen in 2026 and include no delisted names,
         so results are survivor-biased — say so when quoting any number.
-        Computes only; never trades."""
+        Computes only; never trades.
+
+        IF THE ANSWER HAS status "warming": nothing ran. The price history is
+        loading (70-120 s after a restart); call again with the same arguments
+        after `retry_after_s`. Every answer carries `allowed`, the exact
+        override names. The ones asked for most: top_n, lookbacks (sessions,
+        e.g. [63,126,252]), skip_recent (sessions skipped at the end of each
+        lookback), market_filter ("spy200" or "none"), stock_trend_filter,
+        sector_cap (max picks per sector), corr_cap (e.g. 0.7: skip a name
+        that moves with one already picked), trailing_stop, vol_target,
+        base_allocation, rebalance_day, rebalance_every ("monthly",
+        "biweekly", "weekly"), entry_above_sma50, min_ret_3m, start, end, and
+        symbols (a list of tickers to use INSTEAD of the default universe —
+        the only universe choice; there is no point-in-time universe here)."""
         return _json(t.backtest_momentum_rotation(overrides))
 
     @mcp.tool()
@@ -209,7 +234,8 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         and return EVERY row with the count — report them all, never only the
         best. Each variant is an overrides dict as in backtest_momentum_rotation;
         {} is the decided design. A setting that only works at one exact value
-        fails the spec's robustness gate."""
+        fails the spec's robustness gate. status "warming" means nothing ran:
+        call again with the same variants after `retry_after_s`."""
         return _json(t.compare_momentum_rotation_variants(variants))
 
     @mcp.tool()

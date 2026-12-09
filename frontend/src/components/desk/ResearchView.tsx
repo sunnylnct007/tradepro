@@ -26,7 +26,7 @@ import studies from "../../data/studies.json";
 import { DailyEvaluationCard } from "./DailyEvaluationCard";
 import { IntradayShadowCard } from "./IntradayShadowCard";
 
-type Gate = { id: string; test: string; result: string; pass: boolean };
+type Gate = { id: string; test: string; result: string; pass: boolean | null };   // null = the study has not run
 type Study = {
   id: string; title: string; date: string; gatesFile: string; gatesCommit: string;
   question: string; prediction: string; verdict: string; headline: string; why: string;
@@ -38,6 +38,8 @@ const TONE = { ok: "#1D9E75", warn: "#E6A817", bad: "#D85A30", dim: "var(--text-
 function verdictTone(v: string) {
   if (v.startsWith("PASS")) return TONE.ok;
   if (v.startsWith("PARTIAL")) return TONE.warn;
+  // Not run yet is not a failure: a pre-registered or accumulating study has no verdict to colour.
+  if (v.startsWith("PRE-REGISTERED") || v.startsWith("ACCUMULATING")) return TONE.dim;
   return TONE.bad;
 }
 
@@ -46,6 +48,7 @@ export function ResearchView() {
   const [open, setOpen] = useState<string | null>(list[list.length - 1]?.id ?? null);
   const passed = list.filter((s) => s.verdict.startsWith("PASS")).length;
   const failed = list.filter((s) => s.verdict.startsWith("FAIL")).length;
+  const notRun = list.filter((s) => s.verdict.startsWith("PRE-REGISTERED") || s.verdict.startsWith("ACCUMULATING")).length;
 
   return (
     <div style={{ padding: "8px 4px" }}>
@@ -59,7 +62,8 @@ export function ResearchView() {
       <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 14 }}>
         {list.length} studies · <span style={{ color: TONE.ok }}>{passed} pass</span> ·{" "}
         <span style={{ color: TONE.bad }}>{failed} fail</span> ·{" "}
-        <span style={{ color: TONE.warn }}>{list.length - passed - failed} partial</span>
+        <span style={{ color: TONE.warn }}>{list.length - passed - failed - notRun} partial</span>
+        {notRun > 0 && <> · <span style={{ color: TONE.dim }}>{notRun} registered, not run</span></>}
       </div>
 
       <DailyEvaluationCard />
@@ -105,13 +109,13 @@ export function ResearchView() {
                     {(s.gates ?? []).map((g) => (
                       <tr key={g.id} style={{ borderTop: "1px solid #141b2b" }}>
                         <td style={{ padding: "5px 8px", width: 44, fontFamily: "var(--font-mono)",
-                                     color: g.pass ? TONE.ok : TONE.bad, fontWeight: 700 }}>
-                          {g.pass ? "PASS" : "FAIL"}
+                                     color: g.pass == null ? TONE.dim : g.pass ? TONE.ok : TONE.bad, fontWeight: 700 }}>
+                          {g.pass == null ? "—" : g.pass ? "PASS" : "FAIL"}
                         </td>
                         <td style={{ padding: "5px 8px", width: 46, fontFamily: "var(--font-mono)" }}>{g.id}</td>
                         <td style={{ padding: "5px 8px", color: "var(--text-dim)" }}>{g.test}</td>
                         <td style={{ padding: "5px 8px", fontFamily: "var(--font-mono)",
-                                     color: g.pass ? "var(--text)" : TONE.bad }}>{g.result}</td>
+                                     color: g.pass == null ? TONE.dim : g.pass ? "var(--text)" : TONE.bad }}>{g.result}</td>
                       </tr>
                     ))}
                   </tbody>
