@@ -82,3 +82,84 @@ def test_volume_comes_from_yahoo_even_on_ibkr_rows():
     out, _ = convert(s, y)
     assert list(out["volume"]) == [500, 600, 700, 800]
     assert list(out["close"]) == [100.0] * 4
+
+
+# ── the nightly step (9 Dec 2026): 93 of 220 names were never converted ──
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+from tradepro_strategies.cli import bar_cache_reconvention as RC
+
+OLD = ["2026-11-09", "2026-11-10", "2026-12-07", "2026-12-08"]
+
+
+def test_a_series_with_no_factor_before_the_first_rewrite_was_never_converted():
+    never = _stored(OLD, [50, 51, 52, 53], ["yfinance", "yfinance", "ibkr_web", "ibkr_web"])
+    assert RC.never_converted(never)
+    done = never.copy()
+    done["adj_factor"] = [0.97, 0.97, 1.0, 1.0]
+    assert not RC.never_converted(done)
+    # a raw yahoo row written last week with its factor does not make the old rows converted
+    mixed = never.copy()
+    mixed["adj_factor"] = [1.0, 1.0, 0.99, 1.0]
+    assert RC.never_converted(mixed)
+    # a name first harvested after the rewrite: judged on what it has
+    assert RC.never_converted(_stored(OLD[2:], [10, 11], ["ibkr_web", "ibkr_web"]))
+
+
+class _Reader:
+    def __init__(self, tmp_path, series):
+        self.base_dir, self.series, self._s3 = tmp_path, series, None
+
+    def read(self, sym, asset, res, fetched_by=None):
+        return SimpleNamespace(df=self.series.get(sym))
+
+
+def _never():
+    return _stored(OLD, [50, 51, 52, 53], ["yfinance", "yfinance", "ibkr_web", "ibkr_web"])
+
+
+def test_the_nightly_step_rewrites_each_name_once_and_keeps_to_its_limit(tmp_path):
+    done = _never()
+    done["adj_factor"] = [0.97, 0.97, 1.0, 1.0]
+    R = _Reader(tmp_path, {"AAA": _never(), "BBB": _never(), "CCC": _never(), "DONE": done})
+    calls = []
+
+    def one(sym, reader, dry_run):
+        calls.append(sym)
+        return {"no_yahoo": False, "replaced": 2, "gap_filled": 0}
+
+    now = datetime(2026, 12, 9, 22, tzinfo=timezone.utc)
+    rc, out = RC.run_pending(["AAA", "BBB", "CCC", "DONE", "NEW"], limit=2, reader=R, one=one, now=now)
+    assert rc == 0 and out["converted"] == ["AAA", "BBB"] and out["left_for_next_run"] == ["CCC"]
+    assert out["in_convention"] == ["DONE"] and out["no_bars"] == ["NEW"]
+    assert set(RC.read_ledger(R)) == {"AAA", "BBB", "DONE"}          # NEW has no bars: asked again later
+    rc, out = RC.run_pending(["AAA", "BBB", "CCC", "DONE", "NEW"], limit=2, reader=R, one=one, now=now)
+    assert out["converted"] == ["CCC"] and calls == ["AAA", "BBB", "CCC"] and out["already_recorded"] == 3
+
+
+def test_a_rewrite_that_reads_back_short_or_had_no_yahoo_is_not_recorded_and_fails(tmp_path):
+    R = _Reader(tmp_path, {"SHRUNK": _never(), "NOY": _never(), "BOOM": _never()})
+
+    def one(sym, reader, dry_run):
+        if sym == "SHRUNK":
+            reader.series[sym] = reader.series[sym].iloc[:2]
+        if sym == "BOOM":
+            raise RuntimeError("s3 down")
+        return {"no_yahoo": sym == "NOY"}
+
+    rc, out = RC.run_pending(["SHRUNK", "NOY", "BOOM"], reader=R, one=one)
+    assert rc == 1 and set(out["failed"]) == {"SHRUNK", "NOY", "BOOM"} and out["converted"] == []
+    assert "NOT recorded" in out["failed"]["SHRUNK"] and RC.read_ledger(R) == {}
+
+
+def test_a_dry_run_records_nothing(tmp_path):
+    R = _Reader(tmp_path, {"AAA": _never()})
+    rc, out = RC.run_pending(["AAA"], reader=R, one=lambda s, r, d: {"no_yahoo": False}, dry_run=True)
+    assert rc == 0 and out["converted"] == ["AAA"] and RC.read_ledger(R) == {}
+
+
+def test_the_asset_class_funds_are_harvested():
+    from tradepro_strategies.universe import BENCHMARK_EXTRAS
+    assert {"DBC", "IEF", "LQD", "VNQ"} <= set(BENCHMARK_EXTRAS)

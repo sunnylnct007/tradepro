@@ -647,7 +647,9 @@ WHEEL_SLEEVE: tuple[str, ...] = _load_wheel_sleeve()
 MARKET_GAUGES: tuple[str, ...] = ("SPY", "QQQ", "SMH")
 #: Benchmarks outside the sector map that the desk still reads (daily pack's
 #: market proxies; the segment hedge ETFs).
-BENCHMARK_EXTRAS: tuple[str, ...] = ("SPY", "QQQ", "IWM", "SMH", "SOXX", "IGV")
+#: 9 Dec 2026: DBC (commodities), IEF and LQD (bonds), VNQ (property) — the
+#: asset classes a fund-only rotation test needs beside TLT and GLD.
+BENCHMARK_EXTRAS: tuple[str, ...] = ("SPY", "QQQ", "IWM", "SMH", "SOXX", "IGV", "DBC", "IEF", "LQD", "VNQ")
 
 
 def _sector_benchmarks() -> set[str]:

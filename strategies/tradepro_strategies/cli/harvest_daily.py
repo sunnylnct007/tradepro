@@ -55,6 +55,12 @@ FOLLOW_UPS = (
     # Every harvested name scored for the trade-fit panel + the sector-leaders
     # list (29 Nov 2026) — here because it needs the warm disk and no 900 s cap.
     ("tradepro-trade-fit-scan", "tradepro_strategies.cli.trade_fit_scan", ["--push"]),
+    # Names not yet in the one price convention (raw close + dividend factor)
+    # are rewritten a few a night and recorded (9 Dec 2026): 93 of 220 were
+    # never converted and nothing converted a new harvest member. Before the
+    # snapshot, so the snapshot carries the result.
+    ("tradepro-bar-cache-reconvention", "tradepro_strategies.cli.bar_cache_reconvention",
+     ["--pending", "--symbols", SYMBOLS]),
     # One file of every harvested name's daily history (9 Dec 2026). Readers
     # without the store on disk — the MCP server's backtests — load this
     # instead of ~32,000 monthly partitions. Last, so a failure here costs
