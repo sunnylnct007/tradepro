@@ -33,8 +33,10 @@ from now on, so the seam does not come back.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -220,6 +222,119 @@ def run(symbols: list[str], *, dry_run: bool, workers: int = 1) -> int:
     return 1 if totals["failed"] else 0
 
 
+# ── the nightly step: names not yet in the convention ───────────────────
+#
+# 9 Dec 2026. The one-off rewrite of 12 Nov reached 127 of the 220 harvested
+# names. The other 93 — every sector fund, TLT, IWM, IBM, TXN — and every name
+# added to the harvest since still hold dividend-ADJUSTED yahoo rows beside RAW
+# IBKR rows with adj_factor 1.0 on both: a seam of up to a few percent at each
+# of ~35 switches since mid-2025, and a "raw" close that is not raw (XLU reads
+# $7.90 in 2006 against a $10 floor). Nothing brought a new harvest member
+# into the convention, so the count only grew.
+#
+# The nightly harvest now converts a few each night, on the machine that holds
+# the store, and records each in a ledger beside the snapshot so a name is
+# rewritten once. A name is only recorded after its rewrite reads back whole.
+
+LEDGER = "price_convention"
+#: The first rewrite ran on this date; a converted series carries yahoo's
+#: factor on every row before it.
+FIRST_RUN = pd.Timestamp("2026-11-12")
+PENDING_LIMIT = 25
+
+
+def never_converted(stored: pd.DataFrame) -> bool:
+    """True when no row from before the first rewrite carries a factor other
+    than 1.0 (or, for a name with no rows that old, when no row does). A stock
+    that has never paid a dividend also reads True: converting it changes
+    nothing but its volume, and the ledger stops it being asked twice."""
+    days = pd.to_datetime([str(i)[:10] for i in stored.index])
+    f = stored["adj_factor"].fillna(1.0).astype(float).values
+    old = days < FIRST_RUN
+    return bool(np.allclose(f[old] if old.any() else f, 1.0))
+
+
+def _ledger_path(reader):
+    from ..panel_snapshot import DIRNAME
+    return Path(reader.base_dir) / DIRNAME / f"{LEDGER}.json"
+
+
+def read_ledger(reader) -> dict:
+    from ..panel_snapshot import _fetch
+    p = _ledger_path(reader)
+    try:
+        _fetch(getattr(reader, "_s3", None), p)
+        return json.loads(p.read_text()) if p.exists() else {}
+    except Exception as exc:  # noqa: BLE001 — unreadable = nothing recorded; a name is then rewritten again, which is idempotent
+        log.warning("price-convention ledger not readable (%s) — treating every name as unrecorded", str(exc)[:120])
+        return {}
+
+
+def write_ledger(reader, ledger: dict) -> bool:
+    p = _ledger_path(reader)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.part")
+    tmp.write_text(json.dumps(ledger, sort_keys=True))
+    tmp.replace(p)
+    mirror = getattr(reader, "_s3", None)
+    return bool(mirror is None or mirror.upload(p))
+
+
+def run_pending(symbols: list[str], *, limit: int = PENDING_LIMIT, dry_run: bool = False,
+                reader=None, one=None, now: datetime | None = None) -> tuple[int, dict]:
+    """Convert up to `limit` of `symbols` not yet in the ledger. Returns
+    (exit code, summary). A rewrite that does not read back with at least the
+    rows it started with, or that yahoo could not serve, is NOT recorded and
+    fails the step."""
+    from ..bar_cache import asset_classes  # noqa: F401 — registers plugins
+    if reader is None:
+        from ..ibkr_bars import bar_store
+        reader = bar_store()
+    one = one or _one
+    stamp = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+    ledger = read_ledger(reader)
+    todo = [s for s in dict.fromkeys(x.upper() for x in symbols) if s not in ledger]
+    out = {"asked": len(symbols), "already_recorded": len(symbols) - len(todo), "converted": [],
+           "in_convention": [], "no_bars": [], "failed": {}, "left_for_next_run": []}
+
+    def _read(sym):
+        df = reader.read(sym, ASSET, "1d", fetched_by="reconvention").df
+        return None if df is None or df.empty else df[~df.index.duplicated(keep="last")]
+
+    for sym in todo:
+        try:
+            stored = _read(sym)
+            if stored is None:
+                out["no_bars"].append(sym)          # not recorded: asked again once it has bars
+                continue
+            if not never_converted(stored):
+                ledger[sym] = {"at": stamp, "how": "already carried factors"}
+                out["in_convention"].append(sym)
+                continue
+            if len(out["converted"]) + len(out["failed"]) >= limit:
+                out["left_for_next_run"].append(sym)
+                continue
+            st = one(sym, reader, dry_run)
+            if st.get("no_yahoo"):
+                out["failed"][sym] = "yahoo served no history — left as it was"
+                continue
+            if not dry_run:
+                after = _read(sym)
+                if after is None or len(after) < len(stored):
+                    out["failed"][sym] = (f"read back {0 if after is None else len(after)} rows after the rewrite, "
+                                          f"{len(stored)} before — NOT recorded; check this series")
+                    continue
+                ledger[sym] = {"at": stamp, "how": "rewritten", "rows": int(len(after)),
+                               "replaced": st.get("replaced"), "gap_filled": st.get("gap_filled")}
+            out["converted"].append(sym)
+        except Exception as exc:  # noqa: BLE001 — one name never stops the rest
+            out["failed"][sym] = f"{type(exc).__name__}: {str(exc)[:160]}"
+    if not dry_run and not write_ledger(reader, ledger):
+        out["failed"]["(ledger)"] = "written locally but not pushed to the shared store"
+    out["recorded_total"] = len(ledger)
+    return (1 if out["failed"] else 0), out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -229,8 +344,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--workers", type=int, default=8, help="symbols in parallel (S3-bound)")
     ap.add_argument("--from", dest="start_from", help="skip symbols sorting before this one (resume)")
+    ap.add_argument("--pending", action="store_true",
+                    help="only names not yet recorded as converted (the nightly step); with --symbols")
+    ap.add_argument("--limit", type=int, default=PENDING_LIMIT, help="--pending: most rewrites in one run")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if a.pending:
+        if not a.symbols:
+            ap.error("--pending needs --symbols")
+        rc, out = run_pending([s.strip() for s in a.symbols.split(",") if s.strip()],
+                              limit=a.limit, dry_run=a.dry_run)
+        print("price convention: " + json.dumps(out))
+        try:
+            from ..run_log import log_run
+            log_run("price-convention", "write", "fail" if rc else "ok",
+                    summary=(f"{len(out['converted'])} rewritten, {len(out['left_for_next_run'])} left, "
+                             f"{len(out['failed'])} failed, {out['recorded_total']} recorded"))
+        except Exception:  # noqa: BLE001 — the log is extra
+            pass
+        return rc
     if a.all:
         from ..daily_bars import local_symbols
         syms = local_symbols()
