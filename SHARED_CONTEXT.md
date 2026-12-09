@@ -2706,3 +2706,11 @@ same PR (`_live_session`: "today" only describes the live session).
 - **#521 trade fit "Undecided":** an unchecked condition is not a fail. When checking it could lift a setup over the bar, the verdict reads "Undecided … if <what to check> checks out", not "No trade" (PANW, agent review).
 - **post_earnings_puts PARKED by config** (review "cut or park"): settings-kv `parked_feeds` (code default parks it; `{"post_earnings_puts": null}` revives). The job pushes a PARKED marker in place of candidates; the view says parked + why; the rail entry, the digest section and MCP candidates are gone. The forward record (strategy_candidate_log, 134 rows / 56 names to 16 Nov) KEEPS accruing — `keep_forward_record: false` stops it. NOTE: its study did NOT fail (8/8 gates, named weak pass); it is parked because it does not license funding.
 - **Open:** trade fit's own sector gate on income put spreads (not in INCOME_PUT_SPREADS_V1) fails every sector leader by construction — owner decision. Chain strikes empty all weekend at our gateway — recheck in session Monday. live_risk_refresh duration in held mode — check Monday 07:20.
+
+## 2026-12-09 (Wed) — backtests over MCP: one-file price snapshot, any universe, grid sweeps
+
+- **#589 nightly price snapshot:** the harvest writes ONE parquet of every harvested name's daily history (`_snapshots/daily_panel`); `backtest_momentum_rotation` loads it in seconds on the server (was 25+ minutes through S3 and every remote call timed out). MCP `get_panel_snapshot_status`.
+- **Any universe, any combination:** MCP `sweep_momentum_rotation(grid, base, periods, skip)` runs every combination of a grid per period beside the control and resumes past the 35 s limit with `skip`; MCP `get_backtest_universe` lists what is held (first/last bar, sector label). Every backtest's `data` now names tickers never eligible and why, and late starters.
+- **Fixed:** names with no sector label (funds) were all sector "?" and the cap of 4 held a fund-only book to 4 names — unlabelled names are no longer counted by `sector_cap`.
+- **Not held yet:** DBC, IEF, LQD, VNQ (not in the harvest). Held funds: SPY QQQ IWM EFA EEM TLT GLD SLV USO HYG and the 11 sector funds.
+- **Standing caveat:** these tools run on today's names. A sweep result is a lead; the verdict test is point-in-time.

@@ -437,7 +437,11 @@ def select(t: pd.Timestamp, D: Derived, P: Panels, p: Params, multiplier: float 
             skip = None
             if len(picks) >= p.top_n:
                 skip = f"top {p.top_n} already full"
-            elif p.sector_cap and per_sector.get(sec, 0) >= p.sector_cap:
+            # A name with no sector label (a fund, or a ticker outside the
+            # labelled universe) belongs to no sector: "?" is not one group.
+            # 9 Dec 2026: 15 funds all read "?" and the cap of 4 quietly held
+            # the book to 4 names.
+            elif p.sector_cap and sec != "?" and per_sector.get(sec, 0) >= p.sector_cap:
                 skip = f"sector cap ({p.sector_cap} {sec} already picked)"
             elif p.corr_cap and picks:
                 cs = rwin[picks].corrwith(rwin[s])
@@ -686,8 +690,36 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                          "max_sector_weight_pct": round(float(np.max(sector_max)) * 100, 1)},
             "data": {"symbols_requested": int(adj.shape[1] + len(P.missing)), "missing": P.missing,
                      "first": str(run_dates[0].date()), "last": str(run_dates[-1].date()),
-                     "source": getattr(P, "source", "bar store")},
+                     "source": getattr(P, "source", "bar store"),
+                     **universe_report(P, D, p, run_dates)},
             "rebalances": rebalance_log, "nav": navs}
+
+
+def universe_report(P: Panels, D: Derived, p: Params, run_dates: pd.DatetimeIndex) -> dict:
+    """Which names could ever be picked in this run, and which could not and
+    why — so a ticker dropped by the history, price or traded-value rule is
+    stated, never silent. These are the standing rules only; the trend filters
+    change month to month and are not counted here."""
+    hist = D.history.reindex(run_dates) >= p.min_history
+    price = P.raw_close.reindex(run_dates).ffill() > p.min_price
+    liquid = D.traded.reindex(run_dates) > p.min_traded_value
+    ok = hist & price & liquid
+    first_ok = ok.idxmax().where(ok.any())
+    never, late = {}, {}
+    for s in ok.columns:
+        if pd.isna(first_ok[s]):
+            why = [w for w, f in ((f"under {p.min_history} sessions of history", hist), (f"never above ${p.min_price:g}", price),
+                                  (f"median traded value never above ${p.min_traded_value / 1e6:g}M", liquid)) if not f[s].any()]
+            never[s] = "; ".join(why) or "the three rules never held on the same day"
+        elif first_ok[s] > run_dates[0]:
+            late[s] = str(first_ok[s].date())
+    unlabelled = sorted(s for s in ok.columns if P.sectors.get(s, "?") == "?")
+    out = {"eligible_at_some_point": int(ok.any().sum()), "never_eligible": never, "eligible_from": late}
+    if unlabelled:
+        out["no_sector_label"] = unlabelled
+        out["no_sector_label_note"] = ("these carry no sector label, so sector_cap does not count them and the sector "
+                                       "rules (sector_etf_filter, sector_tight_stop, relative_stop) do not apply to them")
+    return out
 
 
 def _stats(navs: pd.Series) -> dict:
@@ -948,6 +980,91 @@ def compare(variants: list[dict]) -> dict:
                      "time_in_cash_pct": r["activity"]["time_in_cash_pct"]})
     return {"variants_run": len(rows), "rows": rows,
             "spy_at_50pct_cagr_pct": r["metrics"]["spy_at_50pct"]["cagr_pct"] if rows else None}
+
+
+#: A sweep stops starting new backtests after this long and names what is
+#: left: the MCP request limit is 60 seconds and a backtest is about half a
+#: second, so a large grid comes back in several calls instead of timing out.
+SWEEP_BUDGET_S = 35.0
+SWEEP_MAX_COMBOS = 400
+
+
+def sweep(grid: dict, base: dict | None = None, periods: list | None = None,
+          skip: int = 0, budget_s: float = SWEEP_BUDGET_S) -> dict:
+    """Every combination of the values in `grid`, on top of `base`, over each
+    period, beside the control (`base` alone) on the same periods.
+
+    grid     {"corr_cap": [0.6, 0.7, 0.8], "top_n": [3, 5]} -> 6 combinations
+    base     overrides every run shares, e.g. {"symbols": [...], "sector_cap": None}
+    periods  [["2008-01-01", "2017-12-31"], ["2018-01-01", None]]; the full
+             period of `base` is always run first
+    skip     combinations already returned by an earlier call (`next_skip`)
+
+    EVERY combination is returned in grid order with the count, and each row
+    carries its difference from the control in each period — a sweep cannot
+    keep only its best row. A grid this size finds a "winner" by chance: the
+    count tested is part of the answer."""
+    import itertools
+    import time
+    t0 = time.time()
+    base = dict(base or {})
+    if not isinstance(grid, dict) or not grid:
+        raise ValueError("grid must name at least one parameter, e.g. {\"top_n\": [5, 10]}")
+    for k, vals in grid.items():
+        if not isinstance(vals, (list, tuple)) or not vals:
+            raise ValueError(f"grid[{k!r}] must be a non-empty list of values to try")
+    names = list(grid)
+    combos = [dict(zip(names, vals)) for vals in itertools.product(*(grid[k] for k in names))]
+    if len(combos) > SWEEP_MAX_COMBOS:
+        raise ValueError(f"{len(combos)} combinations; at most {SWEEP_MAX_COMBOS} a sweep — narrow the grid")
+    full = [base.get("start") or Params().start, base.get("end")]
+    spans = [full] + [list(x) for x in (periods or [])]
+    for sp in spans:
+        if len(sp) != 2:
+            raise ValueError("each period is [start, end]; end may be null for 'to the latest bar'")
+    with_overrides(**base)                       # a bad name fails before anything runs
+    for c in combos:
+        with_overrides(**{**base, **c})
+    panels = cached_panels(with_overrides(**base).symbols)
+
+    def _label(sp) -> str:
+        return f"{sp[0]}..{sp[1] or 'latest'}"
+
+    def _one(ov: dict) -> dict:
+        out = {}
+        for sp in spans:
+            r = backtest(with_overrides(**{**base, **ov, "start": sp[0], "end": sp[1]}), panels)
+            a = r["metrics"]["account"]
+            out[_label(sp)] = {"cagr_pct": a["cagr_pct"], "sharpe": a["sharpe"],
+                               "max_drawdown_pct": a["max_drawdown_pct"],
+                               "worst_rolling_12m_pct": a["worst_rolling_12m_pct"],
+                               "trades": r["activity"]["trades"],
+                               "avg_invested_pct": r["activity"]["avg_invested_pct"]}
+        return out
+
+    control = _one({})
+    ref = backtest(with_overrides(**{**base, "start": full[0], "end": full[1]}), panels)
+    rows, i = [], max(0, int(skip))
+    while i < len(combos) and time.time() - t0 < budget_s:
+        res = _one(combos[i])
+        vs = {k: {"cagr_pts": round(v["cagr_pct"] - control[k]["cagr_pct"], 2),
+                  "sharpe": round(v["sharpe"] - control[k]["sharpe"], 2),
+                  "max_drawdown_pts": round(v["max_drawdown_pct"] - control[k]["max_drawdown_pct"], 2)}
+              for k, v in res.items()}
+        rows.append({"overrides": combos[i], "periods": res, "vs_control": vs})
+        i += 1
+    done = i >= len(combos)
+    return {"combinations": len(combos), "returned": len(rows), "from": max(0, int(skip)),
+            "complete": done, "next_skip": None if done else i,
+            "note": None if done else (f"stopped at the time limit after {len(rows)}: call again with the same "
+                                       f"arguments and skip={i} for the rest"),
+            "periods": [_label(sp) for sp in spans], "base": _jsonable(base), "control": control,
+            "benchmarks_full_period": {k: {m: ref["metrics"][k][m] for m in ("cagr_pct", "sharpe", "max_drawdown_pct")}
+                                       for k in ("spy", "spy_at_50pct", "equal_weight_universe")},
+            "data": ref["data"], "rows": rows,
+            "read_this": (f"{len(combos)} combinations x {len(spans)} periods were asked for. With that many tries "
+                          "the best row is partly luck: judge a setting by whether it helps in EVERY period and at "
+                          "the neighbouring values, and report the count tested with any row you quote.")}
 
 
 #: The robustness suite, FIXED before any run (MOMENTUM_ROTATION_GATES_V1.md
