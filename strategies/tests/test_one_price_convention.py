@@ -162,4 +162,4 @@ def test_a_dry_run_records_nothing(tmp_path):
 
 def test_the_asset_class_funds_are_harvested():
     from tradepro_strategies.universe import BENCHMARK_EXTRAS
-    assert {"DBC", "IEF", "LQD", "VNQ"} <= set(BENCHMARK_EXTRAS)
+    assert {"DBC", "IEF", "LQD", "VNQ", "BIL", "SHY", "TIP", "UUP", "VIXY"} <= set(BENCHMARK_EXTRAS)
