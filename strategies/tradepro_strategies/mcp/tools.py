@@ -5878,6 +5878,87 @@ def get_backtest_universe(symbols: list[str] | None = None) -> dict:
             "symbols": rows}
 
 
+#: Most price values in one answer. A tool answer lands in the asking agent's
+#: context, not in a file: ~12,000 numbers is about as much CSV as it can
+#: carry and copy into its own sandbox. Longer ranges come back in pages.
+PRICE_PANEL_MAX_VALUES = 12_000
+
+
+def price_panel(df, symbols: list[str], start: str | None, end: str | None, freq: str, field: str,
+                max_values: int = PRICE_PANEL_MAX_VALUES) -> dict:
+    """Pure: the snapshot's long frame -> one CSV page (date, one column a symbol)."""
+    import pandas as pd
+
+    from .. import panel_snapshot as PS
+    col = {"total_return": "adj_close", "raw": "raw_close"}.get(field)
+    if col is None:
+        raise ValueError("field must be 'total_return' (dividends reinvested — use for returns) or 'raw' (the traded price)")
+    rule = {"D": None, "W": "W-FRI", "M": "ME"}.get(str(freq).upper())
+    if str(freq).upper() not in ("D", "W", "M"):
+        raise ValueError("freq must be 'D' (daily), 'W' (last session of each week) or 'M' (last session of each month)")
+    want = list(dict.fromkeys(str(s).upper() for s in symbols))
+    if not want:
+        raise ValueError("name at least one symbol")
+    w = PS.wide(df, want)[col].sort_index()
+    held = list(w.columns)
+    if start:
+        w = w[w.index >= pd.Timestamp(start)]
+    if end:
+        w = w[w.index <= pd.Timestamp(end)]
+    w = w.dropna(how="all")
+    if rule:
+        # the last SESSION in each period, labelled with that session's own date
+        last = w.groupby(w.index.to_period("W-FRI" if rule == "W-FRI" else "M")).tail(1)
+        w = last
+    rows_total = len(w)
+    per_page = max(1, max_values // max(1, len(held)))
+    page = w.iloc[:per_page]
+    more = rows_total > per_page
+    csv = page.round(2).to_csv(index_label="date", date_format="%Y-%m-%d", lineterminator="\n") if held else ""
+    return {"symbols": held, "not_held": [s for s in want if s not in held], "field": field, "freq": str(freq).upper(),
+            "rows": int(len(page)), "rows_in_range": int(rows_total),
+            "first": str(page.index[0].date()) if len(page) else None,
+            "last": str(page.index[-1].date()) if len(page) else None,
+            "complete": not more,
+            "next_start": str(w.index[per_page].date()) if more else None,
+            "first_bar": {s: str(w[s].first_valid_index().date()) for s in held if w[s].first_valid_index() is not None},
+            "csv": csv}
+
+
+def get_price_panel(symbols: list[str], start: str | None = None, end: str | None = None,
+                    freq: str = "W", field: str = "total_return") -> dict:
+    """Closing prices for a list of tickers as CSV text, from the nightly snapshot."""
+    from ..momentum_rotation import _snapshot
+    snap = _snapshot()
+    if snap is None:
+        from .. import panel_snapshot as PS
+        return {"_source": "bar store /_snapshots/daily_panel", "fetched_at": _now_iso(), "usable": False, **PS.status()}
+    df, meta = snap
+    try:
+        out = price_panel(df, symbols, start, end, freq, field)
+    except (TypeError, ValueError) as exc:
+        return _err("get_price_panel", str(exc))
+    pending = None
+    try:
+        from ..cli.bar_cache_reconvention import read_ledger
+        from ..ibkr_bars import bar_store
+        done = set(read_ledger(bar_store()))
+        # an empty ledger means the nightly step has not run yet, not that every name is unconverted
+        pending = [s for s in out["symbols"] if s not in done] if done else None
+    except Exception:  # noqa: BLE001 — the caveat is extra; the prices are not
+        pass
+    note = ("total_return = close x dividend factor: use it for returns and signals. A blank cell = no bar that "
+            "session (before the fund's first bar). ")
+    if not out["complete"]:
+        note += f"More rows: call again with start={out['next_start']} and append. "
+    if pending:
+        note += ("Not yet rewritten into the one price convention (small seams of up to a few percent possible in "
+                 f"2025-26; fixed over the next nights): {', '.join(pending)}.")
+    return {"_source": f"nightly snapshot built {meta.get('built_at_utc')}", "fetched_at": _now_iso(),
+            **{k: v for k, v in out.items() if k != "csv"}, "price_convention_pending": pending, "note": note,
+            "csv": out["csv"]}
+
+
 def get_panel_snapshot_status() -> dict:
     """Is the nightly one-file price snapshot there, and how old is it? Long
     backtests (backtest_momentum_rotation) load it in seconds; without a

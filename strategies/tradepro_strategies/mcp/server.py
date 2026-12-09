@@ -282,6 +282,30 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.sweep_momentum_rotation(grid, base, periods, skip))
 
     @mcp.tool()
+    @instrumented("get_price_panel")
+    def get_price_panel(symbols: list[str], start: str | None = None, end: str | None = None,
+                        freq: str = "W", field: str = "total_return") -> str:
+        """Closing prices for a list of tickers as CSV text (`csv`: a date
+        column, then one column per ticker) — for building and testing your
+        OWN strategy in your own sandbox. Paste `csv` into a file there.
+
+        freq:  "W" last session of each week (default), "M" of each month,
+               "D" daily. field: "total_return" (dividends reinvested: use
+               for returns and signals) or "raw" (the traded price).
+        An answer carries at most ~12,000 values. When `complete` is false,
+        call again with start=`next_start` and append the rows. Fifteen funds
+        weekly from 2006 is two calls; monthly is one; daily is about seven —
+        use daily only when the rule needs it (a 200-day average is close to
+        a 40-week one).
+
+        History runs from 2006. get_backtest_universe lists every ticker held.
+        `price_convention_pending` names tickers whose 2025-26 prices may
+        still carry small seams. Single stocks here are today's names, not a
+        point-in-time universe: a stock result is a lead, not evidence.
+        Read-only."""
+        return _json(t.get_price_panel(symbols, start, end, freq, field))
+
+    @mcp.tool()
     @instrumented("get_backtest_universe")
     def get_backtest_universe(symbols: list[str] | None = None) -> str:
         """Which tickers a backtest can use: each name in the nightly price
