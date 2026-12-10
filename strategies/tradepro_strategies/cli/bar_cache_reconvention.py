@@ -280,8 +280,21 @@ def write_ledger(reader, ledger: dict) -> bool:
     return bool(mirror is None or mirror.upload(p))
 
 
+#: Funds outside the benchmark and macro lists that fund-universe tests read.
+OTHER_FUNDS = ("HYG", "SLV", "EFA", "EEM", "TLT", "GLD", "USO", "AGG")
+
+
+def priority_symbols() -> set[str]:
+    """The benchmark, sector and macro funds: converted before single stocks."""
+    from ..universe import BENCHMARK_EXTRAS, _sector_benchmarks
+    from ..watchlists import MACRO_PROXIES_BY_AXIS
+    macro = {x for v in MACRO_PROXIES_BY_AXIS.values() for x in v}
+    return set(BENCHMARK_EXTRAS) | set(_sector_benchmarks()) | macro | set(OTHER_FUNDS)
+
+
 def run_pending(symbols: list[str], *, limit: int = PENDING_LIMIT, dry_run: bool = False,
-                reader=None, one=None, now: datetime | None = None) -> tuple[int, dict]:
+                reader=None, one=None, now: datetime | None = None,
+                first: tuple[str, ...] | list[str] | None = None) -> tuple[int, dict]:
     """Convert up to `limit` of `symbols` not yet in the ledger. Returns
     (exit code, summary). A rewrite that does not read back with at least the
     rows it started with, or that yahoo could not serve, is NOT recorded and
@@ -294,6 +307,11 @@ def run_pending(symbols: list[str], *, limit: int = PENDING_LIMIT, dry_run: bool
     stamp = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     ledger = read_ledger(reader)
     todo = [s for s in dict.fromkeys(x.upper() for x in symbols) if s not in ledger]
+    # Funds go first (10 Dec 2026): the queue ran alphabetically, so GLD and the
+    # sector funds — the series fund-universe backtests read, and the ones with
+    # multi-month gaps — waited behind every stock from A to F.
+    ahead = {x.upper() for x in (priority_symbols() if first is None else first)}
+    todo.sort(key=lambda s: s not in ahead)      # stable: order within each group is kept
     out = {"asked": len(symbols), "already_recorded": len(symbols) - len(todo), "converted": [],
            "in_convention": [], "no_bars": [], "failed": {}, "left_for_next_run": []}
 

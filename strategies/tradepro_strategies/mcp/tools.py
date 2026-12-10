@@ -2723,6 +2723,12 @@ def get_candles(
         payload = _get("/api/marketdata/candles", params=params)
     except ApiUnreachable as e:
         return _unreachable_envelope("get_candles", e, symbol=symbol)
+    except requests.HTTPError as e:   # 400 = a request the store cannot serve: the reason is in the body
+        try:
+            reason = (e.response.json() or {}).get("error")
+        except (ValueError, AttributeError):
+            reason = None
+        return _err("get_candles", reason or str(e), symbol=symbol)
     except Exception as e:  # noqa: BLE001
         return _err("get_candles", str(e), symbol=symbol)
     candles = payload.get("candles") if isinstance(payload, dict) else None
