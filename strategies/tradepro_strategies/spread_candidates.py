@@ -637,6 +637,36 @@ def us_session_open(now: datetime | None = None) -> bool:
     return t.weekday() < 5 and (9, 30) <= (t.hour, t.minute) < (16, 0)
 
 
+def in_session_notice(quote_session_date: str | None, now: datetime | None = None, *,
+                      market_move: dict | None = None) -> dict | None:
+    """What a reader must be told when the list is read while the market has
+    moved on from the close it was built at (10 Dec 2026: on a −2.6% day an
+    agent read the 9 Dec closes as the price and every distance and break-even
+    was off by the day's fall; the reply's freshness line said only that the
+    chains were "the last completed session"). None when the list's close is
+    still the latest price there is. `market_move`: {pct, as_of} for SPY."""
+    from zoneinfo import ZoneInfo
+    now = now or datetime.now(timezone.utc)
+    ny = now.astimezone(ZoneInfo("America/New_York"))
+    if not quote_session_date:
+        return None
+    open_now = us_session_open(now)
+    # after today's close and before the nightly rebuild the list is also a session behind
+    behind = ny.weekday() < 5 and (ny.hour, ny.minute) >= (16, 0) and str(quote_session_date)[:10] < ny.date().isoformat()
+    if not (open_now or behind):
+        return None
+    when = "The US session is open" if open_now else "Today's US session has closed and the list has not been rebuilt yet"
+    move = ""
+    if market_move and market_move.get("pct") is not None:
+        move = f" SPY is {float(market_move['pct']):+.1f}% against that close (at {str(market_move.get('as_of'))[:16]} UTC)."
+    return {"prices_are_from": f"{str(quote_session_date)[:10]} close",
+            "us_session_open": open_now,
+            "spy_move_since_pct": (market_move or {}).get("pct"),
+            "read_this_first": (f"{when}. Every price, distance, credit, break-even and chance of profit below is from the "
+                                f"{str(quote_session_date)[:10]} close, NOT now.{move} A row is a shortlist entry, not a quote: "
+                                "run spread_recheck on it for the live price, credit and verdict before acting.")}
+
+
 def recheck_pair(rows: list[dict], bars, *, side: str, expiry: str, short_strike: float, long_strike: float,
                  rule: dict, fx: float, today: date) -> dict:
     """Pure. `rows` = live legs (store shape: strike, right, bid, ask, iv, delta,
