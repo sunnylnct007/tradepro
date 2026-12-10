@@ -195,11 +195,32 @@ def similar_vol_breakeven(c: np.ndarray, loss: np.ndarray, *, band: float = SIMI
     return out
 
 
+LIVE_SPOT_SANITY = 0.25
+LIVE_SPOT_FIELDS = {"last": "IBKR last trade, read with this check", "mark": "IBKR mark, read with this check"}
+
+
+def pick_spot(settled: float, settled_as_of: str, live: tuple[float, str] | None) -> tuple[float, str, bool]:
+    """The price distances are measured from: a live trade or mark if IBKR
+    served one, otherwise the settled close, named as such. IBKR's
+    `prior_close` field is not live and is never used in place of the store's
+    own close."""
+    if live and live[0] and float(live[0]) > 0 and live[1] in LIVE_SPOT_FIELDS:
+        return float(live[0]), LIVE_SPOT_FIELDS[live[1]], True
+    return settled, f"stored close of {settled_as_of} (no live price served)", False
+
+
 def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, right: str = "P",
           base: str, token: str, today: date | None = None,
           bars=None, legs: list[dict] | None = None, events: dict | None = None,
-          rule_kv: dict | None = None, fx: tuple[float, str] | None = None) -> dict[str, Any]:
-    """The spread check. `bars`, `legs`, `events`, `rule_kv`, `fx` are injectable for tests."""
+          rule_kv: dict | None = None, fx: tuple[float, str] | None = None,
+          live_spot: tuple[float, str] | None = None, session: str | None = None) -> dict[str, Any]:
+    """The spread check. `bars`, `legs`, `events`, `rule_kv`, `fx`, `live_spot`,
+    `session` are injectable for tests.
+
+    Distances are measured from the LIVE price when IBKR served a trade or a
+    mark with the chain; the history replay itself stays on settled bars
+    (10 Dec 2026: QQQ's distances were priced off the 653.69 close with the
+    tape at about 634, so a strike read as 3% further away than it was)."""
     from . import income_spreads as I
     today = today or date.today()
     sym, right = sym.upper(), (right or "P").upper()
@@ -220,11 +241,36 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
         return {**out, "ok": False, "error": "no settled daily bars held for this symbol"}
     c = bars["close"].to_numpy(float)
     h, l = bars["high"].to_numpy(float), bars["low"].to_numpy(float)
-    spot = float(c[-1])
+    settled, settled_as_of = float(c[-1]), str(bars.index[-1])[:10]
+    # the live legs come first: the same call carries the stock's live price
+    if legs is None:
+        legs, note, got = _chain(base, token, sym, expiry, right)
+        live_spot = live_spot or got
+    else:
+        note = "injected"
+    if session is None:
+        try:
+            from datetime import datetime as _dt, timezone as _tz
+            session = I.us_session_state(_dt.now(_tz.utc))["state"]
+        except Exception:  # noqa: BLE001 — no session read: say nothing rather than guess
+            session = None
+    spot, spot_source, spot_live = pick_spot(settled, settled_as_of, live_spot)
+    out.update(spot_source=spot_source, spot_is_live=spot_live,
+               settled_close=round(settled, 2), settled_close_as_of=settled_as_of)
+    if spot_live:
+        out["moved_since_settled_close_pct"] = round((spot / settled - 1) * 100, 2)
+        if abs(spot / settled - 1) > LIVE_SPOT_SANITY:
+            out.setdefault("warnings", []).append(
+                f"the live price {spot:.2f} is {abs(spot / settled - 1) * 100:.0f}% from the {settled_as_of} "
+                f"close {settled:.2f} — check for a split or a wrong contract before trusting the distances")
+    elif session in ("open", "after_close") and settled_as_of < today.isoformat():
+        out.setdefault("warnings", []).append(
+            f"NO LIVE PRICE for {sym}: distances and break-evens below use the {settled_as_of} close "
+            f"{settled:.2f}, and the market has traded since. Read the tape before acting on them")
     sess = sessions_between(today, date.fromisoformat(expiry))
     sd = (spot - short_strike) / spot if right == "P" else (short_strike - spot) / spot
     ld = (spot - long_strike) / spot if right == "P" else (long_strike - spot) / spot
-    out.update(spot=round(spot, 2), spot_as_of=str(bars.index[-1])[:10], sessions_to_expiry=sess,
+    out.update(spot=round(spot, 2), spot_as_of=("now" if spot_live else settled_as_of), sessions_to_expiry=sess,
                short_distance_pct=round(sd * 100, 2), long_distance_pct=round(ld * 100, 2))
     if sd <= 0:
         out.setdefault("warnings", []).append("the short strike is AT or IN the money")
@@ -243,11 +289,7 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
                       "breakeven_credit_share_of_width": full.get("avg_loss_share_of_width"),
                       "similar_vol": similar}
 
-    # ── live legs ──
-    if legs is None:
-        legs, note = _chain(base, token, sym, expiry, right)
-    else:
-        note = "injected"
+    # ── live legs (fetched above, with the live price) ──
     by_k = {float(x["strike"]): x for x in legs if x.get("strike") is not None}
     sh, lg = by_k.get(float(short_strike)), by_k.get(float(long_strike))
     ctw = None
@@ -291,11 +333,6 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
                        [float(h["avg_loss_share_of_width"]) for h in [full, *halves] if h.get("n")] or [0.0]), 4)
                        if be is not None else None),
                    "timing": TIMING_NOTE}
-    try:
-        from datetime import datetime as _dt, timezone as _tz
-        session = I.us_session_state(_dt.now(_tz.utc))["state"]
-    except Exception:  # noqa: BLE001 — no session read: say nothing rather than guess
-        session = None
     out["cross_checks"] = cross_checks(out.get("live") or {}, width, full, similar,
                                        float(rule["expectancy_multiple"]), v, session=session)
     out.update(ok=True, verdict=v, reasons=why,
@@ -351,7 +388,8 @@ def cross_checks(live: dict, width: float, full: dict, similar: dict, multiple: 
     return views
 
 
-def _chain(base: str, token: str, sym: str, expiry: str, right: str) -> tuple[list[dict], str]:
+def _chain(base: str, token: str, sym: str, expiry: str, right: str
+           ) -> tuple[list[dict], str, tuple[float, str] | None]:
     """Live legs for one expiry and side, through the API's IBKR chain route
     (the income engine's reader, generalised to calls)."""
     import requests
@@ -363,8 +401,9 @@ def _chain(base: str, token: str, sym: str, expiry: str, right: str) -> tuple[li
                                  "expiry": d.strftime("%Y%m%d")}, headers=h, timeout=120)
         j = r.json() if r.status_code == 200 else {}
     except Exception as exc:  # noqa: BLE001
-        return [], str(exc)[:120]
+        return [], str(exc)[:120], None
+    live = (float(j["spot"]), str(j["spotSource"])) if j.get("spot") and j.get("spotSource") else None
     legs = [{"strike": x.get("strike"), "bid": x.get("bid"), "ask": x.get("ask"), "delta": x.get("delta")}
             for x in (j.get("legs") or [])]
     quoted = [x for x in legs if x["bid"] is not None and x["ask"] is not None]
-    return quoted, (str(j.get("error") or "") or ("live" if quoted else "cold quotes — market closed or cache cold"))
+    return quoted, (str(j.get("error") or "") or ("live" if quoted else "cold quotes — market closed or cache cold")), live
