@@ -148,3 +148,25 @@ spread carry risk this test does not price.
 - Earlier result: puts sold into a sector sell-off were assigned more often
   (`selloff_playbook` S2, 10 Nov 2026). Test F holds for days, not to expiry;
   a different answer needs explaining.
+
+## Amendment 1 — 10 Dec 2026, before any result
+
+From the owner's repair-scanner and news-tag spec, received after this file
+was written and before anything was run:
+
+- **Reason for the move** uses the move label of
+  `RED_GREEN_TIMING_GATES_V1.md` Amendment 1 (`market`, `sector`,
+  `idiosyncratic`, `quiet`, `unlabelled`) in place of the own / shared split
+  above. Test F enters on `market` and `sector` red days; the others are run
+  and shown beside it. The earnings window stays as defined.
+- **Control group** for Test F is SPY, QQQ and IWM.
+- **Stop.** The earlier spec says 3× the credit for every name; the later
+  addendum says 2× for single names and 3× for index funds. The later one is
+  graded. The 3× stop on single names is run and reported beside it.
+- **The owner's stated hypothesis**, recorded before the result: red in /
+  green out works on index funds and not on single names, where the
+  round-trip cost takes a typical one-day bounce. The result answers it in
+  one line.
+- Also reported: the share of trades that reached the stop without seeing a
+  green close.
+

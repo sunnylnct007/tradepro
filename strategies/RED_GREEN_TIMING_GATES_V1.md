@@ -141,3 +141,37 @@ is …".
   readings beat holding (`CORRELATED_WARNING_V1`, 5 Dec 2026). Variant E
   repeats the S2 condition on spreads; a different answer here would need
   explaining, not celebrating.
+
+## Amendment 1 — 10 Dec 2026, before any result
+
+The owner's repair-scanner and news-tag spec arrived after this file was
+written and before anything was run. It adds three things to this test.
+
+**Move label on every entry day** (the spec's B2; replaces nothing above, C
+and D stay as defined). σ here is the name's 20-session ATR as a share of
+price. β is the 60-session beta. Labels, first that applies:
+
+1. `quiet`: the stock's move is under 0.5σ.
+2. `idiosyncratic`: the stock's move less β × its sector fund's move, and less
+   β × SPY's move, are both at least 1σ in size.
+3. `sector`: the sector fund moved at least 1 of its own σ in the stock's
+   direction.
+4. `market`: the stock's move less β × SPY's move is within 0.5σ.
+5. `unlabelled`: none of the above. Counted and shown.
+
+**News status** (`one_off` / `unresolved` / `none_found`, the spec's B3
+keyword set) is attached only where the news store has a headline history for
+that name and day. The result states the coverage rate. Any split on news
+status is graded only where coverage is 70% or more of the red-day entries in
+the cell; below that it is shown as "coverage too thin" with the number.
+
+**Added question:** do put spreads opened on `market` red days with
+`none_found` beat those opened on `sector` red days with `unresolved`, by at
+least 2% of width in cost, with a block t of 2 or more, in both halves? If
+news coverage is too thin, the same question is graded on the move label
+alone (`market` against `sector` + `idiosyncratic`) and the verdict says the
+news half was not testable.
+
+**Variant F** (red in, green out) is defined in
+`CYCLE_AND_SHORT_HOLD_GATES_V1.md`.
+
