@@ -178,3 +178,18 @@ def test_funds_are_converted_before_single_stocks(tmp_path):
     rc, out = RC.run_pending(["AAA", "BBB", "GLD", "XLE", "ZZZ"], limit=3, reader=R, one=one)
     assert rc == 0 and calls == ["GLD", "XLE", "AAA"] and out["left_for_next_run"] == ["BBB", "ZZZ"]
     assert {"GLD", "DBC", "VNQ", "IEF", "LQD", "HYG", "TLT", "XLE", "BIL"} <= RC.priority_symbols()
+
+
+def test_history_before_a_late_first_bar_is_added_back_to_the_floor_and_labelled():
+    """10 Dec 2026: IBKR served IEF and SHY from Aug 2017 only; the funds are
+    older, so a rule's bond and cash legs had no 2008."""
+    days = ["2005-12-30", "2006-01-03", "2006-01-04", "2025-01-02", "2025-01-03"]
+    y = _yahoo(days, [90.0, 91, 92, 100, 101], np.array([0.5, 0.5, 0.5, 1.0, 1.0]))
+    s = _stored(days[3:], [100, 101], ["ibkr_web", "ibkr_web"])
+    out, st = convert(s, y)
+    assert st["early_filled"] == 2 and st["gap_filled"] == 0
+    assert [str(t)[:10] for t in out.index] == days[1:]            # not before the floor
+    assert list(out["source"]) == ["yfinance", "yfinance", "ibkr_web", "ibkr_web"]
+    assert list(out["close"]) == [91.0, 92.0, 100.0, 101.0] and list(out["adj_factor"][:2]) == [0.5, 0.5]
+    same, st2 = convert(s, y, early_floor=None)
+    assert len(same) == 2 and st2["early_filled"] == 0

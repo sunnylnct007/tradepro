@@ -20,7 +20,9 @@ GAPS ARE FILLED. The same check found whole YEARS missing inside stored
 spans: SPY Feb 2007 -> Jan 2010 (the market filter had no 2008), VZ
 2010 -> 2015, ACN 2010 -> 2012. Every yahoo session between a symbol's first
 and last stored bar that the store lacks is added, timestamped like the
-existing yfinance rows (New York midnight, in UTC).
+existing yfinance rows (New York midnight, in UTC). Since 10 Dec 2026 the
+same is done BEFORE the first stored bar, back to Jan 2006: IBKR serves some
+funds (IEF, SHY, BIL) from 2017 only.
 
 HOW. Through BarStore's own write path (force_refresh with a provider that
 serves the rewritten rows), so manifests, the shrink guard and the S3 mirror
@@ -45,6 +47,11 @@ import pandas as pd
 log = logging.getLogger("bar_cache_reconvention")
 
 ASSET = "us_etf"
+#: History yahoo holds from BEFORE a symbol's first stored bar is added back
+#: to here (10 Dec 2026). IBKR served IEF and SHY from Aug 2017 and BIL from
+#: May 2017 only, though the funds are older, so a rule's bond and cash legs
+#: had no 2008. The store's other long series start in Jan 2006.
+EARLY_FLOOR = pd.Timestamp("2006-01-01")
 _PRICE = ["open", "high", "low", "close"]
 
 
@@ -65,13 +72,17 @@ def _yahoo_raw(sym: str) -> pd.DataFrame | None:
     return df[~df.index.duplicated(keep="last")]
 
 
-def convert(stored: pd.DataFrame, yahoo: pd.DataFrame | None) -> tuple[pd.DataFrame, dict]:
-    """The stored rows in the one convention. Pure: no I/O."""
+def convert(stored: pd.DataFrame, yahoo: pd.DataFrame | None, *,
+            early_floor: pd.Timestamp | None = EARLY_FLOOR) -> tuple[pd.DataFrame, dict]:
+    """The stored rows in the one convention, with yahoo's sessions added
+    where the store has none: inside the stored span, and before its first
+    bar back to `early_floor` (None = not before the first bar). Added rows
+    are labelled yfinance. Pure: no I/O."""
     out = stored.copy()
     days = pd.to_datetime([str(i)[:10] for i in out.index])
     is_ibkr = out["source"].astype(str).str.startswith("ibkr").values
     stats = {"rows": len(out), "ibkr_kept": int(is_ibkr.sum()), "replaced": 0,
-             "no_yahoo_date": 0, "gap_filled": 0, "ibkr_vs_yahoo_raw_p95": None}
+             "no_yahoo_date": 0, "gap_filled": 0, "early_filled": 0, "ibkr_vs_yahoo_raw_p95": None}
     if yahoo is None:
         stats["no_yahoo_date"] = int((~is_ibkr).sum())
         return out, stats
@@ -106,8 +117,14 @@ def convert(stored: pd.DataFrame, yahoo: pd.DataFrame | None) -> tuple[pd.DataFr
             stats["ibkr_vs_yahoo_raw_p95"] = float(np.percentile(d, 95))
     # fill sessions missing INSIDE the stored span
     lo, hi = days.min(), days.max()
-    gap = yahoo.index[(yahoo.index > lo) & (yahoo.index < hi) & ~yahoo.index.isin(days)]
-    stats["gap_filled"] = int(len(gap))
+    inside = (yahoo.index > lo) & (yahoo.index < hi) & ~yahoo.index.isin(days)
+    # ... and BEFORE its first bar, where IBKR's history starts late
+    before = ((yahoo.index < lo) & (yahoo.index >= early_floor) if early_floor is not None
+              else np.zeros(len(yahoo.index), dtype=bool))
+    before = before & yahoo["close"].notna().values
+    gap = yahoo.index[inside | before]
+    stats["gap_filled"] = int(inside.sum())
+    stats["early_filled"] = int(before.sum())
     if len(gap):
         add = yahoo.loc[gap, _PRICE + ["volume", "adj_factor"]].copy()
         add["source"] = "yfinance"
@@ -343,7 +360,8 @@ def run_pending(symbols: list[str], *, limit: int = PENDING_LIMIT, dry_run: bool
                                           f"{len(stored)} before — NOT recorded; check this series")
                     continue
                 ledger[sym] = {"at": stamp, "how": "rewritten", "rows": int(len(after)),
-                               "replaced": st.get("replaced"), "gap_filled": st.get("gap_filled")}
+                               "replaced": st.get("replaced"), "gap_filled": st.get("gap_filled"),
+                               "early_filled": st.get("early_filled")}
             out["converted"].append(sym)
         except Exception as exc:  # noqa: BLE001 — one name never stops the rest
             out["failed"][sym] = f"{type(exc).__name__}: {str(exc)[:160]}"
