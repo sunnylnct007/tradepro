@@ -649,7 +649,12 @@ MARKET_GAUGES: tuple[str, ...] = ("SPY", "QQQ", "SMH")
 #: market proxies; the segment hedge ETFs).
 #: 9 Dec 2026: DBC (commodities), IEF and LQD (bonds), VNQ (property) — the
 #: asset classes a fund-only rotation test needs beside TLT and GLD.
-BENCHMARK_EXTRAS: tuple[str, ...] = ("SPY", "QQQ", "IWM", "SMH", "SOXX", "IGV", "DBC", "IEF", "LQD", "VNQ")
+#: 9 Dec 2026 (later): BIL and SHY (cash and short Treasuries — the "cash"
+#: leg of any defensive rule, which was being scored at 0%), TIP (inflation-
+#: linked bonds), UUP (dollar) and VIXY (VIX futures). UUP and VIXY sat in the
+#: store unharvested since 9 Nov 2026: a month-old series that read as current.
+BENCHMARK_EXTRAS: tuple[str, ...] = ("SPY", "QQQ", "IWM", "SMH", "SOXX", "IGV", "DBC", "IEF", "LQD", "VNQ",
+                                     "BIL", "SHY", "TIP", "UUP", "VIXY")
 
 
 def _sector_benchmarks() -> set[str]:
