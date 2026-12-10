@@ -5,6 +5,22 @@ namespace TradePro.Api.Endpoints;
 
 public static class MarketDataEndpoints
 {
+
+    /// <summary>Why a candles request cannot be served, or null when it can. Pure — tested.</summary>
+    public static string? CandleRefusal(string? provider, string interval, IMarketDataRegistry registry)
+    {
+        if (!string.IsNullOrWhiteSpace(provider)
+            && !registry.AvailableProviders.Contains(provider.Trim(), StringComparer.OrdinalIgnoreCase))
+            return $"provider '{provider}' is not a candles provider. The golden bar store is the only one "
+                 + $"({string.Join(", ", registry.AvailableProviders)}); leave provider out. Yahoo is not served here.";
+        try { TradePro.Api.Providers.BarCache.BarCacheStoreProvider.ResolveStorage(interval); }
+        catch (ArgumentException ex)
+        {
+            return ex.Message + ". Weekly and monthly closes: the MCP tool get_price_panel (freq W or M), "
+                 + "or ask for 1d and group the bars.";
+        }
+        return null;
+    }
     public static IEndpointRouteBuilder MapMarketDataEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/marketdata").WithTags("MarketData");
@@ -25,6 +41,11 @@ public static class MarketDataEndpoints
                 return Results.BadRequest(new { error = "symbol is required" });
 
             var iv = interval ?? "1d";
+            // A request the store cannot serve is the CALLER's error and says
+            // why (10 Dec 2026: interval=1wk and provider=yfinance each threw
+            // and came back as a bare 500, which an agent read as an outage).
+            if (CandleRefusal(provider, iv, registry) is { } refusal)
+                return Results.BadRequest(new { ok = false, error = refusal });
             var p = registry.Resolve(provider);
             var fromDate = from ?? DateTime.UtcNow.AddYears(-1);
             var toDate = to ?? DateTime.UtcNow;

@@ -163,3 +163,18 @@ def test_a_dry_run_records_nothing(tmp_path):
 def test_the_asset_class_funds_are_harvested():
     from tradepro_strategies.universe import BENCHMARK_EXTRAS
     assert {"DBC", "IEF", "LQD", "VNQ", "BIL", "SHY", "TIP", "UUP", "VIXY"} <= set(BENCHMARK_EXTRAS)
+
+
+def test_funds_are_converted_before_single_stocks(tmp_path):
+    """10 Dec 2026: the queue ran alphabetically, so GLD (a 20-month gap) and
+    the sector funds waited behind every stock from A to F."""
+    R = _Reader(tmp_path, {s: _never() for s in ("AAA", "BBB", "GLD", "XLE", "ZZZ")})
+    calls = []
+
+    def one(sym, reader, dry_run):
+        calls.append(sym)
+        return {"no_yahoo": False}
+
+    rc, out = RC.run_pending(["AAA", "BBB", "GLD", "XLE", "ZZZ"], limit=3, reader=R, one=one)
+    assert rc == 0 and calls == ["GLD", "XLE", "AAA"] and out["left_for_next_run"] == ["BBB", "ZZZ"]
+    assert {"GLD", "DBC", "VNQ", "IEF", "LQD", "HYG", "TLT", "XLE", "BIL"} <= RC.priority_symbols()
