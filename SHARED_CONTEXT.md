@@ -2718,3 +2718,11 @@ same PR (`_live_session`: "today" only describes the live session).
 - **DBC, IEF, LQD, VNQ added to the harvest** (`BENCHMARK_EXTRAS`); daily history from 2006 loaded by a desk reload on Fargate (IBKR).
 - **Still open:** converted series keep the factors of the day they were converted; rows added after carry 1.0, so each later dividend shows as a price drop until the name is converted again. Needs a periodic refresh of factors.
 - **9 Dec — MCP `get_price_panel`:** closing prices for any held tickers as paged CSV text (weekly default, monthly, daily; total-return or raw), so an agent with a sandbox and no internet can build its own strategy. ~12,000 values a call; 15 funds weekly from 2006 = 2 calls.
+
+## 2026-12-10 (Thu) — fund histories for the reviewing agent's allocation tests
+
+- **Harvest list** gained BIL, SHY, TIP, UUP, VIXY (#593). UUP and VIXY had sat unharvested since 9 Nov.
+- **History reload** (Fargate, IBKR, 08:05–10:20 UTC) filled GLD 2008–10, DBC 2023, VNQ 2008 and loaded TIP and LQD from 2006. **IBKR serves IEF and SHY from Aug 2017 and BIL from May 2017 only.** A reload that overlapped the US session on 9 Dec left whole years missing and still exited 0 — read the store back, never the exit code.
+- **Candles** (#594): `interval=1wk` or `provider=yfinance` is a 400 with the reason, not a 500. Weekly and monthly closes come from `get_price_panel`.
+- **Nightly price conversion** (#594, this PR): funds are converted before single stocks, and yahoo history from BEFORE a symbol's first stored bar is added back to Jan 2006 (rows labelled yfinance). Names already in the ledger are not revisited: a recorded name that starts late keeps its start until it is re-run by hand with `--symbols`.
+- Open: a periodic dividend-factor refresh for converted series.
