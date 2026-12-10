@@ -13,6 +13,10 @@ owner's stated condition, not a tested signal".
 Owner spec of 10 Dec 2026. Test only: nothing goes live from this result, and
 any rule change needs owner approval.
 
+Owner rulings, 10 Dec 2026, before any result: the graded measure is the cost
+at expiry, not a credit (accepted); mined filters need a block t of 3, or 3.5
+for a pair (accepted).
+
 ## Data
 
 - Stocks: the spread-candidates universe on the run date. Index and sector

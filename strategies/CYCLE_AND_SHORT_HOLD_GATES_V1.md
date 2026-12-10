@@ -4,6 +4,9 @@ Owner spec addendum of 10 Dec 2026, extending `RED_GREEN_TIMING_GATES_V1.md`.
 Two tests. Test only: nothing is placed, and no flag on the desk is called
 "tested" on the strength of these results alone (see "What a pass allows").
 
+Owner ruling, 10 Dec 2026, before any result: both tests run as model results
+(accepted), since bid/ask history is not held.
+
 ## The limit that shapes both tests
 
 Both ideas make their money from the option being repriced over a few days:
