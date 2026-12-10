@@ -1,0 +1,139 @@
+# RED_GREEN_TIMING_V1 — pre-registered gates (10 Dec 2026, before any result)
+
+## Question
+
+The owner's working rule: sell put credit spreads at the close of a red day,
+sell call credit spreads at the close of a green day. The desk labels it "the
+owner's stated condition, not a tested signal".
+
+1. Does the rule beat entering on any day?
+2. Does the answer depend on why the stock moved: its own move, or a move
+   shared with its sector or the index?
+
+Owner spec of 10 Dec 2026. Test only: nothing goes live from this result, and
+any rule change needs owner approval.
+
+## Data
+
+- Stocks: the spread-candidates universe on the run date. Index and sector
+  funds, tested as underlyings in their own right and used as each stock's
+  reference: SPY, QQQ, IWM, SMH, XLK, XLV, XLF, XLE, XLY, XLP, XLI.
+- Each stock is paired with its sector fund from the one symbol→ETF map
+  (`sector_rs`).
+- Period: entries from 2014-01-02 to the last date with a full life ahead.
+  Halves: 2014–2019 and 2020–latest. A name enters when it has 252 sessions
+  of bars.
+- Golden bar store, raw closes for the price path. Any name not yet in the
+  one price convention on the run date is named in the result.
+
+## Trades
+
+- σ is the stock's 20-session daily volatility at the entry close, scaled to
+  the trade's life (× √sessions).
+- Put spread: short strike 0.85σ below the entry close, long strike a further
+  0.5σ below. Call spread: the mirror above.
+- Life: 20 sessions (inside the spec's 21–35 calendar days).
+- Entry at the close of the signal day. Every feature uses data up to and
+  including that close only.
+
+## What is graded: the cost, not an invented credit
+
+The store holds days of single-name option quotes, not years, so there is no
+real credit to book for a 2014–2026 trade. A model credit priced off trailing
+volatility would be the same number in every variant to within noise, and
+would say nothing about the one thing a red day changes in the option market:
+the price of the put.
+
+So the graded measure is the **cost at expiry as a share of width** (0 = the
+spread expired worthless, 1 = full width lost). It is the credit a trade
+needs to break even, it needs no option price, and it is the measure
+`spread_check` already uses. A variant is better when its cost is lower.
+
+Reported beside it, never graded:
+
+- a model credit (Black–Scholes at the 20-session volatility, no skew), at
+  mid and with a quoted-spread haircut, less IBKR tiered commissions per leg;
+- the "stop at 3× the credit" exit on that model credit, marked at daily
+  closes;
+- real credits from the chain store for entries since the capture began,
+  as a count and a table, with no statistic.
+
+## Entry variants
+
+| Id | Entry condition |
+|---|---|
+| A | any day (baseline) |
+| B | puts: the stock closed below its prior close. Calls: above it |
+| C | B, and the stock's 1-day return differs from its sector fund's by at least 1σ (daily), with the sector fund's own move under 0.5σ |
+| D | B, and the sector fund moved at least 1σ (daily) in the same direction |
+| E | B, with the sector fund at least 8% below its 20-session high (the `selloff_playbook` S2 definition) |
+
+The spec's "sector ETF itself flat" was cut off mid-sentence; 0.5σ is the
+value fixed here.
+
+## Features recorded on every trade
+
+Market label and sector label (the desk's `trend_of`, six states: up,
+pullback, neutral, mixed, bounce, down — from the close against its
+20/50/200-day averages and their slopes; the spec's "range" is `neutral` and
+`mixed` here); stock against sector over 5 and 20 sessions; 60-session correlation
+and beta to the sector fund and to SPY; the stock's trend label, RSI(14) and
+distance from its 50- and 200-day averages; 30-session volatility against its
+own 252-session median; earnings inside the life where the store has the
+date; cost at expiry; full-loss flag; short strike touched.
+
+Not available, and recorded as missing rather than estimated: implied
+volatility rank for single names; CPI, FOMC and jobs days before the events
+calendar's first date.
+
+## Grading
+
+All statistics on the difference in cost against A **for the same name**
+(B minus A within each stock, then pooled), so a name that always costs more
+does not pass for a timing effect. t is a calendar-month block t: one
+observation per month, the month's mean difference.
+
+- **Rule B ADDS EDGE** on a side if its cost is lower than A's by at least
+  2% of width, with a block t of 2 or more, and lower in both halves.
+- **C, D, E** are each graded the same way against B (does the reason for the
+  move matter), and against A.
+- **A filter counts** if splitting B's trades on it lowers cost by at least
+  2% of width with a block t of 3 or more for a single feature and 3.5 or
+  more for a pair, in both halves. The owner's spec said t of 2. It is raised
+  here because about 14 features and 90 pairs are tried, and at t of 2 several
+  would pass by chance. The count passing at t of 2 is also reported, beside
+  the number expected by chance.
+- Any cell with fewer than 30 independent trades (non-overlapping per name)
+  is shown and flagged, and cannot pass.
+- Market label × sector label is reported as a grid over the six states,
+  collapsed to up / not up where cells are thin.
+
+What each outcome does:
+
+- B ADDS EDGE: the desk's label for the timing condition may change from
+  "stated, not tested" to the measured saving, after owner review.
+- B does not add edge: the label says so, with the number. The owner may
+  still use the rule; it is shown as a preference.
+- A passing filter is proposed to the owner as a warning or a ranking input.
+  Nothing blocks a trade on this test.
+
+One verdict line per side: "Rule B adds / does not add edge; best condition
+is …".
+
+## Known limits, stated before the result
+
+- **No option-price history.** A red day lifts put prices. This test can show
+  whether the *risk* after a red close is lower; it cannot show whether the
+  *credit* is richer. If cost is the same after red closes and any day, the
+  rule may still pay through a larger credit, and only the forward capture can
+  show that. The result says which of the two it measured.
+- **Survivor list.** Today's names all survived. That lowers the cost of every
+  put variant alike; only differences between variants are graded. Membership
+  as it was at the time is not held.
+- **Hold to expiry on daily bars.** The 3× stop is modelled on a model credit
+  and daily closes, and is not graded.
+- **Earlier results.** Puts sold into a sector sell-off were assigned more
+  often (`selloff_playbook` S2, 10 Nov 2026), and none of 26 sector/index
+  readings beat holding (`CORRELATED_WARNING_V1`, 5 Dec 2026). Variant E
+  repeats the S2 condition on spreads; a different answer here would need
+  explaining, not celebrating.
