@@ -422,6 +422,19 @@ def _slim_spread_candidates(art: dict, max_loss_gbp: float | None = None) -> dic
             "how_to_read": art.get("how_to_read"), "placed_orders": 0}
 
 
+def _spy_move_today() -> dict | None:
+    """SPY's move against the last settled close, from the rotation board's
+    stamped intraday gauge (5-minute bars). None when it is not there."""
+    try:
+        art = (_get("/api/today-setups/momentum_rotation/latest") or {}).get("artifact") or {}
+        g = next((x for x in art.get("gauges") or [] if x.get("symbol") == "SPY"), None)
+        if g and g.get("today_pct") is not None:
+            return {"pct": g["today_pct"], "as_of": g.get("today_as_of")}
+    except Exception:  # noqa: BLE001 — the move is extra; the notice stands without it
+        pass
+    return None
+
+
 def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = None) -> dict:
     """Credit spreads — puts (side P) and calls (side C) in one list — that pass the owner's PRICE rule (spread_check's
     verdict: credit ≥ 1.5× the average historical loss at that distance, in
@@ -461,9 +474,14 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
         settled = last_settled_session()
         caps = art.get("chain_capture_dates") or []
         stale = bool(settled and (not caps or max(caps) < settled.isoformat()))
+        notice = _c.in_session_notice((max(art.get("quote_sessions") or []) if art.get("quote_sessions") else None)
+                                      or (settled.isoformat() if settled else None),
+                                      market_move=_spy_move_today())
         return {"stale": stale,
+                **({"in_session_notice": notice} if notice else {}),
                 "freshness_note": (f"STALE: chains captured {max(caps) if caps else 'never'}, last session {settled}. "
                                    "Do not read it as today's list." if stale
+                                   else notice["read_this_first"] if notice
                                    else f"chains captured {max(caps) if caps else '?'} = the last completed session"),
                 "_source": f"live://today-setups/{_c.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
                 **_slim_spread_candidates(art, max_loss_gbp)}

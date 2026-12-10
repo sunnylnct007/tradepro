@@ -371,6 +371,15 @@ export function SpreadCandidatesCard() {
   const sess = a.quote_sessions?.length ? a.quote_sessions[a.quote_sessions.length - 1] : cap;
   const ageDays = sess ? Math.floor((Date.now() - new Date(`${sess}T21:00:00Z`).getTime()) / 86_400_000) : null;
   const stale = ageDays == null || ageDays > 3;
+  // The list is built at the close. In the next session (or after it, before
+  // the nightly rebuild) its prices are a session old: said at the top, in the
+  // warning colour (10 Dec 2026 — on a −2.6% day the closes read as the price).
+  const ny = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const nyDay = `${ny.getFullYear()}-${String(ny.getMonth() + 1).padStart(2, "0")}-${String(ny.getDate()).padStart(2, "0")}`;
+  const nyMin = ny.getHours() * 60 + ny.getMinutes();
+  const weekday = ny.getDay() >= 1 && ny.getDay() <= 5;
+  const sessionOpen = weekday && nyMin >= 570 && nyMin < 960;
+  const behind = !!sess && weekday && ((sessionOpen) || (nyMin >= 960 && sess < nyDay));
   const capGbp = a.rule.max_loss_gbp;
   const typed = Number(budgetIn);
   const dflt = Math.min(a.rule.default_max_loss_gbp ?? capGbp, capGbp);
@@ -393,6 +402,12 @@ export function SpreadCandidatesCard() {
           {cap && sess ? `quotes from the ${day(sess)} close${sess !== cap ? ` (read ${day(cap)})` : ""}` : "no chain captured"}{stale ? " — STALE" : ""}
         </span>
       </div>
+      {behind && sess && (
+        <div style={{ fontSize: 12.5, color: WARN, marginTop: 6, fontWeight: 600 }}>
+          {sessionOpen ? "The US session is open." : "Today's session has closed and this list has not been rebuilt yet."}{" "}
+          Every price, distance, credit and break-even below is from the {day(sess)} close, not now. Re-check a row for the live price and verdict before acting.
+        </div>
+      )}
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>
         One spread per name — the one with the highest credit ÷ break-even, not the largest credit — whose credit is at least {a.rule.expectancy_multiple}× what that distance has cost
         on that stock (full history and each half), at least {pct(a.rule.min_credit_share)} of width and ${a.rule.min_credit_usd.toFixed(2)},
@@ -451,7 +466,7 @@ export function SpreadCandidatesCard() {
                     <td style={td}><TrendCell t={c.trend} /></td>
                     <td style={td}><TrendCell t={c.sector} name={c.sector?.etf} /></td>
                     <td style={td}>{c.short_strike}/{c.long_strike}{c.side ?? "P"} · {day(c.expiry)} ({c.dte}d)</td>
-                    <td style={td}>{c.side === "C" ? "+" : "−"}{c.short_distance_pct}% <span style={{ color: "var(--text-muted)" }}>of {c.spot}</span></td>
+                    <td style={td}>{c.side === "C" ? "+" : "−"}{c.short_distance_pct}% <span style={{ color: "var(--text-muted)" }}>of {c.spot}{behind && sess ? ` at the ${day(sess)} close` : ""}</span></td>
                     <td style={td}>${c.credit_mid.toFixed(2)} / ${c.credit_natural.toFixed(2)}</td>
                     <td style={td}>{pct(c.credit_share_of_width)}</td>
                     <td style={td}>{c.pop_implied != null ? pct(c.pop_implied) : "–"} / {c.pop_historical != null ? pct(c.pop_historical) : "–"}</td>
