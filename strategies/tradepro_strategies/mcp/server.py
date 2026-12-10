@@ -1488,7 +1488,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         (do not change the verdict): credit at the NATURAL price and against
         a break-even from past days with today's level of vol; `gaps` names
         any view under the margin, e.g. "PASS at mid, but only 1.3x at
-        natural". right: P (put spread) or C (call spread). Places nothing."""
+        natural". Distances are measured from the live price when IBKR
+        served one: read `spot_source` and `spot_is_live`; with no live
+        price in a session a NO LIVE PRICE warning states the close used.
+        right: P (put spread) or C (call spread). Places nothing."""
         return _json(t.spread_check(symbol, expiry, short_strike, long_strike, right))
 
     @mcp.tool()

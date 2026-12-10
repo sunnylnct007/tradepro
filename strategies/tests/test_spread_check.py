@@ -175,3 +175,58 @@ def test_similar_vol_counts_episodes_not_just_days():
     c = 100 * np.exp(np.cumsum(np.r_[rng.normal(0, 0.005, 1500), rng.normal(0, 0.03, 300)]))
     r = S.similar_vol_breakeven(c, np.zeros(1780))
     assert 1 <= r["episodes"] <= 3 and r["n"] > r["episodes"]
+
+
+# ── 10 Dec 2026: distances were measured from the PRIOR close in a falling tape ──
+
+def _live_case(**kw):
+    bars = _bars(np.full(300, 100.0))                      # last settled close 100
+    legs = [{"strike": 90, "bid": 1.9, "ask": 2.1}, {"strike": 85, "bid": 0.4, "ask": 0.6}]
+    return S.check("XYZ", "2027-01-15", 90, 85, base="http://x", token="t", today=date(2026, 12, 10),
+                   bars=bars, legs=legs, events={"events": [], "names": "none"}, rule_kv={},
+                   fx=(FX, "injected"), **kw)
+
+
+def test_distance_is_measured_from_the_live_price_and_the_source_is_named():
+    r = _live_case(live_spot=(95.0, "last"), session="open")
+    assert r["spot"] == 95.0 and r["spot_is_live"] and "last trade" in r["spot_source"]
+    assert r["short_distance_pct"] == round((95 - 90) / 95 * 100, 2)      # 5.26, not the 10.0 off the close
+    assert r["settled_close"] == 100.0 and r["moved_since_settled_close_pct"] == -5.0
+    assert not any("NO LIVE PRICE" in w for w in r.get("warnings", []))
+
+
+def test_no_live_price_in_a_session_uses_the_close_and_says_so_with_the_number():
+    r = _live_case(live_spot=None, session="open")
+    assert r["spot"] == 100.0 and not r["spot_is_live"] and "stored close" in r["spot_source"]
+    w = [x for x in r["warnings"] if "NO LIVE PRICE" in x]
+    assert w and "100.00" in w[0] and r["settled_close_as_of"] in w[0]
+
+
+def test_ibkrs_prior_close_field_is_not_a_live_price():
+    r = _live_case(live_spot=(100.0, "prior_close"), session="open")
+    assert not r["spot_is_live"] and any("NO LIVE PRICE" in w for w in r["warnings"])
+
+
+def test_before_the_open_the_close_is_the_right_price_and_carries_no_warning():
+    r = _live_case(live_spot=None, session="pre_open")
+    assert not any("NO LIVE PRICE" in w for w in r.get("warnings", []))
+
+
+def test_a_live_price_far_from_the_close_is_flagged_with_the_number():
+    r = _live_case(live_spot=(50.0, "last"), session="open")
+    assert any("50%" in w and "split" in w for w in r["warnings"])
+
+
+def test_the_chain_reader_returns_the_price_with_its_field(monkeypatch):
+    import requests
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"spot": 634.1, "spotSource": "last",
+                    "legs": [{"strike": 600, "bid": 1.0, "ask": 1.2, "delta": -0.1}]}
+
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R())
+    legs, note, live = S._chain("http://x", "t", "QQQ", "2027-01-15", "P")
+    assert live == (634.1, "last") and note == "live" and len(legs) == 1

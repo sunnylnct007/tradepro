@@ -110,9 +110,14 @@ public static class ChainEndpoints
             // behaviour, confirmed here by hand: an immediate retry against SPY
             // succeeded where the first call returned nothing). One retry only.
             decimal? spot = null;
+            // Which field the price came from (10 Dec 2026). A caller measuring
+            // distance-to-strike must know a last trade from a prior close:
+            // spread_check priced QQQ's distances off 653.69 with the tape at ~634.
+            string? spotSource = null;
             var spotRaw = await ibkr.GetSnapshotRawAsync(underlyingConId, "31", ct);
             if (spotRaw is not null)
                 spot = IBKRResponseParser.ParseSnapshotLast(spotRaw);
+            if (spot is not null) spotSource = "last";
             // One retry at 1.2s was not enough, and the shortfall was invisible
             // because the failure reports as "this symbol has no chain".
             // Measured live on 2026-08-24, mid-session, CVX:
@@ -151,9 +156,10 @@ public static class ChainEndpoints
                 await Task.Delay(TimeSpan.FromSeconds(waitSeconds), ct);
                 spotRaw = await ibkr.GetSnapshotRawAsync(underlyingConId, "31,7635,7741", ct);
                 if (spotRaw is not null)
-                    spot = IBKRResponseParser.ParseSnapshotLast(spotRaw)
-                           ?? IBKRResponseParser.ParseSnapshotField(spotRaw, "7635")
-                           ?? IBKRResponseParser.ParseSnapshotField(spotRaw, "7741");
+                    (spot, spotSource) = ChainSpot.Pick(
+                        IBKRResponseParser.ParseSnapshotLast(spotRaw),
+                        IBKRResponseParser.ParseSnapshotField(spotRaw, "7635"),
+                        IBKRResponseParser.ParseSnapshotField(spotRaw, "7741"));
             }
             if (spot is null)
                 return Results.Ok(new ChainResponse(
@@ -347,7 +353,7 @@ public static class ChainEndpoints
                     + "every leg returned null bid/ask/delta (market closed or IBKR quote cache cold); "
                     + "strikes are real but this is NOT a tradeable chain";
             return Results.Ok(new ChainResponse(sym, underlyingConId, chosenMonth, spot, legs, error,
-                availableExpiries.Count > 0 ? availableExpiries.ToList() : null));
+                availableExpiries.Count > 0 ? availableExpiries.ToList() : null, spotSource));
         });
 
         return app;
@@ -428,4 +434,16 @@ public sealed record ChainResponse(
     IReadOnlyList<ChainLeg> Legs, string? Error,
     // Every distinct expiry (yyyyMMdd) seen in this month's contracts — lets
     // a caller pick a specific weekly and re-request with ?expiry=.
-    IReadOnlyList<string>? AvailableExpiries = null);
+    IReadOnlyList<string>? AvailableExpiries = null,
+    // "last" (a trade), "mark", or "prior_close". Null when no price was read.
+    string? SpotSource = null);
+
+public static class ChainSpot
+{
+    /// <summary>The first price IBKR served, with the field it came from.</summary>
+    public static (decimal? Spot, string? Source) Pick(decimal? last, decimal? mark, decimal? priorClose) =>
+        last is not null ? (last, "last")
+        : mark is not null ? (mark, "mark")
+        : priorClose is not null ? (priorClose, "prior_close")
+        : (null, null);
+}
