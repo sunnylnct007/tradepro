@@ -170,3 +170,66 @@ was written and before anything was run:
 - Also reported: the share of trades that reached the stop without seeing a
   green close.
 
+
+## Amendment 2 — 11 Dec 2026, before any result (the haircut has been measured; no test has been run)
+
+**Grading.** Both tests are graded as `RED_GREEN_TIMING_GATES_V1.md`
+Amendment 2: each trade against its own name's all-day mean, means over
+trades (never inside a month), t from a delete-one-month jackknife. A
+random-walk placebo is run through the grading before any real result is
+read, and is kept as a unit test.
+
+**Haircut, as measured.** Share of the mid credit lost by selling at the
+bid/ask, per-name median over captured sessions, Test F shape: SPY 4%, IWM
+5%, QQQ 10%, NVDA 12%, SNDK 52%, AMD 96%, MU 132%, STX 191%, WDC 190%. Test D4
+shape: median 50% across the 99 names with 5 or more sessions.
+
+Two things about these numbers, stated before they are used:
+
+1. Every captured quote was taken after the close, most from Yahoo. Quotes
+   are wider then. IBKR rows alone give the same picture but on 1–3 sessions
+   a name. No in-session quote and no fill record is held.
+2. A haircut over 100% means the bid/ask credit is negative: at that cost
+   every trade in the name loses before the stock moves.
+
+So each test is run at three cost levels: **mid** (no haircut), **half** the
+measured haircut, and the **full** measured haircut. The full haircut is the
+graded one, as registered. The other two are shown beside it and cannot
+produce a pass.
+
+**Haircut in dollars.** The measured share × the model credit of the spread
+when it was opened, paid once on the way in and the same dollar amount again
+on any exit before expiry. No haircut at expiry. In Test D4 the buy-back pays
+the share × the original credit, and the resold spread pays the share × its
+own credit.
+
+**Exit 3 and 4 of Test F, made exact.** At the first green close the trade
+exits if its model value is at or under credit − (2 × haircut + $0.10);
+otherwise it exits at the second green close whatever its value.
+
+**Earnings dates.** The earnings calendar joined with the stored earnings
+history, which starts in September 2020. Before that every trade is
+"earnings unknown" and the earnings exit is not applied; the result gives the
+share.
+
+**Independent trades** are counted as non-overlapping at the full life (21 or
+20 sessions) per name.
+
+## Amendment 3 — 11 Dec 2026, before any real result (from the placebo)
+
+The placebo was run before any real price was read.
+
+- **Test F:** on random-walk prices F against F0 came out within ±1% of
+  width with |t| under 3 on four universes. The grading stands.
+- **Test D4:** on random-walk prices, at mid, CYCLE "beat" HOLD by 0.7% of
+  width on average over twelve universes (0.1% to 1.3%, t of 2.7 and above
+  in several). Nothing
+  is there to find. The cause is the model: the event picks spreads whose
+  model value is small, which picks the cases where the trailing volatility
+  understates the true one, so the model buys back for less than the spread
+  is worth. The market would not sell at our stale estimate.
+
+So for D4 the bar is raised before the run: **CYCLE ADDS EDGE (MODEL) needs a
+net gain of at least 2% of width (1% plus the placebo's 1%), with a t of 3 or
+more, in both halves.** The gain at mid is reported beside the placebo's 0.7%
+so the reader can see how much of it is the model.

@@ -963,9 +963,9 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("get_health")
     def get_health() -> str:
-        """API + Mac worker liveness + per-universe cache freshness.
-        Always call this first if you suspect data might be stale —
-        if cache freshness > 24h, warn the user."""
+        """Is the API up, which build is deployed, is the database reachable.
+        The Mac worker and its comparison caches are RETIRED and reported as
+        such. For whether DATA is current use get_data_readiness."""
         return _json(t.get_health())
 
     @mcp.tool()
@@ -1286,8 +1286,9 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("get_open_option_positions")
     def get_open_option_positions() -> str:
-        """Open OPTION positions at the broker with P&L — the closeable set.
-        Read from the broker, not the OMS. Negative quantity means SHORT, which
+        """Open OPTION positions on the PAPER account with P&L — the closeable
+        set. NOT the owner's live book: for that use put_book and
+        live_book_exposure (nightly statement). Read from the broker, not the OMS. Negative quantity means SHORT, which
         is normal here, and a short gains when the price FALLS."""
         return _json(t.get_open_option_positions())
 

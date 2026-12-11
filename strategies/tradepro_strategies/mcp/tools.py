@@ -1611,9 +1611,8 @@ def search_t212_instruments(query: str, limit: int = 10) -> dict:
 
 
 def get_health() -> dict:
-    """System health — API + Mac heartbeat + cache freshness. Useful
-    first call to tell the user 'data is stale, take with a pinch of
-    salt' before answering."""
+    """API, deployed build and database. The Mac worker is retired; data
+    freshness is get_data_readiness, not this."""
     try:
         return {
             "_source": f"{_api_base()}/health/details",
@@ -5513,7 +5512,11 @@ def get_strangle_stats(days: int = 90) -> dict:
 # ---------------------------------------------------------------------------
 
 def get_open_option_positions() -> dict:
-    """Open OPTION positions at the broker, with P&L — the closeable set.
+    """Open OPTION positions on the PAPER account, with P&L — the closeable set.
+
+    11 Dec 2026: a reviewing agent read "0 positions" as a broken tool while
+    the owner's LIVE account held 30+. This has always read the paper account,
+    which TradePro can trade; the reply now says so and names the live tools.
 
     Reads the broker, not the OMS: the broker is golden source for what is
     actually held. Short premium is the norm here, so a NEGATIVE quantity is
@@ -5533,6 +5536,11 @@ def get_open_option_positions() -> dict:
     opts = [p for p in (d.get("positions") or []) if p.get("isOption")]
     return {
         "ok": True,
+        "account": "PAPER",
+        "broker": d.get("broker") or d.get("mode"),
+        "live_book": ("This is the PAPER account, not the owner's live book. For live option positions use "
+                      "put_book (short puts) and live_book_exposure (every position, calls included); both are "
+                      "the nightly statement, as of the last close."),
         "count": len(opts),
         "positions": opts,
         "unrealised_total": round(sum(p.get("unrealisedAbs") or 0 for p in opts), 2),

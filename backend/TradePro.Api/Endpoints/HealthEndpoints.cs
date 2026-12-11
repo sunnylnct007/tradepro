@@ -178,23 +178,24 @@ public static class HealthEndpoints
                     status = "ok",
                     uptimeSeconds = apiUptimeSeconds,
                 },
+                // 11 Dec 2026: a reviewing agent read the retired worker's last
+                // heartbeat ("isProcessing: true, compare etf_all") as a stuck
+                // job, and the compare caches as 33-day-stale strategy data.
+                // Both are leftovers of a retired lane. They are named as
+                // retired here and carry no task and no freshness list.
                 worker = new
                 {
                     liveness = workerLiveness,
                     sinceLastPingSeconds = sinceLastPing,
-                    host = hb?.Host,
-                    isProcessing = hb?.CurrentTask is not null,
-                    currentTask = hb?.CurrentTask is null ? null : new
-                    {
-                        task = hb.CurrentTask,
-                        detail = hb.CurrentTaskDetail,
-                        phase = hb.CurrentTaskPhase,
-                    },
+                    isProcessing = false,
+                    note = "The Mac compare worker was retired on 10 Nov 2026. Nothing reads it. "
+                         + "Lane health is in /api/data-readiness and the run log.",
                 },
                 compareCache = new
                 {
+                    retired = true,
                     universes = freshness.Length,
-                    freshness,
+                    note = "Legacy strategy-comparison caches from the retired worker. Not refreshed, not used by the desk.",
                 },
             });
         });
