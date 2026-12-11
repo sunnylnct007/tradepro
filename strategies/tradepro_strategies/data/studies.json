@@ -1125,6 +1125,57 @@
      "pass": null
     }
    ]
+  },
+  {
+   "id": "cycle_and_short_hold_v1",
+   "date": "2026-12-11",
+   "title": "Do red-in / green-out put spreads and cycling a mostly-captured call spread pay? (price model, no implied-volatility change)",
+   "gatesFile": "strategies/CYCLE_AND_SHORT_HOLD_GATES_V1.md",
+   "gatesCommit": "7efa8e22",
+   "resultFile": "strategies/CYCLE_AND_SHORT_HOLD_V1_RESULT.md",
+   "question": "MODEL result. (F) On six single names and SPY/QQQ/IWM, 2014-2026: does a put spread sold at a red close and closed on the next green close beat the same spread sold on any day, and beat holding it? (D4) On 117 names: does buying back a call spread at 75% captured on a red close and reselling on a green one beat holding it? Prices are Black-Scholes at trailing volatility; bid/ask cost measured from captured quotes.",
+   "prediction": "Owner's hypothesis, recorded before the run: red in / green out works on index funds and not on single names, where the round-trip cost takes a one-day bounce. Placebo before the run: the cycle model shows +0.7% of width on random-walk prices, so its bar was raised to 2%.",
+   "headline": "Single names: red entry is worth -0.2% of width against any day even with no bid/ask cost (t -0.5), and -43% a trade at the measured cost. Index funds: +0.3% at mid (t 1.0), -1.0% at measured cost. Cycling: +0.76% at mid, the same as the placebo; -11.9% after costs.",
+   "verdict": "FAIL",
+   "why": "Without a change in implied volatility neither idea earns anything before costs, and costs then decide it. On index funds a 2-point fall in implied volatility between entry and exit would make red in / green out pass (+1.2% over any day, t 3.7) - that is the part only real quotes can show. Measured costs come from after-close quotes and are likely too wide; results are also shown at half cost and at mid, and fail there too.",
+   "gates": [
+    {
+     "id": "F-single",
+     "test": "F beats F0 by >= 1% of width, t >= 2, both halves (six single names, full measured haircut)",
+     "result": "-11.1%, t -10.0; at mid -0.2%, t -0.5",
+     "pass": false
+    },
+    {
+     "id": "F-index",
+     "test": "Same on SPY, QQQ, IWM (control)",
+     "result": "-0.2%, t -0.5; at mid +0.3%, t 1.0",
+     "pass": false
+    },
+    {
+     "id": "F-vs-hold",
+     "test": "F beats holding to expiry per day at risk",
+     "result": "no at full and half cost; index funds only at mid",
+     "pass": false
+    },
+    {
+     "id": "D4",
+     "test": "CYCLE beats HOLD by >= 2% of width, t >= 3, both halves (bar raised after the placebo)",
+     "result": "-11.9%, t -44.7; at mid +0.76% against a placebo of +0.7%",
+     "pass": false
+    },
+    {
+     "id": "IV",
+     "test": "Sensitivity, not graded: implied volatility +2 points at a red entry, -2 at a green exit",
+     "result": "index funds +1.2% over any day, t 3.7; single names unchanged",
+     "pass": null
+    },
+    {
+     "id": "HYPOTHESIS",
+     "test": "Owner: works on index funds, not on single names",
+     "result": "single-name half confirmed; index half not shown by a model without implied-volatility change",
+     "pass": null
+    }
+   ]
   }
  ]
 }
