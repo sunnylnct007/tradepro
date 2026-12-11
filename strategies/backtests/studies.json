@@ -1062,6 +1062,69 @@
      "pass": null
     }
    ]
+  },
+  {
+   "id": "red_green_timing_v1",
+   "date": "2026-12-10",
+   "title": "Do put spreads sold after a red close (calls after a green one) cost less than any-day entries?",
+   "gatesFile": "strategies/RED_GREEN_TIMING_GATES_V1.md",
+   "gatesCommit": "7efa8e22",
+   "resultFile": "strategies/RED_GREEN_TIMING_V1_RESULT.md",
+   "question": "On 117 names, 2014-2026, is the cost at expiry (share of width) of a 20-session credit spread lower when it is opened after a red close (puts) or a green close (calls) than on any day, and does it depend on whether the stock moved alone or with its sector? No option prices used: this grades risk, not credit.",
+   "prediction": "Recorded before the run: a red day lifts put prices, which this test cannot see; variant E repeats the 10 Nov sell-off condition that tested badly for puts, so a better answer there would need explaining.",
+   "headline": "Puts after a red close: 11.31% of width against 11.33% any day (t -0.3). Calls after a green close: 0.57% of width cheaper (t -3.9), under the 2% bar. No entry variant passes.",
+   "verdict": "FAIL",
+   "why": "The owner's timing rule changes the risk of a put spread by nothing and of a call spread by 0.6% of width. Whether it pays through a richer credit cannot be answered from history we hold; captured quotes will answer it going forward. A first run with a within-month comparison was biased (a placebo on random-walk prices showed t = -19) and was discarded; see Amendment 2.",
+   "gates": [
+    {
+     "id": "B-put",
+     "test": "Rule B put cost lower than any day by >= 2% of width, t >= 2, both halves",
+     "result": "-0.04%, t -0.3",
+     "pass": false
+    },
+    {
+     "id": "B-call",
+     "test": "Rule B call cost lower than any day by >= 2% of width, t >= 2, both halves",
+     "result": "-0.57%, t -3.9, both halves lower",
+     "pass": false
+    },
+    {
+     "id": "C",
+     "test": "Stock moved alone, sector flat: lower than B by >= 2%, t >= 2, both halves",
+     "result": "put +1.84%, call +2.42% (nil with one-year strikes)",
+     "pass": false
+    },
+    {
+     "id": "D",
+     "test": "Sector moved 1 sigma the same way: lower than B",
+     "result": "put +0.77%, call +0.10%",
+     "pass": false
+    },
+    {
+     "id": "E",
+     "test": "Sector 8% under its 20-session high: lower than B",
+     "result": "sign changes with the strike rule; unverified",
+     "pass": false
+    },
+    {
+     "id": "MOVE",
+     "test": "Market red days cheaper than sector/idiosyncratic ones by >= 2%, t >= 2, both halves",
+     "result": "-1.2%, t -1.3, wrong sign 2014-19",
+     "pass": false
+    },
+    {
+     "id": "NEWS",
+     "test": "News status split where coverage >= 70%",
+     "result": "not tested: no headline history stored",
+     "pass": null
+    },
+    {
+     "id": "FILTER",
+     "test": "A mined filter at t >= 3 (3.5 for a pair), both halves, under both strike rules",
+     "result": "puts: none stands. Calls: 3 related pairs (high beta with RSI high / above the 50-day) save about 2% of width, t -4.3; a lead, not a rule",
+     "pass": null
+    }
+   ]
   }
  ]
 }
