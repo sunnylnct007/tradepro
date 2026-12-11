@@ -42,8 +42,23 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.push:
         from .income_spreads import _publish
-        return _publish(base, token, C.ARTIFACT_UNIVERSE, art, "tradepro-spread-candidates")
+        rc = _publish(base, token, C.ARTIFACT_UNIVERSE, art, "tradepro-spread-candidates")
+        return max(rc, follow_ups())
     return 0
+
+
+def follow_ups() -> int:
+    """Lists that ride on this job's schedule (after the nightly capture). Each
+    is guarded: a failure is NAMED, returns 1, and does not stop the next."""
+    rc = 0
+    for name, module in (("put floors", "tradepro_strategies.cli.put_floors"),):
+        try:
+            import importlib
+            rc = max(rc, int(importlib.import_module(module).main(["--push"]) or 0))
+        except Exception as exc:  # noqa: BLE001
+            print(f"FOLLOW-UP FAILED — {name}: {type(exc).__name__}: {str(exc)[:200]}")
+            rc = 1
+    return rc
 
 
 if __name__ == "__main__":

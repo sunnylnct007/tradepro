@@ -489,6 +489,26 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
         return _err("spread_candidates", str(e)[:200])
 
 
+def put_floors() -> dict:
+    """Floors for every live short put whose life contains an earnings report:
+    the cost of a lower put of the same expiry at two or three strikes, the
+    loss before and after at a −20% and a −35% gap, the cost per dollar of
+    loss removed, what closing outright costs, and a timing status (ready on a
+    green close; do it today inside 10 sessions of the report). Earnings dates
+    say whether they are the calendar's or an estimate. The last published
+    list (built after the nightly capture). Places nothing."""
+    from .. import put_floors as _f
+    try:
+        out = _get(f"/api/today-setups/{_f.ARTIFACT_UNIVERSE}/latest")
+        art = (out or {}).get("artifact") if isinstance(out, dict) else None
+        if not isinstance(art, dict):
+            return _err("put_floors", "no published list yet — it is built by the nightly `spread_candidates` job, after the option capture",
+                        detail=(out or {}).get("error") if isinstance(out, dict) else None)
+        return {"_source": f"api://today-setups/{_f.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True, **art}
+    except Exception as e:  # noqa: BLE001
+        return _err("put_floors", str(e)[:200])
+
+
 def spread_recheck(symbol: str, side: str, expiry: str, short_strike: float, long_strike: float) -> dict:
     """Re-price ONE spread from the candidates list at IBKR's live chain and run
     the list's own rule over it: does it still pass NOW? The list is built once

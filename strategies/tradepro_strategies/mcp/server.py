@@ -560,6 +560,18 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.spread_candidates(symbols or None, max_loss_gbp if max_loss_gbp and max_loss_gbp > 0 else None))
 
     @mcp.tool()
+    @instrumented("put_floors")
+    def put_floors() -> str:
+        """Floors for live short puts that carry an earnings report: for each,
+        2–3 lower puts of the same expiry with cost (ask and mid), max loss
+        before and after, P&L at a −20% and −35% gap, cost per dollar of loss
+        removed, the close-outright cost, and timing (ready on a green close;
+        do it today within 10 sessions of the report). Earnings dates are
+        marked calendar or ESTIMATE. Built nightly after the capture; quotes
+        name their source. Places nothing."""
+        return _json(t.put_floors())
+
+    @mcp.tool()
     @instrumented("spread_recheck")
     def spread_recheck(symbol: str, side: str, expiry: str, short_strike: float, long_strike: float) -> str:
         """Re-price ONE spread from spread_candidates at IBKR's LIVE chain and

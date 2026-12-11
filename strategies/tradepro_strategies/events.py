@@ -88,6 +88,7 @@ class Event:
     scope: str            # MARKET_SYMBOL or the ticker
     source: str
     severity: str = "medium"
+    estimated: bool = False   # no date on the calendar: placed from the last report (see ESTIMATE_GAP_DAYS)
 
     @property
     def label(self) -> str:
@@ -97,13 +98,13 @@ class Event:
         """`DELL earnings 26 Feb` / `FOMC decision 9 Dec` — the phrase a board
         row, a mail line and an MCP answer all use, so they cannot disagree."""
         who = "" if self.scope == MARKET_SYMBOL else f"{self.scope} "
-        return f"{who}{self.label} {self.on.day} {self.on.strftime('%b')}"
+        return f"{who}{self.label} {self.on.day} {self.on.strftime('%b')}" + (" (estimated)" if self.estimated else "")
 
     def to_dict(self) -> dict:
         return {
             "kind": self.kind, "label": self.label, "on": self.on.isoformat(),
             "title": self.title, "scope": self.scope, "source": self.source,
-            "severity": self.severity, "short": self.short(),
+            "severity": self.severity, "short": self.short(), "estimated": self.estimated,
         }
 
 
@@ -245,8 +246,13 @@ def events_between(symbol: str, start: date, end: date, *, api_base: str,
     # 1) Earnings — the symbol's own confirmed prints.
     try:
         from .earnings import _calendar_store_events, _store_is_authoritative
-        data = _calendar_store_events(sym, api_base, timeout=timeout) if fetch is None \
-            else f(f"/api/earnings-calendar/{sym}", {"back": 1, "ahead": max(1, ahead)})
+        # 11 Dec 2026: this read used the store's default 45 days ahead whatever
+        # the window, so a 98-day put was reported with no earnings inside it.
+        # It now asks to the window's end, and far enough back to find the
+        # last report (needed for the estimate below).
+        data = _calendar_store_events(sym, api_base, timeout=timeout, back=ESTIMATE_LOOKBACK_DAYS,
+                                      ahead=max(45, ahead)) if fetch is None \
+            else f(f"/api/earnings-calendar/{sym}", {"back": ESTIMATE_LOOKBACK_DAYS, "ahead": max(1, ahead)})
     except Exception as exc:  # noqa: BLE001 — the gap is recorded, not raised
         log.warning("events: earnings store read failed for %s: %s", sym, exc)
         data = None
@@ -272,6 +278,9 @@ def events_between(symbol: str, start: date, end: date, *, api_base: str,
                     kind="earnings", on=d, scope=sym, severity="high",
                     title=f"{sym} earnings" + (f" ({sess})" if sess else ""),
                     source=str(ev.get("source") or "earnings_calendar")))
+        for e in estimated_prints(sym, data.get("events") or [], start, end):
+            if not any(x.kind == "earnings" and abs((x.on - e.on).days) <= ESTIMATE_NEAR_DAYS for x in w.events):
+                w.events.append(e)
 
     # 2) Symbol‑specific catalysts.
     rows = _catalyst_rows(f, sym, ahead)
@@ -325,6 +334,41 @@ def events_between(symbol: str, start: date, end: date, *, api_base: str,
 
     w.events.sort(key=lambda e: (e.on, 0 if e.severity == "high" else 1, e.kind))
     return w
+
+
+#: The calendar's provider publishes dates a few weeks ahead only. A company
+#: that reports quarterly still reports: a window that runs past the last date
+#: on the calendar gets one ESTIMATED print every 13 weeks after it, labelled
+#: as an estimate. Without this, "no date on the calendar" read as "no
+#: earnings inside" for every long-dated option (11 Dec 2026: seven live puts
+#: of 70–98 days showed none).
+ESTIMATE_GAP_DAYS = 91
+ESTIMATE_LOOKBACK_DAYS = 120
+ESTIMATE_NEAR_DAYS = 30
+
+
+def estimated_prints(sym: str, rows: list[dict], start: date, end: date) -> list[Event]:
+    """Quarterly prints after the latest date the calendar holds for `sym`,
+    inside [start, end]. Nothing for a name with no report on record (a fund,
+    or a name the store does not cover: that is the store's gap, not a print)."""
+    known = []
+    for r in rows:
+        try:
+            known.append(date.fromisoformat(str(r.get("report_date"))[:10]))
+        except (TypeError, ValueError):
+            continue
+    if not known:
+        return []
+    last, out = max(known), []
+    d = last + timedelta(days=ESTIMATE_GAP_DAYS)
+    while d <= end:
+        if d >= start:
+            out.append(Event(kind="earnings", on=d, scope=sym, severity="high", estimated=True,
+                             title=f"{sym} earnings (ESTIMATED: 13 weeks after the {last.isoformat()} report; "
+                                   f"no date on the calendar yet)",
+                             source="estimated_from_last_report"))
+        d += timedelta(days=ESTIMATE_GAP_DAYS)
+    return out
 
 
 #: Two estimates of the SAME print closer than this are one event, not two.

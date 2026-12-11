@@ -242,6 +242,9 @@ JOBS: dict[str, tuple[str, list[str]]] = {
     # Spread candidates (5 Dec 2026): the owner's price rule over every chain
     # the nightly capture stored. Runs after the capture (22:15 UTC + ~40 min).
     "spread_candidates": ("tradepro_strategies.cli.spread_candidates", ["--push"]),
+    # Floors for short puts carrying earnings (11 Dec 2026). Also run by the
+    # spread_candidates job as a follow-up, so it needs no schedule of its own.
+    "put_floors": ("tradepro_strategies.cli.put_floors", ["--push"]),
     # The momentum-rotation paper lane is NOT here: its first Lambda tick read
     # ~180 names' daily history from S3 one object at a time and hit the 900 s
     # ceiling (23 Nov 2026, 22:35 UTC, Status: timeout). It runs as the Fargate
