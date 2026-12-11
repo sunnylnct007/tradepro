@@ -175,3 +175,41 @@ news half was not testable.
 **Variant F** (red in, green out) is defined in
 `CYCLE_AND_SHORT_HOLD_GATES_V1.md`.
 
+
+## Amendment 2 — 10 Dec 2026, AFTER a first run, because the first run's grading was wrong
+
+Stated plainly: this changes the grading after a result had been seen. The
+reason is a placebo, not the result.
+
+**What happened.** The first run compared a variant's trades with the any-day
+trades of the same name **in the same month**. It reported that call spreads
+after a green close add edge (t = −19) and showed a put-side saving at
+t = −13. The same code on simulated random-walk prices, which hold no timing
+effect by construction, reported the same saving (1.7% of width, t = −19).
+Inside one month the red days are the lower closes, measured against a later
+path the other days share; the comparison uses how the month turned out.
+That result is discarded and is not quoted anywhere.
+
+**The grading used instead.** Each trade's cost is taken against its own
+name's all-day mean (so a dearer name still cannot pass for a timing effect).
+The variant's mean and the baseline's mean are then taken over trades, never
+inside a month. t is a delete-one-month jackknife: trades sharing a month are
+one block. Thresholds are unchanged: 2% of width, t of 2 (rule), 3 (single
+filter), 3.5 (pair), lower in both halves, 30 independent trades.
+
+**Placebo, kept as a unit test.** On six random-walk universes the corrected
+grading gives B, C and D differences within ±0.9% of width and t between −2.3
+and +1.9.
+
+**Two limits the placebo exposed, which the result must state:**
+
+1. **Variant E and any market-wide state** (a sector sell-off, a market trend
+   label) is a few episodes repeated across every name. The monthly t
+   overstates the evidence: E reached t = −9 on placebo data. E and
+   market-label cells are reported and marked unverified; they cannot pass.
+2. **Strikes are set in units of the last 20 sessions' volatility.** A
+   condition that selects a volatile stretch moves the strike away from the
+   price and lowers cost by construction. A robustness run with strikes set
+   from 252-session volatility is reported beside the registered run. A
+   result that changes sign between the two is an artefact of the strike
+   rule, and is called that.
