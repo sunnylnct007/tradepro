@@ -34,7 +34,10 @@ FUNDS = frozenset({"SPY", "QQQ", "IWM", "DIA", "SMH", "XLK", "XLE", "XLF", "XLV"
 
 def _two_sided(q: dict) -> bool:
     b, a = q.get("bid"), q.get("ask")
-    return b is not None and a is not None and float(a) > 0 and float(a) >= float(b) >= 0
+    try:
+        return float(a) > 0 and float(a) >= float(b) >= 0      # false for None-as-error below and for NaN
+    except (TypeError, ValueError):
+        return False
 
 
 def _pnl(spot: float, strike: float, premium: float, floor: float | None = None, cost: float = 0.0) -> float:
@@ -131,6 +134,50 @@ def floors_for(put: dict, legs: list[dict], *, close: float, support: float | No
     return out
 
 
+import threading
+
+#: IBKR serves one session: its reads go one at a time, whatever the caller's
+#: threads. After DARK_AFTER session failures in a row the rest of the run goes
+#: straight to the fallback, with the reason on every row — a dark session
+#: costs 25–45 seconds a read, and fifteen of those is the job's time limit.
+_IBKR_LOCK = threading.Lock()
+DARK_AFTER = 2
+_dark = {"fails": 0, "reason": None}
+
+
+def reset_chain_state() -> None:
+    _dark.update(fails=0, reason=None)
+
+
+def read_chain(sym: str, dte: int, right: str, lo: float, hi: float, *, ibkr=None, yahoo=None
+               ) -> tuple[list[dict], str | None, str | None]:
+    """Quotes for one side near `dte`, strikes from `lo` to `hi` (fractions of
+    the last close) → (legs, why nothing, source). IBKR first; Yahoo only when
+    IBKR serves nothing, and then named with IBKR's reason."""
+    from .cli import option_chain_capture as _c
+    ibkr, yahoo = ibkr or _c.capture_symbol_ibkr, yahoo or _c.capture_symbol
+    with _IBKR_LOCK:
+        if _dark["fails"] >= DARK_AFTER:
+            got, reason = [], f"not asked: IBKR was dark on the last {DARK_AFTER} reads of this run ({_dark['reason']})"
+        else:
+            got, why = ibkr(sym, target_dte=max(dte, 1), rights=right, prefer_monthly=False,
+                            wait=lambda s: None, window={right: (lo, hi)}, min_two_sided=2)
+            reason = str(why.get(right) or "no reason given")[:160]
+            if got:
+                _dark.update(fails=0, reason=None)
+            elif _c.session_down(reason):
+                _dark.update(fails=_dark["fails"] + 1, reason=reason[:80])
+    if got:
+        return got, None, "IBKR"
+    try:
+        y, status = yahoo(sym, target_dte=max(dte, 1), rights=right)
+    except Exception as exc:  # noqa: BLE001
+        y, status = [], str(exc)[:80]
+    if y:
+        return y, None, f"YAHOO fallback, delayed quotes (IBKR: {reason})"
+    return [], f"IBKR: {reason}; Yahoo: {status}", None
+
+
 # ── the scan ───────────────────────────────────────────────────────────────
 
 def scan(base: str, token: str, *, rows: list[dict] | None = None, chain: Callable | None = None,
@@ -156,22 +203,10 @@ def scan(base: str, token: str, *, rows: list[dict] | None = None, chain: Callab
         def bars(sym):
             return load_bars(sym, "1d", lookback_days=200, fetched_by=STRATEGY)
     if chain is None:
-        from .cli.option_chain_capture import capture_symbol, capture_symbol_ibkr
+        reset_chain_state()
 
         def chain(sym, dte, lo, hi):
-            """IBKR first; Yahoo only when IBKR serves nothing, and then named with IBKR's reason."""
-            got, why = capture_symbol_ibkr(sym, target_dte=max(dte, 1), rights="P", prefer_monthly=False,
-                                           wait=lambda s: None, window={"P": (lo, hi)}, min_two_sided=2)
-            if got:
-                return got, None, "IBKR"
-            reason = str(why.get("P") or "no reason given")[:160]
-            try:
-                y, status = capture_symbol(sym, target_dte=max(dte, 1), rights="P")
-            except Exception as exc:  # noqa: BLE001
-                y, status = [], str(exc)[:80]
-            if y:
-                return y, None, f"YAHOO fallback, delayed quotes (IBKR: {reason})"
-            return [], f"IBKR: {reason}; Yahoo: {status}", None
+            return read_chain(sym, dte, "P", lo, hi)
 
     out_rows, skipped = [], {"no_earnings_inside": 0, "fund": 0, "already_a_spread": 0, "earnings_not_checked": []}
     for r in rows:

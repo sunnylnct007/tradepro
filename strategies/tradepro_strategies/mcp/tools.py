@@ -489,6 +489,25 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
         return _err("spread_candidates", str(e)[:200])
 
 
+def put_repair() -> dict:
+    """Repair scanner: for every live short put that is underwater, the call
+    credit spreads at the put's expiry whose worst case is covered by the
+    premium the put brought in (best by credit ÷ width, and the smallest max
+    loss), with timing flags (green or red close, near the 20/50-day average,
+    long-term hold, earnings inside) and outcomes at expiry against the put
+    alone. 'none passes' is an answer. The last published list. Places nothing."""
+    from .. import put_repair as _r
+    try:
+        out = _get(f"/api/today-setups/{_r.ARTIFACT_UNIVERSE}/latest")
+        art = (out or {}).get("artifact") if isinstance(out, dict) else None
+        if not isinstance(art, dict):
+            return _err("put_repair", "no published list yet — it is built by the nightly `spread_candidates` job, after the option capture",
+                        detail=(out or {}).get("error") if isinstance(out, dict) else None)
+        return {"_source": f"api://today-setups/{_r.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True, **art}
+    except Exception as e:  # noqa: BLE001
+        return _err("put_repair", str(e)[:200])
+
+
 def put_floors() -> dict:
     """Floors for every live short put whose life contains an earnings report:
     the cost of a lower put of the same expiry at two or three strikes, the

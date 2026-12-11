@@ -560,6 +560,20 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.spread_candidates(symbols or None, max_loss_gbp if max_loss_gbp and max_loss_gbp > 0 else None))
 
     @mcp.tool()
+    @instrumented("put_repair")
+    def put_repair() -> str:
+        """Repair scanner: every UNDERWATER live short put with the call credit
+        spreads (same expiry, short call at or above the put strike and the
+        price) whose max loss is covered by the put's premium — ranked by
+        credit ÷ width, or 'none passes'. Each row: mid and bid/ask credit,
+        max loss, flags (green/red close, near the 20/50-day average,
+        long-term hold, earnings inside), and P&L at expiry at five prices
+        against the put alone. Flags are conditions met, not instructions.
+        Built nightly from the last statement; quotes name their source.
+        Places nothing."""
+        return _json(t.put_repair())
+
+    @mcp.tool()
     @instrumented("put_floors")
     def put_floors() -> str:
         """Floors for live short puts that carry an earnings report: for each,
