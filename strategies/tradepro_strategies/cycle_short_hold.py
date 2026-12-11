@@ -513,8 +513,10 @@ def run(api_base: str, token: str = "") -> dict:
     if hf["pooled_median"] is None or hd["pooled_median"] is None:
         out["error"] = "no captured quotes of the tested shape: the haircut cannot be measured, so nothing was run"
         return out
-    out["test_F"] = run_f(api_base, {k: v["used"] for k, v in hf["names"].items()})
-    out["test_D4"] = run_d4(api_base, {k: v["used"] for k, v in hd["names"].items()}, d_names)
+    # Amendment 2: full measured haircut is graded; half and mid are shown beside it and cannot pass
+    for tag, scale in (("", 1.0), ("_half_haircut", 0.5), ("_mid", 0.0)):
+        out["test_F" + tag] = run_f(api_base, {k: v["used"] * scale for k, v in hf["names"].items()})
+        out["test_D4" + tag] = run_d4(api_base, {k: v["used"] * scale for k, v in hd["names"].items()}, d_names)
     return out
 
 
