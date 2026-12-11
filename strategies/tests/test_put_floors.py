@@ -111,7 +111,11 @@ def test_a_failing_follow_up_is_named_and_returns_1(monkeypatch, capsys):
     def boom(argv):
         raise RuntimeError("chain down")
     monkeypatch.setattr(cli, "main", boom)
+    from tradepro_strategies.cli import put_repair as rep
+    ran = []
+    monkeypatch.setattr(rep, "main", lambda argv: ran.append(argv) or 0)
     assert sc.follow_ups() == 1 and "FOLLOW-UP FAILED — put floors" in capsys.readouterr().out
+    assert ran == [["--push"]]                                  # the other list still ran
     monkeypatch.setattr(cli, "main", lambda argv: 0)
     assert sc.follow_ups() == 0
 
@@ -120,3 +124,23 @@ def test_the_tool_is_registered_and_the_job_exists():
     import lambda_handler as H
     from tradepro_strategies.mcp import tools as t
     assert "put_floors" in H.JOBS and callable(t.put_floors)
+
+
+def test_ibkr_first_yahoo_named_and_a_dark_session_is_not_asked_fifteen_times():
+    asked = []
+
+    def dark(sym, **kw):
+        asked.append(sym)
+        return [], {"P": "IBKR SESSION DOWN: chain error: could not read spot — the stream never warmed"}
+    yq = [{"strike": 90, "bid": 1.0, "ask": 1.2}]
+    F.reset_chain_state()
+    for s in ("A", "B", "C", "D"):
+        legs, why, src = F.read_chain(s, 30, "P", -0.4, 0.0, ibkr=dark, yahoo=lambda sym, **kw: (yq, "ok"))
+        assert legs == yq and src.startswith("YAHOO fallback") and "IBKR" in src
+    assert asked == ["A", "B"] and "not asked: IBKR was dark" in src
+    F.reset_chain_state()
+    ok = [{"strike": 90, "bid": 1.0, "ask": 1.1}]
+    assert F.read_chain("A", 30, "P", -0.4, 0.0, ibkr=lambda sym, **kw: (ok, {}), yahoo=None) == (ok, None, "IBKR")
+    legs, why, src = F.read_chain("A", 30, "P", -0.4, 0.0, ibkr=lambda sym, **kw: ([], {"P": "IBKR quoted both sides on 0 of 9 legs"}),
+                                  yahoo=lambda sym, **kw: ([], "empty"))
+    assert legs == [] and src is None and "Yahoo: empty" in why
