@@ -116,3 +116,12 @@ def test_one_put_that_raises_is_named_on_its_row_and_the_job_and_tool_exist():
     import lambda_handler as H
     from tradepro_strategies.mcp import tools as t
     assert "put_repair" in H.JOBS and callable(t.put_repair)
+
+
+def test_short_calls_already_open_in_the_name_are_shown_on_the_row():
+    calls = [{"symbol": "AAA", "qty": -1, "strike": 105, "long_strike": 110, "expiry": "2027-01-15", "structure": "call_spread"},
+             {"symbol": "AAA", "qty": 1, "strike": 110, "expiry": "2027-01-15", "structure": "long"}]
+    out = R.scan("x", "", rows=[PUT], bars=lambda s: _df(98.5, 97.0), events=lambda s, e: _ev(), holds={}, calls=calls,
+                 chain=lambda s, dte, lo, hi: (_calls(), None, "IBKR"), today=date(2026, 12, 11))
+    r = out["rows"][0]
+    assert r["short_calls_already_open"] == ["1 × 105/110C 2027-01-15 (call_spread)"] and "already open" in r["flags"]["already_has_short_calls"]

@@ -133,7 +133,7 @@ def timing_flags(c, *, held_long_term: bool, cost_basis: float | None, earnings_
 
 def scan(base: str, token: str, *, rows: list[dict] | None = None, chain: Callable | None = None,
          bars: Callable | None = None, events: Callable | None = None, holds: dict | None = None,
-         today: date | None = None) -> dict:
+         calls: list[dict] | None = None, today: date | None = None) -> dict:
     import requests
     today = today or date.today()
     hdr = {"Authorization": f"Bearer {token}"} if token else {}
@@ -142,6 +142,14 @@ def scan(base: str, token: str, *, rows: list[dict] | None = None, chain: Callab
         art = (requests.get(f"{base.rstrip('/')}/api/today-setups/live-book-risk/latest", headers=hdr, timeout=30).json()
                or {}).get("artifact") or {}
         rows, book_as_of = (art.get("put_book") or {}).get("rows") or [], art.get("report_date")
+        calls = art.get("calls") or []
+    # Short calls already open in the name: a repair sold yesterday must not read as a new idea today.
+    have: dict[str, list[str]] = {}
+    for x in calls or []:
+        if float(x.get("qty") or 0) < 0:
+            lg = f"/{x['long_strike']:g}" if x.get("long_strike") else ""
+            have.setdefault(str(x.get("symbol") or "").upper(), []).append(
+                f"{abs(int(x['qty']))} × {x.get('strike'):g}{lg}C {str(x.get('expiry') or '')[:10]} ({x.get('structure')})")
     holds_note = None
     if holds is None:
         try:
@@ -195,6 +203,10 @@ def scan(base: str, token: str, *, rows: list[dict] | None = None, chain: Callab
             earn = [f"NOT CHECKED: {str(exc)[:60]}"]
         basis = holds.get(sym)
         row["flags"] = timing_flags(c, held_long_term=sym in holds, cost_basis=basis, earnings_inside=earn)
+        row["short_calls_already_open"] = have.get(sym, [])
+        if have.get(sym):
+            row["flags"]["already_has_short_calls"] = (f"{len(have[sym])} short call position(s) already open in {sym} at the last "
+                                                       "statement: a further spread adds to them")
         top = max(k, close)
         legs, why_none, source = chain(sym, int(r.get("dte") or (date.fromisoformat(expiry) - today).days),
                                        round(k / close - 1 - 0.02, 4), round(top * (1 + CHAIN_ABOVE) / close - 1, 4))
