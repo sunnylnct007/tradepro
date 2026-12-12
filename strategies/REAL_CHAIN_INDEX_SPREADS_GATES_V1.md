@@ -99,3 +99,18 @@ says how far the 20-year model results can be trusted.
   buying data, not a replacement for it.
 
 Nothing in this file changes after the run. Corrections go in a result file.
+
+## Amendment 1 — 12 Dec 2026, after the download, before any result
+
+The source holds no QQQ quotes (nor IWM or SMH): all 1,244 QQQ requests came
+back empty. It holds SPY from 10 May 2019 (1,050 snapshot dates with quotes),
+DIA, XLK and single stocks. No analysis code had read a quote when this was
+written; only row counts per date were looked at.
+
+- **The verdict is on SPY alone.** P1–P3 and the condor comparison are
+  unchanged and apply to SPY.
+- **XLK and DIA are run as reported side cases, with no verdict weight**:
+  XLK as the nearest listed fund to the Nasdaq side, DIA as a second broad
+  index. They have no volatility index in the model, so they carry no model
+  check. If either disagrees in sign with SPY on P1 or P2, the result says so.
+- QQQ at real prices remains untested.

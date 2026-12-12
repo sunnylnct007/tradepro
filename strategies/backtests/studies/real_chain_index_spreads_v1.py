@@ -184,13 +184,20 @@ def cross_check(q: pd.DataFrame, path: Path) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--chains", default="")
+    ap.add_argument("--symbols", default="SPY,XLK,DIA")
     a = ap.parse_args(argv)
     out = {"gates": "REAL_CHAIN_INDEX_SPREADS_GATES_V1.md", "source": "DoltHub post-no-preference/options"}
-    for sym, vsym in V.PAIRS.items():
+    for sym, vsym in (("SPY", "^VIX"), ("XLK", None), ("DIA", None)):
+        if sym not in a.symbols.split(",") or not (CACHE / f"{sym}.jsonl").exists():
+            continue
         q, px = load_quotes(sym), load_px(sym)
-        vol = V.load_vol(vsym)
-        vol.index = pd.to_datetime([str(x)[:10] for x in vol.index])
-        t, skipped = trades(sym, q, px, vol[~vol.index.duplicated()] / 100.0)
+        if vsym:
+            vol = V.load_vol(vsym)
+            vol.index = pd.to_datetime([str(x)[:10] for x in vol.index])
+            vol = vol[~vol.index.duplicated()] / 100.0
+        else:
+            vol = pd.Series(dtype=float)
+        t, skipped = trades(sym, q, px, vol)
         mid = t.date.min() + (t.date.max() - t.date.min()) / 2
         h1, h2 = t[t.date < mid], t[t.date >= mid]
         res = {"snapshots": int(q.date.nunique()), "first": str(q.date.min().date()), "last": str(q.date.max().date()),
@@ -203,10 +210,11 @@ def main(argv=None) -> int:
         both["d"] = both.condor_pnl - both.put_pnl
         res["condor_minus_put"] = {"n": len(both), "all": pct(both.d.mean()), "t_monthly_block": month_t(both, "d"),
                                    "first_half": pct(both[both.date < mid].d.mean()), "second_half": pct(both[both.date >= mid].d.mean())}
-        mc = t.dropna(subset=["put_model_skew"])
-        res["model_check_real_mid_over_model"] = {int(y): round(float(g.put_mid.mean() / g.put_model_skew.mean()), 2)
-                                                  for y, g in mc.groupby(mc.date.dt.year)}
-        res["model_check_real_mid_over_model"]["all"] = round(float(mc.put_mid.mean() / mc.put_model_skew.mean()), 2) if len(mc) else None
+        mc = t.dropna(subset=["put_model_skew"]) if "put_model_skew" in t.columns else t.iloc[0:0]
+        if len(mc):
+            res["model_check_real_mid_over_model"] = {int(y): round(float(g.put_mid.mean() / g.put_model_skew.mean()), 2)
+                                                      for y, g in mc.groupby(mc.date.dt.year)}
+            res["model_check_real_mid_over_model"]["all"] = round(float(mc.put_mid.mean() / mc.put_model_skew.mean()), 2)
         res["skew_points_long_minus_short_iv"] = {int(y): round(100 * float((g.put_iv_long - g.put_iv_short).median()), 2)
                                                   for y, g in t.groupby(t.date.dt.year)}
         f = Path(a.chains) / f"chain_{sym}.json" if a.chains else None
