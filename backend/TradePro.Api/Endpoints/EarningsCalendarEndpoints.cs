@@ -29,11 +29,27 @@ public static class EarningsCalendarEndpoints
             var a = ahead is > 0 and <= 4000 ? ahead.Value : 45;
             await using var conn = await db.OpenConnectionAsync();
             var rows = (await conn.QueryAsync(@"
-                SELECT report_date, session, source, uploaded_at
-                FROM earnings_calendar
-                WHERE symbol = @sym
-                  AND report_date BETWEEN CURRENT_DATE - @b AND CURRENT_DATE + @a
-                ORDER BY report_date ASC;",
+                SELECT e.report_date, e.session, e.source, e.uploaded_at
+                FROM earnings_calendar e
+                WHERE e.symbol = @sym
+                  AND e.report_date BETWEEN CURRENT_DATE - @b AND CURRENT_DATE + @a
+                  -- A MOVED DATE LEAVES ITS OLD ROW BEHIND (12 Dec 2026). The key is
+                  -- (symbol, report_date), so when the feed moved MU from 15 Dec to
+                  -- 17 Dec both rows were served; every reader that wants ONE
+                  -- upcoming print saw two and gave up. An upcoming row is dropped
+                  -- when another upcoming row within 21 days (the same quarter) was
+                  -- uploaded more than a day later: the harvest refreshes the rows
+                  -- it still believes, so the one left un-refreshed is the old date.
+                  -- Past rows are never dropped: after a report the feed emits
+                  -- estimates, and those must not displace the real print.
+                  AND NOT (e.report_date >= CURRENT_DATE AND EXISTS (
+                        SELECT 1 FROM earnings_calendar n
+                        WHERE n.symbol = e.symbol
+                          AND n.report_date <> e.report_date
+                          AND n.report_date >= CURRENT_DATE
+                          AND ABS(n.report_date - e.report_date) <= 21
+                          AND n.uploaded_at > e.uploaded_at + INTERVAL '1 day'))
+                ORDER BY e.report_date ASC;",
                 new { sym, b, a })).AsList();
             var coverage = await conn.QuerySingleAsync(@"
                 SELECT COUNT(*)::int AS total_rows,
