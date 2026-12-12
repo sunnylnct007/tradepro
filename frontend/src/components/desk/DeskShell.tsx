@@ -320,9 +320,89 @@ function TopBar({ onSelectSymbol }: { onSelectSymbol?: (symbol: string) => void 
             broker's value (different currencies can't be blended), so a lone
             top-bar number reads like a portfolio total and misleads. The
             per-broker KPI strip in the work-area shows each account honestly. */}
+        <IbkrSessionControl />
         <AccountChip />
       </div>
     </header>
+  );
+}
+
+/**
+ * IBKR connection state and the pause switch, on every screen.
+ *
+ * IBKR allows one session per username. While TradePro holds it, a login to
+ * the IBKR portal has no trading or market-data permissions; pausing releases
+ * it. The switch was on the Harvest screen until that screen was retired, then
+ * only inside the Options desk banner, where it could not be found on
+ * 12 Dec 2026 when it was needed.
+ */
+function IbkrSessionControl() {
+  const [paused, setPaused] = useState<boolean | null>(null);
+  const [st, setSt] = useState<Awaited<ReturnType<typeof api.ibkrSessionStatus>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const mobile = useIsMobile();
+
+  const refresh = () => {
+    api.ibkrPauseState().then((p) => setPaused(!!p.paused)).catch(() => setPaused(null));
+    api.ibkrSessionStatus().then(setSt).catch(() => setSt(null));
+  };
+  useEffect(() => {
+    refresh();
+    const id = window.setInterval(refresh, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const toggle = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (paused) await api.ibkrResume();
+      else await api.ibkrPause("portal login");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+
+  if (st && !st.enabled) return null;
+  const unknown = paused === null || st === null;
+  const failing = !paused && !!st && !st.authenticated;
+  const tone = paused ? "var(--warn, #facc15)" : unknown ? "var(--text-dim)" : failing ? "var(--down, #ef4444)" : "var(--up, #22c55e)";
+  const label = paused ? "IBKR paused" : unknown ? "IBKR: state unknown" : failing ? "IBKR not signed in" : "IBKR connected";
+  const next = st?.nextAuthAttemptAtUtc ? new Date(st.nextAuthAttemptAtUtc).toLocaleTimeString() : null;
+  const detail = err
+    ? `The request failed: ${err}`
+    : paused
+      ? "TradePro is making no IBKR calls. The IBKR portal has the session. Resume when you have logged out."
+      : failing
+        ? `Last sign-in failed: ${st?.lastAuthFailure ?? st?.error ?? "no reason recorded"}`
+          + (st?.consecutiveAuthFailures ? ` (${st.consecutiveAuthFailures} in a row)` : "")
+          + (next ? `. Next attempt ${next}.` : "")
+        : unknown
+          ? "The server did not answer the status request."
+          : "TradePro holds the IBKR session. Pause before logging in to the IBKR portal.";
+
+  return (
+    <div title={detail} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, minWidth: 0 }}>
+      <span style={{ fontSize: 11, fontWeight: 700, color: tone, whiteSpace: "nowrap" }}>
+        ●{mobile ? "" : ` ${label}`}
+      </span>
+      <button
+        onClick={toggle}
+        disabled={busy || paused === null}
+        style={{
+          fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 6,
+          cursor: busy ? "wait" : "pointer", whiteSpace: "nowrap",
+          border: `1px solid ${SEP}`, background: "#0a0e17", color: "var(--text)",
+          opacity: busy || paused === null ? 0.6 : 1,
+        }}
+      >
+        {busy ? "…" : paused ? "Resume IBKR" : "Pause IBKR"}
+      </button>
+    </div>
   );
 }
 
