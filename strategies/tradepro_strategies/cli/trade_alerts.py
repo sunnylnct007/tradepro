@@ -404,6 +404,101 @@ def _close_paper(base: str, headers: dict, order: dict, price: float) -> bool:
         return False
 
 
+def _decoded(v):
+    """settings-kv values arrive as an object or as a JSON string of one."""
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            return None
+    return v if isinstance(v, dict) else None
+
+
+def owner_levels_step(base: str, token: str | None, *, dry_run: bool = False, now=None,
+                      kv_get=None, kv_put=None, quotes_for=None, send=None, publish=None) -> dict:
+    """The owner's stored price levels: email ONCE when one is reached.
+
+    Separate from the paper-signal events below on purpose: those are judged
+    on the last settled close of positions the strategies opened; these are
+    the owner's own levels on any name, judged on the price now, in the
+    regular session only. Nothing is placed or closed.
+
+    A level is marked fired only after the email went, and the stored
+    document is read again just before the write, so a level the owner set
+    while this run was working is not overwritten.
+    """
+    from .. import price_levels as PL
+    if kv_get is None:
+        from ..income_spreads import _kv_get
+        kv_get = lambda k: _kv_get(base, token, k)  # noqa: E731
+    doc = _decoded(kv_get(PL.KEY)) or {}
+    live = PL.active(doc)
+    out = {"active": len(live), "fired": [], "checked": False, "board_published": False}
+    if not PL.regular_session(now):
+        out["note"] = "outside the US regular session — levels are judged on regular-session prices only"
+        return out
+    quotes = {}
+    if live:
+        qf = quotes_for or (lambda syms: PL.quotes_for(syms, base=base, token=token))
+        quotes = qf(sorted({v["symbol"] for v in live.values()}))
+        out["checked"] = True
+        out["no_quote"] = sorted({v["symbol"] for v in live.values()} - set(quotes))
+        events = PL.evaluate(doc, quotes, now=now)
+        for e in events:
+            print(f"  LEVEL: {e['text']}")
+        if events and not dry_run:
+            subj = "[LEVEL] " + ", ".join(f"{e['symbol']} {e['op']} {e['level']:g}" for e in events)[:90]
+            text = "\n".join(["TradePro price levels", "",
+                              "A level you stored has been reached. Nothing has been placed or closed.", ""]
+                             + [f"  {e['text']}" for e in events]
+                             + ["", "Each level alerts once. Set another with set_owner_input(field='price_level', ...)."])
+            sent = False
+            try:
+                if send is None:
+                    from .email_digest import resolve_smtp_creds, send_email
+                    send = lambda subject, body: send_email(SimpleNamespace(  # noqa: E731
+                        subject=subject, text_body=body, pdf_bytes=None,
+                        html_body="<pre style=\"font-family:monospace\">" + body.replace("<", "&lt;") + "</pre>"),
+                        resolve_smtp_creds())
+                send(subj, text)
+                sent = True
+            except Exception as exc:  # noqa: BLE001 — not marked, so the next run tries again
+                log.warning("price-level email failed (will retry next run): %s", exc)
+            try:
+                from ..run_log import log_run
+                log_run("trade-alerts", "owner-levels", "ok" if sent else "fail",
+                        error=None if sent else "send failed", summary=f"{len(events)} level(s) reached")
+            except Exception:  # noqa: BLE001
+                pass
+            if sent:
+                fresh = _decoded(kv_get(PL.KEY)) or doc
+                doc = PL.mark_fired(fresh, events, now=now)
+                if kv_put is None:
+                    import requests
+                    r = requests.put(f"{base.rstrip('/')}/api/settings-kv/{PL.KEY}", headers=_kv_headers(token),
+                                     json=doc, timeout=20)
+                    r.raise_for_status()
+                else:
+                    kv_put(PL.KEY, doc)
+                out["fired"] = [e["id"] for e in events]
+    # The board for the desk: hourly (the :07 run) and whenever a level fired.
+    import datetime as _d
+    minute = (now or _d.datetime.now(_d.timezone.utc)).minute
+    if not dry_run and (out["fired"] or minute < 15):
+        try:
+            rg = _decoded(kv_get("risk_guardrails")) or {}
+            wto = rg.get("want_to_own") or {}
+            art = PL.board(doc, want_to_own=sorted(wto) if isinstance(wto, (dict, list)) else [], quotes=quotes, now=now)
+            if publish is None:
+                from .income_spreads import _publish
+                publish = lambda a: _publish(base, token, PL.BOARD_UNIVERSE, a, "trade_alerts")  # noqa: E731
+            publish(art)
+            out["board_published"] = True
+        except Exception as exc:  # noqa: BLE001 — the alert matters more than the board
+            log.warning("levels board not published: %s", str(exc)[:160])
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="tradepro-trade-alerts")
     ap.add_argument("--dry-run", action="store_true", help="print, send nothing, remember nothing")
@@ -412,6 +507,17 @@ def main() -> int:
 
     from .push_to_api import load_credentials
     base, token = load_credentials()
+    try:
+        lv = owner_levels_step(base, token, dry_run=args.dry_run)
+        print(f"owner price levels: {lv['active']} active, {len(lv['fired'])} reached"
+              + (f" — {lv['note']}" if lv.get("note") else ""))
+    except Exception as exc:  # noqa: BLE001 — must not stop the position watcher below
+        log.warning("owner price levels step failed: %s", str(exc)[:200])
+        try:
+            from ..run_log import log_run
+            log_run("trade-alerts", "owner-levels", "fail", error=str(exc)[:200], summary="step raised")
+        except Exception:  # noqa: BLE001
+            pass
     events = check(base, token)
 
     if not events:

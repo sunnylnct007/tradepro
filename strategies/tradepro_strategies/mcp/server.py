@@ -645,10 +645,37 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         (an object of any of expectancy_multiple 1–5, min_credit_share 0–0.5,
         min_credit_usd 0–20, max_loss_gbp 100–20000: the owner's "makes money
         on average" rule that spread_check grades on). A reason is required.
+        price_level (value 'SKHY >= 137' or 'SNOW <= 250' to store an alert
+        level, 'CANCEL <id>' to cancel one; the reason is the note the alert
+        email carries, e.g. 'close the 160 put when green').
         Display-only / advisory inputs: the put book, cash calendar, stress
         test and spread_check read them; nothing that places an order does. Dated and
-        audit-logged; takes effect at the next live-risk publish."""
+        audit-logged; takes effect at the next live-risk publish (a price
+        level: at the watcher's next 15-minute check)."""
         return _json(t.set_owner_input(field, value, reason, contract))
+
+    @mcp.tool()
+    @instrumented("price_levels")
+    def price_levels() -> str:
+        """The owner's stored price levels: active, recently reached and
+        cancelled, with the note each carries. A watcher checks them every 15
+        minutes in the US regular session and emails once when one is reached.
+        Alerts on the owner's own levels, not signals; nothing is placed.
+        Set one with set_owner_input(field='price_level', value='SKHY >= 137',
+        reason='what it is for'). Read-only."""
+        return _json(t.price_levels())
+
+    @mcp.tool()
+    @instrumented("levels_board")
+    def levels_board(symbols: str = "") -> str:
+        """Technical FACTS for the names the owner watches: trend description,
+        distance to the 20-, 50- and 200-day averages, RSI(14), the day's move
+        against the sector fund, the price now, and each stored price level
+        with how far away it is. Names: those with a level, the want-to-own
+        list, plus any in `symbols` (comma-separated). Not buy signals: no
+        technical entry rule has passed a pre-registered test here (see
+        get_research_studies). Computed on demand; read-only."""
+        return _json(t.levels_board(symbols))
 
     @mcp.tool()
     @instrumented("daily_pack")
