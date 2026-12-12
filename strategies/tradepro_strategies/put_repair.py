@@ -34,6 +34,41 @@ def _q(x: dict) -> tuple[float, float] | None:
     return float(b), float(a)
 
 
+MIN_SHARES_HELD = 100   # one contract's worth: fewer shares cannot be called away
+
+
+def holds_from_statement(positions: list[dict]) -> dict[str, float]:
+    """Share positions of at least one contract's worth → {symbol: cost basis a share}."""
+    out: dict[str, float] = {}
+    for p in positions or []:
+        try:
+            if not str(p.get("assetCategory") or "").upper().startswith("ST"):
+                continue
+            qty, basis = float(p.get("quantity") or 0), float(p.get("costBasisPrice") or 0)
+        except (TypeError, ValueError):
+            continue
+        if qty >= MIN_SHARES_HELD and basis > 0:
+            out[str(p.get("symbol") or "").upper()] = basis
+    return out
+
+
+def statement_holds(base: str, token: str) -> tuple[dict[str, float], str]:
+    """Cost bases from the IBKR statement, with the note the list carries."""
+    import requests
+    try:
+        r = requests.get(f"{base.rstrip('/')}/api/integrations/ibkr/flex/positions",
+                         headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=90)
+        rows = (r.json() or {}).get("positions") or [] if r.status_code == 200 else []
+        holds = holds_from_statement(rows)
+    except Exception as exc:  # noqa: BLE001
+        return {}, f"share cost bases NOT READ from the statement ({str(exc)[:60]}): rule 1 not applied"
+    if not holds:
+        return {}, f"no share position of {MIN_SHARES_HELD}+ in the statement and {HOLDS_KEY} is not set: rule 1 not applied"
+    as_of = max((str(p.get("reportDate") or "")[:10] for p in rows), default="")
+    return holds, (f"rule 1 uses the cost basis of the {len(holds)} share positions in the IBKR statement"
+                   f"{' of ' + as_of if as_of else ''}; set {HOLDS_KEY} to override")
+
+
 def underwater(put: dict, close: float | None) -> tuple[bool, str]:
     k, prem, mark = float(put["strike"]), put.get("premium_received"), put.get("mark")
     if close is not None and close < k:
@@ -160,7 +195,9 @@ def scan(base: str, token: str, *, rows: list[dict] | None = None, chain: Callab
         except Exception as exc:  # noqa: BLE001
             holds, holds_note = {}, f"long-term-hold list NOT READ ({str(exc)[:60]}): rule 1 not applied"
         if not holds and not holds_note:
-            holds_note = f"long-term-hold list is not set (settings key {HOLDS_KEY}): rule 1 not applied to any name"
+            # The statement already carries the cost basis of every share
+            # position, so an unset list is no reason to skip rule 1.
+            holds, holds_note = statement_holds(base, token)
     if chain is None:
         from .put_floors import read_chain, reset_chain_state
         reset_chain_state()

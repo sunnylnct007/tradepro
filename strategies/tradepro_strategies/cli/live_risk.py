@@ -1193,7 +1193,35 @@ def main() -> int:
         print(f"  daily pack pushed: HTTP {r3.status_code}")
     except Exception as exc:  # noqa: BLE001 — named, and the book push above stands
         print(f"  PACK      not built: {str(exc)[:160]}")
+    if resp.status_code == 200:
+        _refresh_lists_on_a_new_book(art, base, H)
     return 0 if resp.status_code == 200 else 1
+
+
+def lists_are_behind(book_date: str | None, list_book_date: str | None) -> bool:
+    """Do the repair and floor lists describe an older statement than the book
+    just published? Unknown on either side counts as behind: rebuild."""
+    return not book_date or not list_book_date or str(list_book_date)[:10] < str(book_date)[:10]
+
+
+def _refresh_lists_on_a_new_book(art: dict, base: str, H: dict) -> None:
+    """The repair and floor lists ride the 23:15 UTC job, but a day's statement
+    only arrives overnight: on 11 Dec 2026 they were built on the 10 Dec book
+    and stayed that way until the next night. Rebuild them when this lane
+    publishes a newer book. Guarded: a failure is named and never fails the
+    book's own publish."""
+    try:
+        book = str((art.get("artifact") or {}).get("report_date") or "")[:10]
+        r = requests.get(f"{base.rstrip('/')}/api/today-setups/put_repair/latest", headers=H, timeout=(5, 30))
+        have = ((r.json() or {}).get("artifact") or {}).get("live_book_as_of") if r.status_code == 200 else None
+        if not lists_are_behind(book, have):
+            print(f"  LISTS     repair and floor lists already on the {book} book")
+            return
+        from .spread_candidates import follow_ups
+        rc = follow_ups()
+        print(f"  LISTS     repair and floor lists rebuilt on the {book} book (was {have}); rc {rc}")
+    except Exception as exc:  # noqa: BLE001
+        print(f"  LISTS     NOT rebuilt: {type(exc).__name__}: {str(exc)[:160]}")
 
 
 if __name__ == "__main__":

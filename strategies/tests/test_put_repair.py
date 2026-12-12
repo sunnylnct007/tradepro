@@ -125,3 +125,20 @@ def test_short_calls_already_open_in_the_name_are_shown_on_the_row():
                  chain=lambda s, dte, lo, hi: (_calls(), None, "IBKR"), today=date(2026, 12, 11))
     r = out["rows"][0]
     assert r["short_calls_already_open"] == ["1 × 105/110C 2027-01-15 (call_spread)"] and "already open" in r["flags"]["already_has_short_calls"]
+
+
+def test_cost_bases_come_from_the_statements_share_positions():
+    from tradepro_strategies import put_repair as R
+    rows = [{"assetCategory": "STK", "symbol": "aaa", "quantity": "300", "costBasisPrice": "41.5"},
+            {"assetCategory": "STK", "symbol": "BBB", "quantity": "50", "costBasisPrice": "10"},     # under a contract
+            {"assetCategory": "OPT", "symbol": "AAA 270115P00040000", "quantity": "-1", "costBasisPrice": "2"},
+            {"assetCategory": "STK", "symbol": "CCC", "quantity": "-200", "costBasisPrice": "9"},    # short shares
+            {"assetCategory": "STK", "symbol": "DDD", "quantity": "100", "costBasisPrice": None}]
+    assert R.holds_from_statement(rows) == {"AAA": 41.5}
+
+
+def test_the_lists_rebuild_only_when_the_book_is_newer():
+    from tradepro_strategies.cli.live_risk import lists_are_behind
+    assert lists_are_behind("2026-12-11", "2026-12-10")
+    assert not lists_are_behind("2026-12-11", "2026-12-11")
+    assert lists_are_behind("2026-12-11", None) and lists_are_behind(None, "2026-12-11")
