@@ -201,6 +201,15 @@ export const api = {
       `/api/integrations/ibkr/pause${reason ? `?reason=${encodeURIComponent(reason)}` : ""}`, {}),
   ibkrResume: () =>
     post<{ paused: boolean; note: string }, Record<string, never>>("/api/integrations/ibkr/resume", {}),
+  /** The IBKR sign-in as the server last saw it, including what the last
+   * failed attempt said and when the next one runs. */
+  ibkrSessionStatus: () =>
+    get<{
+      enabled: boolean; authenticated: boolean; mode?: string | null;
+      lastAuthFailure?: string | null; lastAuthFailureAtUtc?: string | null;
+      consecutiveAuthFailures?: number; nextAuthAttemptAtUtc?: string | null;
+      error?: string | null;
+    }>("/api/integrations/ibkr/status"),
   watchlists: () => get<{ names: string[] }>("/api/watchlists/"),
   searchInstruments: (q: string, limit = 10) =>
     get<InstrumentSearchResponse>("/api/instruments/search", { q, limit }),

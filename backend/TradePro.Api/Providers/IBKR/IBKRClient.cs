@@ -191,7 +191,10 @@ public sealed class IBKRClient
             if (_session.IsValid && _session.IserverReady) return;
             if (!_session.MayAttemptAuth)
                 throw new InvalidOperationException(
-                    "IBKR auth backing off after a recent failure (cooldown) — not re-authing yet");
+                    BackingOffPrefix
+                    + $" — {_session.ConsecutiveFailures} failed sign-in(s) in a row; next attempt at "
+                    + $"{_session.NextAuthAttemptAtUtc:HH:mm:ss} UTC. Last failure: "
+                    + (_session.LastFailureReason ?? "not recorded"));
 
             // ── 1. OAuth2 token via client-assertion JWT ──
             // Endpoint per the Postman collection: {oauth2Url}/api/v1/token,
@@ -474,6 +477,23 @@ public sealed class IBKRClient
             _log.LogInformation("IBKR session established ({Label}, account {Acct}, accountSelected={Sel})",
                 _options.BrokerLabel, _options.AccountId, LastAccountSelectOk);
         }
+        catch (Exception ex) when (ex is not OperationCanceledException
+                                   && !ex.Message.StartsWith(BackingOffPrefix, StringComparison.Ordinal))
+        {
+            // Keep what the bring-up said where /status can read it. A network
+            // error never reached a RecordFailure site, so count it here.
+            if (ex is HttpRequestException) _session.RecordFailure();
+            _session.NoteFailureReason(ex.Message);
+            // Do not leave a half-open session at IBKR. Step 2 (sso-sessions)
+            // creates a login for this username that IBKR keeps for up to a day,
+            // and step 4 asks to take the trading session from any other login
+            // (compete = true). Until 12 Dec 2026 a bring-up that failed after
+            // step 2 simply returned, so every retry left one more login behind:
+            // about 180 in three hours, while the owner's own portal login
+            // reported "you may be logged in on another platform".
+            await LogoutHalfOpenAsync();
+            throw;
+        }
         finally
         {
             _session.Lock.Release();
@@ -512,6 +532,21 @@ public sealed class IBKRClient
         {
             _session.Clear();
         }
+    }
+
+    /// <summary>Best-effort logout of a login that never became a working
+    /// session, then forget its tokens. Never throws.</summary>
+    private async Task LogoutHalfOpenAsync()
+    {
+        if (_session.AccessToken is null) { _session.Clear(); return; }
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var req = BuildAuthed(HttpMethod.Post, "v1/api/logout");
+            using var _ = await _http.SendAsync(req, cts.Token);
+        }
+        catch (Exception ex) { _log.LogDebug(ex, "IBKR logout of a half-open session failed (ignored)"); }
+        finally { _session.Clear(); }
     }
 
     /// <summary>POST /v1/api/logout — closes the brokerage session.</summary>
@@ -1161,6 +1196,11 @@ public sealed class IBKRClient
     public bool? LastCompeting => _session.LastCompeting;   // read-through: singleton cache, see IBKRSessionCache
     public bool? LastConnected => _session.LastConnected;   // read-through: singleton cache, see IBKRSessionCache
     public string? LastAuthStatusRaw => _session.LastAuthStatusRaw;   // read-through: singleton cache, see IBKRSessionCache
+    public string? LastAuthFailure => _session.LastFailureReason;
+    public DateTime? LastAuthFailureAtUtc => _session.LastFailureAtUtc;
+    public int ConsecutiveAuthFailures => _session.ConsecutiveFailures;
+    public DateTime? NextAuthAttemptAtUtc => _session.NextAuthAttemptAtUtc;
+    internal const string BackingOffPrefix = "IBKR auth backing off after a recent failure (cooldown)";
 
     /// <summary>Did POST /iserver/account bind this session to our account?
     /// null = not yet attempted. When false, /iserver/account/orders and
