@@ -484,6 +484,14 @@ public sealed class IBKRClient
             // error never reached a RecordFailure site, so count it here.
             if (ex is HttpRequestException) _session.RecordFailure();
             _session.NoteFailureReason(ex.Message);
+            // Do not leave a half-open session at IBKR. Step 2 (sso-sessions)
+            // creates a login for this username that IBKR keeps for up to a day,
+            // and step 4 asks to take the trading session from any other login
+            // (compete = true). Until 12 Dec 2026 a bring-up that failed after
+            // step 2 simply returned, so every retry left one more login behind:
+            // about 180 in three hours, while the owner's own portal login
+            // reported "you may be logged in on another platform".
+            await LogoutHalfOpenAsync();
             throw;
         }
         finally
@@ -524,6 +532,21 @@ public sealed class IBKRClient
         {
             _session.Clear();
         }
+    }
+
+    /// <summary>Best-effort logout of a login that never became a working
+    /// session, then forget its tokens. Never throws.</summary>
+    private async Task LogoutHalfOpenAsync()
+    {
+        if (_session.AccessToken is null) { _session.Clear(); return; }
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var req = BuildAuthed(HttpMethod.Post, "v1/api/logout");
+            using var _ = await _http.SendAsync(req, cts.Token);
+        }
+        catch (Exception ex) { _log.LogDebug(ex, "IBKR logout of a half-open session failed (ignored)"); }
+        finally { _session.Clear(); }
     }
 
     /// <summary>POST /v1/api/logout — closes the brokerage session.</summary>
