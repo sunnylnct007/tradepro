@@ -214,8 +214,8 @@ def run(names: list[Name], spy: pd.DataFrame, sectors: dict, earn: dict, label: 
 
     def vs_spy(t):
         v = t[t.entry >= VERDICT_FROM]
-        s = np.array([spy_c[x] / spy_o[e] - 1 for e, x in zip(v.entry, v.exit)])
-        return round(100 * float((v.ret.to_numpy() - s).mean()), 2) if len(v) else None
+        s = np.array([spy_c.get(x, np.nan) / spy_o.get(e, np.nan) - 1 for e, x in zip(v.entry, v.exit)])
+        return round(100 * float(np.nanmean(v.ret.to_numpy() - s)), 2) if len(v) else None
 
     for key, t in (("test6", t6), ("test6a_spy_filter", t6a)):
         out[key] = {**halves(t), "vs_null": vs_null(t), "mean_less_spy_pct": vs_spy(t)}
