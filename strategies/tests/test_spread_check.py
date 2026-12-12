@@ -230,3 +230,40 @@ def test_the_chain_reader_returns_the_price_with_its_field(monkeypatch):
     monkeypatch.setattr(requests, "get", lambda *a, **k: R())
     legs, note, live = S._chain("http://x", "t", "QQQ", "2027-01-15", "P")
     assert live == (634.1, "last") and note == "live" and len(legs) == 1
+
+
+def test_a_dark_ibkr_chain_falls_back_to_yahoo_and_says_so(monkeypatch):
+    import requests
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"error": "the stream never warmed", "legs": [{"strike": 600, "bid": None, "ask": None}]}
+
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R())
+    monkeypatch.setattr(S, "_yahoo_legs", lambda sym, d, right: [{"strike": 600.0, "bid": 1.0, "ask": 1.3, "delta": None}])
+    legs, note, live = S._chain("http://x", "t", "QQQ", "2027-01-15", "P")
+    assert len(legs) == 1 and note.startswith("YAHOO fallback, delayed quotes") and "never warmed" in note
+
+    monkeypatch.setattr(S, "_yahoo_legs", lambda sym, d, right: [])
+    legs, note, live = S._chain("http://x", "t", "QQQ", "2027-01-15", "P")
+    assert legs == [] and "never warmed" in note and "YAHOO" not in note
+
+
+def test_yahoo_legs_refuse_another_expiry_and_one_sided_quotes():
+    from datetime import date
+    rows = [{"expiry": "2027-01-15", "right": "P", "strike": 600.0, "bid": 1.0, "ask": 1.3},
+            {"expiry": "2027-01-22", "right": "P", "strike": 590.0, "bid": 1.0, "ask": 1.3},   # another expiry
+            {"expiry": "2027-01-15", "right": "P", "strike": 580.0, "bid": None, "ask": 0.9},  # one-sided
+            {"expiry": "2027-01-15", "right": "P", "strike": 570.0, "bid": float("nan"), "ask": 0.9},
+            {"expiry": "2027-01-15", "right": "C", "strike": 700.0, "bid": 1.0, "ask": 1.3}]   # other side
+    got = S._yahoo_legs("QQQ", date(2027, 1, 15), "P", fetch=lambda sym, **k: (rows, "ok"))
+    assert [x["strike"] for x in got] == [600.0]
+    assert S._yahoo_legs("QQQ", date(2027, 1, 15), "P", fetch=lambda sym, **k: 1 / 0) == []
+
+
+def test_the_live_block_carries_each_legs_bid_and_ask_and_no_red_day_condition():
+    r = _live_case(live_spot=None, session="open")
+    assert set(r["live"]["short_leg"]) == {"strike", "bid", "ask"} and r["live"]["long_leg"]["ask"] is not None
+    assert "red-day rule was tested and dropped" in r["rule"]["timing"]

@@ -27,10 +27,10 @@ What it does
               3. max loss per spread ≤ `max_loss_gbp` (£3,000).
             The numbers live in settings-kv `spread_rule` (owner input
             `spread_rule` over MCP). Anything else is FAIL, with reasons.
-            Shown, not graded: the owner's timing rule (open at the close of
-            a red day holding support; close at 50% of max profit or into the
-            next strong green day) and the one-semis-spread limit, which the
-            income scan's book checks enforce.
+            No entry-day condition: the red-day timing rule was tested and
+            dropped (RED_GREEN_TIMING_V1; owner ruling 11 Dec 2026). Shown,
+            not graded: the one-semis-spread limit, which the income scan's
+            book checks enforce.
 
 Honest limits, stated on every reply:
   * bars only — no option prices before today; early exits (take-profit,
@@ -43,7 +43,7 @@ Honest limits, stated on every reply:
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
@@ -55,8 +55,9 @@ RULE_DEFAULTS: dict[str, float] = {
     "min_credit_usd": 1.00,       # ... and ≥ $1.00 a share
     "max_loss_gbp": 3000.0,       # per spread
 }
-TIMING_NOTE = ("owner timing rule (shown, not graded): open at the close of a red day with the stock "
-               "holding support; close at 50% of max profit or into the next strong green day")
+TIMING_NOTE = ("no entry-day condition: the red-day rule was tested and dropped (RED_GREEN_TIMING_V1, "
+               "10 Dec 2026: cost after a red close 11.31% of width against 11.33% on any day), so the "
+               "price rule alone decides (owner ruling, 11 Dec 2026)")
 
 
 def rule_from_kv(kv: dict | None) -> tuple[dict[str, float], str]:
@@ -302,6 +303,8 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
                        "breakeven_at_expiry": round(short_strike - mid_credit if right == "P"
                                                     else short_strike + mid_credit, 2),
                        "max_loss_per_spread": round((width - mid_credit) * 100, 2),
+                       "short_leg": {"strike": float(short_strike), "bid": sh["bid"], "ask": sh["ask"]},
+                       "long_leg": {"strike": float(long_strike), "bid": lg["bid"], "ask": lg["ask"]},
                        "source": note}
         if full.get("n"):
             e = ctw - full["avg_loss_share_of_width"]
@@ -406,4 +409,33 @@ def _chain(base: str, token: str, sym: str, expiry: str, right: str
     legs = [{"strike": x.get("strike"), "bid": x.get("bid"), "ask": x.get("ask"), "delta": x.get("delta")}
             for x in (j.get("legs") or [])]
     quoted = [x for x in legs if x["bid"] is not None and x["ask"] is not None]
-    return quoted, (str(j.get("error") or "") or ("live" if quoted else "cold quotes — market closed or cache cold")), live
+    if quoted:
+        return quoted, (str(j.get("error") or "") or "live"), live
+    reason = str(j.get("error") or "") or "cold quotes — market closed or cache cold"
+    # IBKR served nothing for this expiry (11 Dec 2026: the session was dark for
+    # most of a trading day and every check came back unpriced). Yahoo's delayed
+    # chain for the SAME expiry is the fallback, and the source line says so.
+    y = _yahoo_legs(sym, d, right)
+    if y:
+        return y, f"YAHOO fallback, delayed quotes (IBKR: {reason[:160]})", live
+    return [], reason, live
+
+
+def _yahoo_legs(sym: str, expiry: date, right: str, fetch: Callable | None = None) -> list[dict]:
+    """Two-sided Yahoo legs for exactly `expiry`, or nothing. Yahoo serves the
+    expiry nearest a target, so a different one is refused, never substituted."""
+    if fetch is None:
+        from .cli.option_chain_capture import capture_symbol as fetch
+    try:
+        rows, _ = fetch(sym, target_dte=max((expiry - date.today()).days, 1), rights=right)
+    except Exception:  # noqa: BLE001 — a failed fallback is no fallback
+        return []
+    out = []
+    for x in rows or []:
+        b, a = x.get("bid"), x.get("ask")
+        if str(x.get("expiry"))[:10] != expiry.isoformat() or x.get("right") != right:
+            continue
+        if b is None or a is None or b != b or a != a or a <= 0 or a < b:
+            continue
+        out.append({"strike": x.get("strike"), "bid": float(b), "ask": float(a), "delta": x.get("delta")})
+    return out
