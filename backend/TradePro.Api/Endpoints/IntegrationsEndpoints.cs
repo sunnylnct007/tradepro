@@ -809,13 +809,16 @@ public static class IntegrationsEndpoints
         // never exposed it.
         app.MapGet("/integrations/ibkr/price-history", async (
             string symbol, string? period, string? bar, string? startTime,
+            long? conid, string? barType, string? exchange,
             TradePro.Api.Providers.IBKR.IBKRClient ibkr, HttpContext http, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(symbol))
                 return Results.BadRequest(new { error = "symbol is required" });
             var p = string.IsNullOrWhiteSpace(period) ? "1y" : period;
             var b = string.IsNullOrWhiteSpace(bar) ? "1d" : bar;
-            var r = await ibkr.GetPriceHistoryAsync(symbol, p, b, ct, startTime);
+            // conid = one known contract (an option leg); symbol is then a label.
+            // barType = Last | Bid | Ask | Midpoint.
+            var r = await ibkr.GetPriceHistoryAsync(symbol, p, b, ct, startTime, conid, barType, exchange);
             if (r.Error is not null || r.Bars.Count == 0)
             {
                 // 429 is IBKR's pacing limit, not a broken upstream: say so, so

@@ -743,8 +743,12 @@ public sealed class IBKRClient
     /// </summary>
     public async Task<IBKRHistoryResult> GetPriceHistoryAsync(
         string symbol, string period, string bar, CancellationToken ct = default,
-        string? startTime = null)
+        string? startTime = null, long? contractId = null, string? barType = null, string? exchange = null)
     {
+        // contractId (12 Dec 2026): history for ONE known contract, an option
+        // leg included. IBKR serves bars for any LISTED contract, so a leg's
+        // price path can be read back after the fact instead of photographed
+        // nightly. barType = Last | Bid | Ask | Midpoint (IBKR's default: Last).
         if (!_options.IsEnabled)
             return new IBKRHistoryResult(Array.Empty<IBKRBar>(), null, "IBKR disabled", 0);
         var sym = (symbol ?? string.Empty).Trim().ToUpperInvariant();
@@ -754,7 +758,11 @@ public sealed class IBKRClient
         {
             // 1) symbol → conid (cached; secdef/search best-first STK on miss).
             long conid;
-            if (_conidCache.TryGetValue($"{sym}|STK", out var cached))
+            if (contractId is > 0)
+            {
+                conid = contractId.Value;
+            }
+            else if (_conidCache.TryGetValue($"{sym}|STK", out var cached))
             {
                 conid = cached;
             }
@@ -792,7 +800,9 @@ public sealed class IBKRClient
                 : $"&startTime={Uri.EscapeDataString(startTime)}";
             var histPath =
                 $"v1/api/iserver/marketdata/history?conid={conid}&period={Uri.EscapeDataString(period)}"
-                + $"&bar={Uri.EscapeDataString(bar)}&outsideRth=false{startParam}";
+                + $"&bar={Uri.EscapeDataString(bar)}&outsideRth=false{startParam}"
+                + (string.IsNullOrWhiteSpace(barType) ? string.Empty : $"&barType={Uri.EscapeDataString(barType)}")
+                + (string.IsNullOrWhiteSpace(exchange) ? string.Empty : $"&exchange={Uri.EscapeDataString(exchange)}");
 
             const int maxAttempts = 3;
             var retryBudget = TimeSpan.FromSeconds(25);
