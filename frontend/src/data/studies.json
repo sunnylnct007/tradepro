@@ -1260,6 +1260,39 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "index_spread_yield_early_close_v1",
+   "date": "2026-12-12",
+   "title": "Index credit spreads: does a Treasury-yield filter change the risk (real data), and does closing when little profit is left beat holding (model)?",
+   "gatesFile": "strategies/INDEX_SPREAD_YIELD_AND_EARLY_CLOSE_GATES_V1.md",
+   "gatesCommit": "4c411bee",
+   "resultFile": "strategies/INDEX_SPREAD_YIELD_AND_EARLY_CLOSE_V1_RESULT.md",
+   "question": "SPY and QQQ, 2007-2026, 0.20-delta put spreads and 0.15-delta call spreads 2.5% wide, 21-30 days. (2) REAL: is the cost at expiry different after the 10-year yield moved more than 25bp in 20 sessions, or with the curve inverted? (3) MODEL: does closing when the profit left is under 15% of the risk left beat holding?",
+   "prediction": "Recorded before the run: no yield condition counts (the other agent's rough check found correlation +0.10). Early close is a model result: a clear failure is believable, a narrow pass is not.",
+   "headline": "Yield filter: no condition reaches t 2.5; the put-side gap after rising yields is all 2022 and reverses without it. Early close: the rule fires on 96% of trades within 3 sessions and loses 4.7-5.4% of width against holding. Model check on 28 captured days: real put credits 0.72-0.83 of the model, real call credits 0.15-0.35.",
+   "verdict": "FAIL",
+   "why": "Yield moves do not change spread risk outside 2022. The early-close rule as written triggers almost at entry for a spread sold for 14% of width. The model check is the finding that matters: the model has no call skew and too little put skew, so call-spread and condor results on it are unusable and the 5 Dec index put-spread result is not proven.",
+   "gates": [
+    {
+     "id": "Y",
+     "test": "REAL: cost differs by 2 points, year-block |t| >= 2.5, both halves, and without 2022, on SPY and QQQ",
+     "result": "0 of 6; best: calls after falling yields, t 1.9 / 1.4",
+     "pass": false
+    },
+    {
+     "id": "E",
+     "test": "MODEL: early close beats holding by 2% of width, monthly t >= 2.5, both halves, worst year no deeper",
+     "result": "puts -5.4% (SPY), -4.7% (QQQ); calls -8.7%, -6.8%",
+     "pass": false
+    },
+    {
+     "id": "CHECK",
+     "test": "Not graded: real captured credit against the model, same strikes",
+     "result": "puts 0.72 (SPY), 0.83 (QQQ); calls 0.15, 0.35; 28 days",
+     "pass": null
+    }
+   ]
   }
  ]
 }
