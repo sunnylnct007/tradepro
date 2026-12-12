@@ -267,3 +267,39 @@ def test_the_live_block_carries_each_legs_bid_and_ask_and_no_red_day_condition()
     r = _live_case(live_spot=None, session="open")
     assert set(r["live"]["short_leg"]) == {"strike", "bid", "ask"} and r["live"]["long_leg"]["ask"] is not None
     assert "red-day rule was tested and dropped" in r["rule"]["timing"]
+
+
+def test_the_chain_read_asks_for_the_window_that_holds_the_spread(monkeypatch):
+    import requests
+    seen = {}
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"spot": 642.0, "spotSource": "last",
+                    "legs": [{"strike": 560, "bid": 1.0, "ask": 1.2}, {"strike": 550, "bid": 0.7, "ask": 0.9}]}
+
+    def get(url, params=None, **k):
+        seen.update(params)
+        return R()
+
+    monkeypatch.setattr(requests, "get", get)
+    legs, note, _ = S._chain("http://x", "t", "QQQ", "2027-01-15", "P", strikes=(560.0, 550.0), ref=640.0)
+    assert note == "live" and len(legs) == 2
+    assert seen["minPct"] == round(550 / 640 - 1 - 0.02, 4) and seen["maxPct"] == round(560 / 640 - 1 + 0.02, 4)
+
+
+def test_quoted_legs_that_miss_the_spread_go_to_yahoo_and_name_the_missing_strike(monkeypatch):
+    import requests
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"legs": [{"strike": 640, "bid": 9.0, "ask": 9.2}]}
+
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R())
+    monkeypatch.setattr(S, "_yahoo_legs", lambda sym, d, right: [{"strike": 560.0, "bid": 1.0, "ask": 1.2, "delta": None}])
+    legs, note, _ = S._chain("http://x", "t", "QQQ", "2027-01-15", "P", strikes=(560.0, 550.0), ref=640.0)
+    assert note.startswith("YAHOO fallback") and "not strike(s) 560, 550" in note and legs[0]["strike"] == 560.0
