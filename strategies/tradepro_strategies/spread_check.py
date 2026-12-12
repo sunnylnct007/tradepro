@@ -245,7 +245,8 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
     settled, settled_as_of = float(c[-1]), str(bars.index[-1])[:10]
     # the live legs come first: the same call carries the stock's live price
     if legs is None:
-        legs, note, got = _chain(base, token, sym, expiry, right)
+        legs, note, got = _chain(base, token, sym, expiry, right,
+                                 strikes=(float(short_strike), float(long_strike)), ref=settled)
         live_spot = live_spot or got
     else:
         note = "injected"
@@ -391,17 +392,29 @@ def cross_checks(live: dict, width: float, full: dict, similar: dict, multiple: 
     return views
 
 
-def _chain(base: str, token: str, sym: str, expiry: str, right: str
+WINDOW_PAD = 0.02   # the strike window asked of IBKR: the two strikes, 2% of the price either side
+
+
+def _chain(base: str, token: str, sym: str, expiry: str, right: str,
+           strikes: tuple[float, ...] = (), ref: float | None = None
            ) -> tuple[list[dict], str, tuple[float, str] | None]:
     """Live legs for one expiry and side, through the API's IBKR chain route
-    (the income engine's reader, generalised to calls)."""
+    (the income engine's reader, generalised to calls).
+
+    `strikes` and `ref` (the last close) ask IBKR for the window that HOLDS the
+    spread. Without them the route returns the strikes nearest the price, and a
+    spread 8% out of the money came back "legs not quoted" in a healthy session
+    (12 Dec 2026: QQQ returned 625–660 for a 560/550 spread)."""
     import requests
     h = {"Authorization": f"Bearer {token}"} if token else {}
     d = date.fromisoformat(expiry)
+    params = {"month": d.strftime("%b%y").upper(), "right": right, "maxStrikes": 40,
+              "expiry": d.strftime("%Y%m%d")}
+    if strikes and ref and ref > 0:
+        params.update(minPct=round(min(strikes) / ref - 1 - WINDOW_PAD, 4),
+                      maxPct=round(max(strikes) / ref - 1 + WINDOW_PAD, 4))
     try:
-        r = requests.get(f"{base.rstrip('/')}/api/ibkr/chain/{sym}",
-                         params={"month": d.strftime("%b%y").upper(), "right": right, "maxStrikes": 40,
-                                 "expiry": d.strftime("%Y%m%d")}, headers=h, timeout=120)
+        r = requests.get(f"{base.rstrip('/')}/api/ibkr/chain/{sym}", params=params, headers=h, timeout=120)
         j = r.json() if r.status_code == 200 else {}
     except Exception as exc:  # noqa: BLE001
         return [], str(exc)[:120], None
@@ -409,16 +422,20 @@ def _chain(base: str, token: str, sym: str, expiry: str, right: str
     legs = [{"strike": x.get("strike"), "bid": x.get("bid"), "ask": x.get("ask"), "delta": x.get("delta")}
             for x in (j.get("legs") or [])]
     quoted = [x for x in legs if x["bid"] is not None and x["ask"] is not None]
-    if quoted:
+    have = {float(x["strike"]) for x in quoted if x.get("strike") is not None}
+    if quoted and all(float(k) in have for k in strikes):
         return quoted, (str(j.get("error") or "") or "live"), live
-    reason = str(j.get("error") or "") or "cold quotes — market closed or cache cold"
+    reason = str(j.get("error") or "") or (
+        f"IBKR quoted {len(quoted)} legs but not strike(s) "
+        f"{', '.join(f'{k:g}' for k in strikes if float(k) not in have)}" if quoted
+        else "cold quotes — market closed or cache cold")
     # IBKR served nothing for this expiry (11 Dec 2026: the session was dark for
     # most of a trading day and every check came back unpriced). Yahoo's delayed
     # chain for the SAME expiry is the fallback, and the source line says so.
     y = _yahoo_legs(sym, d, right)
     if y:
         return y, f"YAHOO fallback, delayed quotes (IBKR: {reason[:160]})", live
-    return [], reason, live
+    return quoted, reason, live
 
 
 def _yahoo_legs(sym: str, expiry: date, right: str, fetch: Callable | None = None) -> list[dict]:
