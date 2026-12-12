@@ -1293,6 +1293,57 @@
      "pass": null
     }
    ]
+  },
+  {
+   "id": "trend_allocation_v1",
+   "date": "2026-12-12",
+   "title": "Monthly trend allocation across SPY, QQQ, TLT and GLD (cash in SHY) against holding SPY, 2005-2026",
+   "gatesFile": "strategies/TREND_ALLOCATION_GATES_V1.md",
+   "gatesCommit": "d31dd076",
+   "resultFile": "strategies/TREND_ALLOCATION_V1_RESULT.md",
+   "question": "Hold 25% of each asset while it is above its 10-month average, else cash (and the same weighted by inverse volatility). Does it beat SPY's Sharpe by 0.20 in the full period and each half, halve the worst fall, stay within 3 points of return, and survive removing 2008 or 2022?",
+   "prediction": "Owner's spec quoted two first passes: worst fall -11% to -13% against SPY -47% to -51%, giving up 1.7-2.3 points a year. Limits recorded before the run: four or five crises; gold's 2025-26 run flatters any rule holding it.",
+   "headline": "Trend rule 7.86% a year, Sharpe 0.71, worst fall -14.6%; SPY 10.53%, 0.50, -55.2%. Second-half Sharpe margin is 0.07 and with 2008 removed the rule is level with SPY (0.78 vs 0.80). Holding the four assets equally with no trend rule made 10.31% at Sharpe 0.76 with a -26.8% worst fall.",
+   "verdict": "FAIL",
+   "why": "The rule halves the drawdown and passes on return, lookback sensitivity and costs, but its Sharpe advantage comes from 2008. Most of the improvement over SPY comes from owning bonds and gold beside equities, not from the trend signal, and without gold the second half trails SPY. 14 variants and 2 benchmarks run, all reported.",
+   "gates": [
+    {
+     "id": "G1",
+     "test": "Sharpe >= SPY + 0.20, full and each half",
+     "result": "B10 0.71 vs 0.50; halves 0.63 vs 0.32 and 0.79 vs 0.72",
+     "pass": false
+    },
+    {
+     "id": "G2",
+     "test": "Worst drawdown <= half of SPY's",
+     "result": "-14.6% vs -55.2%",
+     "pass": true
+    },
+    {
+     "id": "G3",
+     "test": "Yearly return within 3 points of SPY",
+     "result": "7.86% vs 10.53%",
+     "pass": true
+    },
+    {
+     "id": "G4",
+     "test": "With 2008, and with 2022, removed: return > 0 and Sharpe above SPY's",
+     "result": "without 2008: 0.78 vs 0.80",
+     "pass": false
+    },
+    {
+     "id": "G5",
+     "test": "G1 (full), G2, G3 hold at 6, 8 and 12 months",
+     "result": "all three hold",
+     "pass": true
+    },
+    {
+     "id": "G6",
+     "test": "Costs move the yearly return by under 0.3 points",
+     "result": "0.19",
+     "pass": true
+    }
+   ]
   }
  ]
 }
