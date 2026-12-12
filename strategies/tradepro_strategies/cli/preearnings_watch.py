@@ -326,6 +326,9 @@ def source_mix_note(mix: dict | None) -> str:
     return f"{head}: " + " · ".join(parts)
 
 
+NO_PRINT_DATE = "9999-12-31"   # the sentinel callers pass when no single print is confirmed
+
+
 def _options_context(base, token, sym, print_date, as_of=None):
     """§13/§7: how the market is PLACING it — context, never direction.
 
@@ -439,10 +442,18 @@ def _options_context(base, token, sym, print_date, as_of=None):
         term = []
         for e in exps:
             mv = straddle_move(e)
-            term.append({"expiry": e, "crosses_print": e >= print_date,
+            # None, not False, when no print date is confirmed: the caller
+            # passes the far-future sentinel then, and every expiry used to
+            # read "crosses_print: false" as if it had been checked.
+            term.append({"expiry": e,
+                         "crosses_print": (e >= print_date) if print_date < NO_PRINT_DATE else None,
                          "atm_iv": atm_iv(e),
                          "implied_move_pct": (round(100 * mv, 2) if mv else None)})
         return {
+            "print_date": print_date if print_date < NO_PRINT_DATE else None,
+            "print_date_note": (None if print_date < NO_PRINT_DATE else
+                                "no single upcoming earnings date is confirmed for this symbol, so "
+                                "crosses_print is unknown (null) on every expiry"),
             "term_structure": term,
             "implied_daily_move_pct": implied_daily,
             "implied_daily_source": implied_daily_src,
