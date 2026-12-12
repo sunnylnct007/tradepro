@@ -1,0 +1,279 @@
+{
+ "gates": "REAL_CHAIN_INDEX_SPREADS_GATES_V1.md",
+ "source": "DoltHub post-no-preference/options",
+ "SPY": {
+  "snapshots": 1050,
+  "first": "2019-05-10",
+  "last": "2026-12-11",
+  "trades": 961,
+  "skipped": {
+   "no_expiry": 0,
+   "no_put_legs": 29,
+   "put_credit_not_positive": 2,
+   "not_expired_yet": 11,
+   "no_spot": 49
+  },
+  "half_split": "2023-02-11",
+  "put": {
+   "all": {
+    "n": 959,
+    "mean_pnl_pct_of_width": 0.83,
+    "win_pct": 87.6,
+    "t_monthly_block": 0.44,
+    "worst_year": [
+     2022,
+     -7.54
+    ],
+    "by_year": {
+     "2019": 9.36,
+     "2020": 1.78,
+     "2021": 6.47,
+     "2022": -7.54,
+     "2023": 3.07,
+     "2024": 1.48,
+     "2025": 0.85,
+     "2026": 0.04
+    },
+    "credit_bid_ask_pct_of_width": 10.62,
+    "credit_mid_pct_of_width": 11.0,
+    "cost_at_expiry_pct_of_width": 9.57,
+    "full_loss_pct": 6.2,
+    "credit_over_cost_bid_ask": 1.11,
+    "credit_over_cost_mid": 1.15,
+    "mean_short_delta": -0.198,
+    "mean_width_pct_of_spot": 2.14
+   },
+   "first_half": {
+    "n": 417,
+    "mean_pnl_pct_of_width": 0.14,
+    "win_pct": 86.1,
+    "t_monthly_block": 0.13,
+    "worst_year": [
+     2022,
+     -7.54
+    ],
+    "by_year": {
+     "2019": 9.36,
+     "2020": 1.78,
+     "2021": 6.47,
+     "2022": -7.54,
+     "2023": 2.26
+    },
+    "credit_bid_ask_pct_of_width": 11.32,
+    "credit_mid_pct_of_width": 11.88,
+    "cost_at_expiry_pct_of_width": 10.96,
+    "full_loss_pct": 8.2,
+    "credit_over_cost_bid_ask": 1.03,
+    "credit_over_cost_mid": 1.08,
+    "mean_short_delta": -0.2,
+    "mean_width_pct_of_spot": 2.19
+   },
+   "second_half": {
+    "n": 542,
+    "mean_pnl_pct_of_width": 1.36,
+    "win_pct": 88.7,
+    "t_monthly_block": 0.33,
+    "worst_year": [
+     2026,
+     0.04
+    ],
+    "by_year": {
+     "2023": 3.16,
+     "2024": 1.48,
+     "2025": 0.85,
+     "2026": 0.04
+    },
+    "credit_bid_ask_pct_of_width": 10.08,
+    "credit_mid_pct_of_width": 10.31,
+    "cost_at_expiry_pct_of_width": 8.5,
+    "full_loss_pct": 4.6,
+    "credit_over_cost_bid_ask": 1.19,
+    "credit_over_cost_mid": 1.21,
+    "mean_short_delta": -0.197,
+    "mean_width_pct_of_spot": 2.11
+   }
+  },
+  "call": {
+   "all": {
+    "n": 810,
+    "mean_pnl_pct_of_width": -1.82,
+    "win_pct": 83.7,
+    "t_monthly_block": -0.96,
+    "worst_year": [
+     2020,
+     -6.39
+    ],
+    "by_year": {
+     "2020": -6.39,
+     "2021": -3.53,
+     "2022": 1.55,
+     "2023": -1.55,
+     "2024": -3.6,
+     "2025": 1.04,
+     "2026": -2.66
+    },
+    "credit_bid_ask_pct_of_width": 9.4,
+    "credit_mid_pct_of_width": 9.69,
+    "cost_at_expiry_pct_of_width": 10.99,
+    "full_loss_pct": 5.2,
+    "credit_over_cost_bid_ask": 0.86,
+    "credit_over_cost_mid": 0.88,
+    "mean_short_delta": 0.144,
+    "mean_width_pct_of_spot": 2.1
+   },
+   "first_half": {
+    "n": 349,
+    "mean_pnl_pct_of_width": -1.94,
+    "win_pct": 83.4,
+    "t_monthly_block": -0.68,
+    "worst_year": [
+     2020,
+     -6.39
+    ],
+    "by_year": {
+     "2020": -6.39,
+     "2021": -3.53,
+     "2022": 1.55,
+     "2023": 4.19
+    },
+    "credit_bid_ask_pct_of_width": 10.51,
+    "credit_mid_pct_of_width": 10.96,
+    "cost_at_expiry_pct_of_width": 12.22,
+    "full_loss_pct": 7.2,
+    "credit_over_cost_bid_ask": 0.86,
+    "credit_over_cost_mid": 0.9,
+    "mean_short_delta": 0.149,
+    "mean_width_pct_of_spot": 2.07
+   },
+   "second_half": {
+    "n": 461,
+    "mean_pnl_pct_of_width": -1.73,
+    "win_pct": 83.9,
+    "t_monthly_block": -0.57,
+    "worst_year": [
+     2024,
+     -3.6
+    ],
+    "by_year": {
+     "2023": -2.38,
+     "2024": -3.6,
+     "2025": 1.04,
+     "2026": -2.66
+    },
+    "credit_bid_ask_pct_of_width": 8.56,
+    "credit_mid_pct_of_width": 8.73,
+    "cost_at_expiry_pct_of_width": 10.06,
+    "full_loss_pct": 3.7,
+    "credit_over_cost_bid_ask": 0.85,
+    "credit_over_cost_mid": 0.87,
+    "mean_short_delta": 0.141,
+    "mean_width_pct_of_spot": 2.12
+   }
+  },
+  "condor": {
+   "all": {
+    "n": 808,
+    "mean_pnl_pct_of_width": -0.43,
+    "win_pct": 74.0,
+    "t_monthly_block": -0.3,
+    "worst_year": [
+     2022,
+     -5.69
+    ],
+    "by_year": {
+     "2020": 3.16,
+     "2021": 1.2,
+     "2022": -5.69,
+     "2023": 1.14,
+     "2024": -0.01,
+     "2025": 2.13,
+     "2026": -3.28
+    }
+   },
+   "first_half": {
+    "n": 348,
+    "mean_pnl_pct_of_width": -0.84,
+    "win_pct": 73.0,
+    "t_monthly_block": -0.52,
+    "worst_year": [
+     2022,
+     -5.69
+    ],
+    "by_year": {
+     "2020": 3.16,
+     "2021": 1.2,
+     "2022": -5.69,
+     "2023": 6.17
+    }
+   },
+   "second_half": {
+    "n": 460,
+    "mean_pnl_pct_of_width": -0.11,
+    "win_pct": 74.8,
+    "t_monthly_block": 0.12,
+    "worst_year": [
+     2026,
+     -3.28
+    ],
+    "by_year": {
+     "2023": 0.41,
+     "2024": -0.01,
+     "2025": 2.13,
+     "2026": -3.28
+    }
+   }
+  },
+  "put_account_vs_index": {
+   "cycles": 84,
+   "from": "2019-05-10",
+   "to": "2026-11-30",
+   "spread_account_yearly_pct": -10.74,
+   "spread_account_worst_drawdown_pct": -99.6,
+   "index_yearly_pct": 14.8,
+   "index_worst_drawdown_pct": -33.7
+  },
+  "condor_account_vs_index": {
+   "cycles": 80,
+   "from": "2020-01-10",
+   "to": "2026-12-11",
+   "spread_account_yearly_pct": -58.48,
+   "spread_account_worst_drawdown_pct": -100.0,
+   "index_yearly_pct": 13.36,
+   "index_worst_drawdown_pct": -33.7
+  },
+  "condor_minus_put": {
+   "n": 808,
+   "all": -2.0,
+   "t_monthly_block": -1.07,
+   "first_half": -2.13,
+   "second_half": -1.9
+  },
+  "model_check_real_mid_over_model": {
+   "2019": 0.93,
+   "2020": 0.86,
+   "2021": 0.72,
+   "2022": 0.91,
+   "2023": 0.79,
+   "2024": 0.69,
+   "2025": 0.74,
+   "2026": 0.72,
+   "all": 0.78
+  },
+  "skew_points_long_minus_short_iv": {
+   "2019": 2.69,
+   "2020": 2.22,
+   "2021": 2.56,
+   "2022": 1.4,
+   "2023": 1.82,
+   "2024": 1.9,
+   "2025": 2.1,
+   "2026": 2.14
+  },
+  "source_cross_check": {
+   "matched_quotes": 23,
+   "days": 3,
+   "median_abs_gap_pct_of_mid": 0.0,
+   "median_signed_gap_pct_of_mid": 0.0
+  }
+ }
+}

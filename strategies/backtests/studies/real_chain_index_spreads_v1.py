@@ -181,6 +181,33 @@ def cross_check(q: pd.DataFrame, path: Path) -> dict:
             "median_signed_gap_pct_of_mid": pct(((md - mt) / mt).median(), 1)}
 
 
+def price_rule(sym: str, vsym: str, t: pd.DataFrame, mid) -> dict:
+    """Amendment 2: take the trade only when credit >= 1.5x the historical break-even."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import index_spread_yield_early_close_v1 as Y
+    from tradepro_strategies.daily_bars import load_bars
+    hist = Y.trades(V.frame(load_bars(sym, "1d"), V.load_vol(vsym)))[["date", "cost_put"]].sort_values("date")
+    hist["be"] = hist["cost_put"].expanding().mean()
+    hist["known_from"] = hist["date"] + pd.Timedelta(days=75)       # expiry (<=30d) + 45 days
+    s = t.dropna(subset=["put_pnl"]).sort_values("date")
+    s = pd.merge_asof(s, hist[["known_from", "be"]].sort_values("known_from"), left_on="date", right_on="known_from")
+    s["ratio"] = s["put_nat"] / s["be"]
+    out = {"historical_break_even_pct_of_width": [pct(s.be.min()), pct(s.be.max())]}
+    for label, m in (("taken_at_1.5x", s.ratio >= 1.5), ("rejected_at_1.5x", s.ratio < 1.5),
+                     ("taken_at_1.25x", s.ratio >= 1.25), ("rejected_at_1.25x", s.ratio < 1.25)):
+        g = s[m]
+        out[label] = {"n": len(g)} if not len(g) else {
+            "n": len(g), "share_of_entries_pct": pct(len(g) / len(s), 1),
+            "mean_pnl_pct_of_width": pct(g.put_pnl.mean()), "win_pct": pct((g.put_pnl > 0).mean(), 1),
+            "t_monthly_block": month_t(g, "put_pnl"),
+            "first_half": [int((g.date < mid).sum()), pct(g[g.date < mid].put_pnl.mean())],
+            "second_half": [int((g.date >= mid).sum()), pct(g[g.date >= mid].put_pnl.mean())],
+            "credit_pct_of_width": pct(g.put_nat.mean()), "cost_pct_of_width": pct(g.put_cost.mean()),
+            "by_year": {int(y): [len(x), pct(x.put_pnl.mean())] for y, x in g.groupby(g.date.dt.year)}}
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--chains", default="")
@@ -217,6 +244,8 @@ def main(argv=None) -> int:
             res["model_check_real_mid_over_model"]["all"] = round(float(mc.put_mid.mean() / mc.put_model_skew.mean()), 2)
         res["skew_points_long_minus_short_iv"] = {int(y): round(100 * float((g.put_iv_long - g.put_iv_short).median()), 2)
                                                   for y, g in t.groupby(t.date.dt.year)}
+        if vsym:
+            res["price_rule_R1"] = price_rule(sym, vsym, t, mid)
         f = Path(a.chains) / f"chain_{sym}.json" if a.chains else None
         if f and f.exists():
             res["source_cross_check"] = cross_check(q, f)

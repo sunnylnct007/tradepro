@@ -114,3 +114,24 @@ written; only row counts per date were looked at.
   index. They have no volatility index in the model, so they carry no model
   check. If either disagrees in sign with SPY on P1 or P2, the result says so.
 - QQQ at real prices remains untested.
+
+## Amendment 2 — 12 Dec 2026, AFTER the SPY result for P1–P3 was seen
+
+Stated plainly: this is added after a result. P1 as registered grades the
+average of every entry. The owner's price rule is a filter: take the trade
+only when the credit is at least 1.5 times the historical break-even. P1
+does not test that, and the unconditional result (which stands as run) does
+not answer it. The rule is the owner's and its 1.5 threshold is not tuned
+here.
+
+**Rule as tested (R1).** For each snapshot date, the historical break-even
+is the mean cost at expiry of the same structure (0.20-delta put spread,
+2.5% wide, 21–30 days) over every entry from 2007 whose expiry was at least
+45 days before the snapshot date, taken from daily closes (the REAL cost
+series of INDEX_SPREAD_YIELD_AND_EARLY_CLOSE_V1). The trade is taken when
+the bid/ask credit is at least 1.5 times that figure.
+
+**R1 passes** if the trades it takes have a mean P&L above zero after costs
+with a monthly-block t of 2 or more, positive in each half, on at least 100
+trades. Also reported: the trades the rule rejects, and the same split at
+1.25 times, as a shape check with no verdict.
