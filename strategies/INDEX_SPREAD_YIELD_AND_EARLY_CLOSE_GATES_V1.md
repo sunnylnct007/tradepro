@@ -91,3 +91,22 @@ a gross error.
 - Entries overlap heavily. Blocks (year, month) are used for every t.
 
 Nothing in this file changes after the run. Corrections go in a result file.
+
+## Amendment 1 — 12 Dec 2026, after the placebo, before any real data
+
+The placebo did not meet its registered limit. On 16 random-walk paths priced
+at their true volatility, closing early showed +0.87% of width over holding
+before costs on put spreads (standard error 0.22) and +0.54% on call spreads
+(0.31), where the true difference is zero. One 20-year path alone varies by
+about ±0.9 (puts) and ±1.2 (calls).
+
+Cause: the model counts calendar days to expiry while prices move on trading
+days, so close to expiry the model prices the spread a little too cheaply and
+the rule buys it back at that price. The pricing is left as it is, because it
+is the pricing of every earlier index study, and the bar is raised instead:
+
+- item 3 passes only if the early-close rule beats holding by **at least 2%
+  of width per trade after costs**, on top of the three registered checks.
+  A difference under 2% is reported as "inside the model's own error".
+
+Item 2 is unaffected: it is graded on real closes only.
