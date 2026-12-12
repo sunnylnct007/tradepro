@@ -1176,6 +1176,90 @@
      "pass": null
     }
    ]
+  },
+  {
+   "id": "swing_rule_tests_v1",
+   "date": "2026-12-12",
+   "title": "Three swing rules on point-in-time S&P 500 members: buy the pullback to the 50-day average, sell strength and buy back at the 20-day average, short rallies in a downtrend",
+   "gatesFile": "strategies/SWING_RULE_TESTS_GATES_V1.md",
+   "gatesCommit": "c8b0c599",
+   "resultFile": "strategies/SWING_RULE_TESTS_V1_RESULT.md",
+   "question": "On S&P 500 members as they were on each day, entries 2016-2026, daily closes, 0.05% a side: does each rule clear its bar, and does the pullback trigger add anything over buying the same names on any uptrend day?",
+   "prediction": "Recorded before the run: every swing study so far that looked good on its own return had the same return on any day in a rising market; earlier short studies all failed. The other agent's +4% on six names was hand-picked winners.",
+   "headline": "Pullback buy +0.62% a trade (bar +1.5%); any uptrend day +0.47%; the trigger adds +0.19% (t 0.6) and trails SPY by 0.34%. Sell-strength +0.06% (t 0.1). Downtrend short -0.87% (t -2.9).",
+   "verdict": "FAIL",
+   "why": "The pullback rule earns what an uptrend earns. On today's survivor list it shows +0.82% and any uptrend day shows +0.99%, which is where the hand-picked +4% came from. A placebo on random-walk prices was run first and exposed two biased measures, corrected before any real data (Amendment 1). No scanner or alerts are built.",
+   "gates": [
+    {
+     "id": "T6",
+     "test": "Mean above +1.5% a trade, positive in both halves, positive in 8 of 11 years",
+     "result": "+0.62%; halves +0.92% / +0.39%; 8 of 11",
+     "pass": false
+    },
+    {
+     "id": "T6-null",
+     "test": "Beats any-uptrend-day entry on the same names by 0.5% a trade, t >= 2, both halves",
+     "result": "+0.19%, t 0.6; second half -0.05%",
+     "pass": false
+    },
+    {
+     "id": "T6a",
+     "test": "Same bar with SPY above its 20-week average",
+     "result": "+0.73%",
+     "pass": false
+    },
+    {
+     "id": "T6c",
+     "test": "Put spread at the 50-day average costs less than the same strike distance on any uptrend day",
+     "result": "41.5% of width against 39.2%: no difference",
+     "pass": false
+    },
+    {
+     "id": "T7",
+     "test": "Keep only if mean above +1%, t >= 2, both halves",
+     "result": "+0.06%, t 0.1; second half -0.25%",
+     "pass": false
+    },
+    {
+     "id": "T8",
+     "test": "Mean above +1.0%, t >= 2, both halves",
+     "result": "-0.87%, t -2.9",
+     "pass": false
+    }
+   ]
+  },
+  {
+   "id": "put_debit_downtrend_v1",
+   "date": "2026-12-12",
+   "title": "Is a put debit spread worth more when the fund is below its 200-day average? QQQ, SPY, SMH, 2006-2026, by episode",
+   "gatesFile": "strategies/PUT_DEBIT_DOWNTREND_GATES_V1.md",
+   "gatesCommit": "f87ce45b",
+   "resultFile": "strategies/PUT_DEBIT_DOWNTREND_V1_RESULT.md",
+   "question": "Payoff at expiry (share of width) of an at-the-money put debit spread, 10% wide, 20 sessions, opened below the 200-day average against all days; by downtrend episode and with each episode removed. No option prices used.",
+   "prediction": "The other agent's 2018-2026 run already failed with 2022 removed; the request was to see whether 2008 changes that.",
+   "headline": "QQQ 21.5% of width below the 200-day against 14.0% on all days (t 1.3 by episode); 16.6% with 2022 removed. SPY 20.2% against 11.9% (t 1.4); 14.4% with 2007-09 removed.",
+   "verdict": "FAIL",
+   "why": "Two bear markets carry the result. Nine of QQQ's other twelve episodes paid less than an ordinary day and 2020 paid nothing, because the gate switched on after the fall. The real debit was not tested.",
+   "gates": [
+    {
+     "id": "lift",
+     "test": "Gate-on payoff exceeds all days by 5 points of width, episode jackknife t >= 2",
+     "result": "QQQ +7.5, t 1.3; SPY +8.3, t 1.4",
+     "pass": false
+    },
+    {
+     "id": "halves",
+     "test": "Lift of 5 points in each half",
+     "result": "QQQ +3.5 / +12.7; SPY +7.8 / +8.2",
+     "pass": false
+    },
+    {
+     "id": "largest-removed",
+     "test": "Lift of 5 points with the largest episode removed",
+     "result": "QQQ +2.6; SPY +2.5",
+     "pass": false
+    }
+   ]
   }
  ]
 }
