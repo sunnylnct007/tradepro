@@ -114,3 +114,23 @@ against its null, and tests 7 and 8, must sit within noise there (|t| under
   hand-picked winners. It is a hint and carries no weight here.
 
 Nothing in this file changes after the run. Corrections go in a result file.
+
+## Amendment 1 — 12 Dec 2026, after the placebo, before any real data
+
+The placebo (random-walk prices) was run first, as registered. It exposed two
+measures that report an effect where none exists. Both are corrected here. No
+real price had been read by the harness at this point.
+
+1. **Test 7 measure.** "Sale price ÷ buy-back price − 1" averaged +0.63%
+   (t 5.6) on random walks: a ratio with the uncertain price underneath is
+   positive on average by arithmetic alone. The measure is now
+   **1 − buy-back price ÷ sale price**, the cash saved per dollar sold. On
+   the placebo: +0.01%, t 0.07. Thresholds unchanged.
+2. **Test 6c comparison.** The trigger requires the close to sit at the
+   50-day average, so its spread is at the money, while on an ordinary
+   uptrend day the same strike is far below the price. The registered
+   comparison measured that difference in strike distance (+20.6 points of
+   width on the placebo), not the trigger. The any-uptrend-day spread now
+   uses the same strike distance: close × the median (short strike ÷ close)
+   of the rule's trades. A residual of +1.7 points remains on the placebo,
+   so a 6c difference inside ±3 points of width is reported as no difference.
