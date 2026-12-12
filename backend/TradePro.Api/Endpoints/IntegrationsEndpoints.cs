@@ -1329,9 +1329,14 @@ public static class IntegrationsEndpoints
                 // null until ssodh/init has actually reported. Do NOT collapse
                 // "unknown" into "false" — that is the ambiguity these fields exist
                 // to remove.
-                marketDataSessionHeld = ibkr.LastAuthStatusAtUtc is null
-                    ? (bool?)null
-                    : (ibkr.LastCompeting == true && ibkr.LastConnected == true),
+                // ALWAYS null (11 Dec 2026). This read `competing == true` as "we
+                // hold the slot", the reading IBKRClient discarded in September:
+                // `competing` reports ANOTHER session contending, so the healthy
+                // state showed as "not held" on every reply. The handshake cannot
+                // say who holds market data; a quote request can.
+                marketDataSessionHeld = (bool?)null,
+                marketDataSessionHeldNote = "not derivable from the handshake flags; request a quote "
+                    + "(/api/integrations/ibkr/quote) and read marketData.state",
                 authStatusAtUtc = ibkr.LastAuthStatusAtUtc,
                 authStatusRaw = ibkr.LastAuthStatusRaw,
                 // null = never attempted, false = the /iserver order and
@@ -1413,7 +1418,7 @@ public static class IntegrationsEndpoints
             TradePro.Api.Providers.IBKR.IBKRClient ibkr,
             Microsoft.Extensions.Options.IOptions<TradePro.Api.Providers.IBKR.IBKROptions> opts,
             CancellationToken ct,
-            int max = 20) =>
+            int max = 10) =>
         {
             var (items, error, status) = await ibkr.GetFyiNotificationsAsync(max, ct);
             return Results.Ok(new

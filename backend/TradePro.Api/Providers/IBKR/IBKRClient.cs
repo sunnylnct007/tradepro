@@ -1079,7 +1079,8 @@ public sealed class IBKRClient
         {
             using var resp = await SendWithAuthAsync(
                 HttpMethod.Get,
-                $"v1/api/iserver/secdef/search?symbol={Uri.EscapeDataString(sym)}",
+                // BRK-B is "BRK B" at IBKR: the same translation the stock lookup uses.
+                $"v1/api/iserver/secdef/search?symbol={Uri.EscapeDataString(SearchSymbol(sym, "STK"))}",
                 null, ct);
             if (!resp.IsSuccessStatusCode) return Array.Empty<string>();
             var text = await resp.Content.ReadAsStringAsync(ct);
@@ -1109,7 +1110,8 @@ public sealed class IBKRClient
         {
             using var resp = await SendWithAuthAsync(
                 HttpMethod.Get,
-                $"v1/api/iserver/secdef/search?symbol={Uri.EscapeDataString(sym)}",
+                // BRK-B is "BRK B" at IBKR: the same translation the stock lookup uses.
+                $"v1/api/iserver/secdef/search?symbol={Uri.EscapeDataString(SearchSymbol(sym, "STK"))}",
                 null, ct);
             var text = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
@@ -1843,7 +1845,7 @@ public sealed class IBKRClient
         try
         {
             using var resp = await SendWithAuthAsync(
-                HttpMethod.Get, $"v1/api/fyi/notifications?max={Math.Clamp(max, 1, 100)}", null, ct);
+                HttpMethod.Get, $"v1/api/fyi/notifications?max={Math.Clamp(max, 1, 10)}", null, ct);
             var text = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
             {
