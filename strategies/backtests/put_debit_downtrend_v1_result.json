@@ -1,0 +1,1448 @@
+{
+ "QQQ": {
+  "w10_L20": {
+   "all_days": [
+    5050,
+    14.0
+   ],
+   "gate_on": [
+    931,
+    21.5
+   ],
+   "gate_off": 12.3,
+   "pays_anything_pct": {
+    "all": 34.0,
+    "gate_on": 37.9
+   },
+   "t_episode_jackknife": 1.26,
+   "episodes": 18,
+   "to_2016": {
+    "all": 13.7,
+    "gate_on": [
+     522,
+     17.2
+    ]
+   },
+   "from_2017": {
+    "all": 14.2,
+    "gate_on": [
+     409,
+     26.9
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2008-01-04",
+     "to": "2008-05-07",
+     "entries": 82,
+     "mean": 16.3,
+     "gate_on_without_it": 22.0
+    },
+    {
+     "from": "2008-06-11",
+     "to": "2009-05-15",
+     "entries": 211,
+     "mean": 32.2,
+     "gate_on_without_it": 18.3
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-02",
+     "entries": 34,
+     "mean": 1.0,
+     "gate_on_without_it": 22.3
+    },
+    {
+     "from": "2011-08-04",
+     "to": "2011-10-10",
+     "entries": 43,
+     "mean": 3.4,
+     "gate_on_without_it": 22.4
+    },
+    {
+     "from": "2011-11-17",
+     "to": "2011-12-30",
+     "entries": 18,
+     "mean": 1.7,
+     "gate_on_without_it": 21.9
+    },
+    {
+     "from": "2012-11-07",
+     "to": "2012-12-28",
+     "entries": 24,
+     "mean": 0.1,
+     "gate_on_without_it": 22.1
+    },
+    {
+     "from": "2015-08-21",
+     "to": "2015-10-14",
+     "entries": 34,
+     "mean": 3.9,
+     "gate_on_without_it": 22.2
+    },
+    {
+     "from": "2016-01-06",
+     "to": "2016-03-28",
+     "entries": 49,
+     "mean": 10.3,
+     "gate_on_without_it": 22.1
+    },
+    {
+     "from": "2016-04-28",
+     "to": "2016-06-29",
+     "entries": 22,
+     "mean": 0.0,
+     "gate_on_without_it": 22.0
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-03-08",
+     "entries": 74,
+     "mean": 16.3,
+     "gate_on_without_it": 21.9
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-07",
+     "entries": 21,
+     "mean": 0.0,
+     "gate_on_without_it": 22.0
+    },
+    {
+     "from": "2022-01-20",
+     "to": "2023-01-30",
+     "entries": 251,
+     "mean": 34.8,
+     "gate_on_without_it": 16.6
+    },
+    {
+     "from": "2025-03-06",
+     "to": "2025-05-09",
+     "entries": 45,
+     "mean": 21.6,
+     "gate_on_without_it": 21.5
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 21.8
+    }
+   ],
+   "small_episodes": 4,
+   "lowest_with_one_episode_removed": 16.6,
+   "without_largest_episode": [
+    "2022-01-20",
+    16.6
+   ],
+   "non_overlapping": [
+    62,
+    21.4
+   ]
+  },
+  "w10_L40": {
+   "all_days": [
+    5030,
+    14.6
+   ],
+   "gate_on": [
+    927,
+    20.0
+   ],
+   "gate_off": 13.4,
+   "pays_anything_pct": {
+    "all": 30.1,
+    "gate_on": 31.5
+   },
+   "t_episode_jackknife": 0.77,
+   "episodes": 17,
+   "to_2016": {
+    "all": 14.8,
+    "gate_on": [
+     522,
+     16.9
+    ]
+   },
+   "from_2017": {
+    "all": 14.5,
+    "gate_on": [
+     405,
+     24.0
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2008-01-04",
+     "to": "2008-05-07",
+     "entries": 82,
+     "mean": 15.1,
+     "gate_on_without_it": 20.5
+    },
+    {
+     "from": "2008-06-11",
+     "to": "2009-05-15",
+     "entries": 211,
+     "mean": 34.4,
+     "gate_on_without_it": 15.8
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-02",
+     "entries": 34,
+     "mean": 0.0,
+     "gate_on_without_it": 20.8
+    },
+    {
+     "from": "2011-08-04",
+     "to": "2011-10-10",
+     "entries": 43,
+     "mean": 3.3,
+     "gate_on_without_it": 20.8
+    },
+    {
+     "from": "2011-11-17",
+     "to": "2011-12-30",
+     "entries": 18,
+     "mean": 0.0,
+     "gate_on_without_it": 20.4
+    },
+    {
+     "from": "2012-11-07",
+     "to": "2012-12-28",
+     "entries": 24,
+     "mean": 0.0,
+     "gate_on_without_it": 20.5
+    },
+    {
+     "from": "2015-08-21",
+     "to": "2015-10-14",
+     "entries": 34,
+     "mean": 0.0,
+     "gate_on_without_it": 20.8
+    },
+    {
+     "from": "2016-01-06",
+     "to": "2016-03-28",
+     "entries": 49,
+     "mean": 0.9,
+     "gate_on_without_it": 21.1
+    },
+    {
+     "from": "2016-04-28",
+     "to": "2016-06-29",
+     "entries": 22,
+     "mean": 3.0,
+     "gate_on_without_it": 20.4
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-03-08",
+     "entries": 74,
+     "mean": 14.0,
+     "gate_on_without_it": 20.5
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-07",
+     "entries": 21,
+     "mean": 0.0,
+     "gate_on_without_it": 20.5
+    },
+    {
+     "from": "2022-01-20",
+     "to": "2023-01-30",
+     "entries": 251,
+     "mean": 34.5,
+     "gate_on_without_it": 14.6
+    },
+    {
+     "from": "2025-03-06",
+     "to": "2025-05-09",
+     "entries": 45,
+     "mean": 0.3,
+     "gate_on_without_it": 21.0
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 20.3
+    }
+   ],
+   "small_episodes": 3,
+   "lowest_with_one_episode_removed": 14.6,
+   "without_largest_episode": [
+    "2022-01-20",
+    14.6
+   ],
+   "non_overlapping": [
+    37,
+    18.1
+   ]
+  },
+  "w7_L20": {
+   "all_days": [
+    5050,
+    17.8
+   ],
+   "gate_on": [
+    931,
+    25.7
+   ],
+   "gate_off": 16.1,
+   "pays_anything_pct": {
+    "all": 34.0,
+    "gate_on": 37.9
+   },
+   "t_episode_jackknife": 1.16,
+   "episodes": 18,
+   "to_2016": {
+    "all": 17.6,
+    "gate_on": [
+     522,
+     20.2
+    ]
+   },
+   "from_2017": {
+    "all": 18.1,
+    "gate_on": [
+     409,
+     32.7
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2008-01-04",
+     "to": "2008-05-07",
+     "entries": 82,
+     "mean": 21.4,
+     "gate_on_without_it": 26.1
+    },
+    {
+     "from": "2008-06-11",
+     "to": "2009-05-15",
+     "entries": 211,
+     "mean": 36.1,
+     "gate_on_without_it": 22.7
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-02",
+     "entries": 34,
+     "mean": 1.5,
+     "gate_on_without_it": 26.6
+    },
+    {
+     "from": "2011-08-04",
+     "to": "2011-10-10",
+     "entries": 43,
+     "mean": 4.9,
+     "gate_on_without_it": 26.7
+    },
+    {
+     "from": "2011-11-17",
+     "to": "2011-12-30",
+     "entries": 18,
+     "mean": 2.5,
+     "gate_on_without_it": 26.2
+    },
+    {
+     "from": "2012-11-07",
+     "to": "2012-12-28",
+     "entries": 24,
+     "mean": 0.1,
+     "gate_on_without_it": 26.4
+    },
+    {
+     "from": "2015-08-21",
+     "to": "2015-10-14",
+     "entries": 34,
+     "mean": 5.6,
+     "gate_on_without_it": 26.5
+    },
+    {
+     "from": "2016-01-06",
+     "to": "2016-03-28",
+     "entries": 49,
+     "mean": 14.1,
+     "gate_on_without_it": 26.4
+    },
+    {
+     "from": "2016-04-28",
+     "to": "2016-06-29",
+     "entries": 22,
+     "mean": 0.0,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-03-08",
+     "entries": 74,
+     "mean": 21.8,
+     "gate_on_without_it": 26.0
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-07",
+     "entries": 21,
+     "mean": 0.0,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2022-01-20",
+     "to": "2023-01-30",
+     "entries": 251,
+     "mean": 41.7,
+     "gate_on_without_it": 19.8
+    },
+    {
+     "from": "2025-03-06",
+     "to": "2025-05-09",
+     "entries": 45,
+     "mean": 25.9,
+     "gate_on_without_it": 25.7
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 26.0
+    }
+   ],
+   "small_episodes": 4,
+   "lowest_with_one_episode_removed": 19.8,
+   "without_largest_episode": [
+    "2022-01-20",
+    19.8
+   ],
+   "non_overlapping": [
+    62,
+    26.9
+   ]
+  },
+  "w7_L40": {
+   "all_days": [
+    5030,
+    17.7
+   ],
+   "gate_on": [
+    927,
+    22.5
+   ],
+   "gate_off": 16.6,
+   "pays_anything_pct": {
+    "all": 30.1,
+    "gate_on": 31.5
+   },
+   "t_episode_jackknife": 0.63,
+   "episodes": 17,
+   "to_2016": {
+    "all": 18.2,
+    "gate_on": [
+     522,
+     18.9
+    ]
+   },
+   "from_2017": {
+    "all": 17.2,
+    "gate_on": [
+     405,
+     27.1
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2008-01-04",
+     "to": "2008-05-07",
+     "entries": 82,
+     "mean": 17.5,
+     "gate_on_without_it": 23.0
+    },
+    {
+     "from": "2008-06-11",
+     "to": "2009-05-15",
+     "entries": 211,
+     "mean": 37.5,
+     "gate_on_without_it": 18.0
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-02",
+     "entries": 34,
+     "mean": 0.0,
+     "gate_on_without_it": 23.3
+    },
+    {
+     "from": "2011-08-04",
+     "to": "2011-10-10",
+     "entries": 43,
+     "mean": 4.7,
+     "gate_on_without_it": 23.3
+    },
+    {
+     "from": "2011-11-17",
+     "to": "2011-12-30",
+     "entries": 18,
+     "mean": 0.0,
+     "gate_on_without_it": 22.9
+    },
+    {
+     "from": "2012-11-07",
+     "to": "2012-12-28",
+     "entries": 24,
+     "mean": 0.0,
+     "gate_on_without_it": 23.1
+    },
+    {
+     "from": "2015-08-21",
+     "to": "2015-10-14",
+     "entries": 34,
+     "mean": 0.0,
+     "gate_on_without_it": 23.3
+    },
+    {
+     "from": "2016-01-06",
+     "to": "2016-03-28",
+     "entries": 49,
+     "mean": 1.2,
+     "gate_on_without_it": 23.7
+    },
+    {
+     "from": "2016-04-28",
+     "to": "2016-06-29",
+     "entries": 22,
+     "mean": 4.2,
+     "gate_on_without_it": 22.9
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-03-08",
+     "entries": 74,
+     "mean": 17.5,
+     "gate_on_without_it": 22.9
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-07",
+     "entries": 21,
+     "mean": 0.0,
+     "gate_on_without_it": 23.0
+    },
+    {
+     "from": "2022-01-20",
+     "to": "2023-01-30",
+     "entries": 251,
+     "mean": 38.5,
+     "gate_on_without_it": 16.5
+    },
+    {
+     "from": "2025-03-06",
+     "to": "2025-05-09",
+     "entries": 45,
+     "mean": 0.4,
+     "gate_on_without_it": 23.6
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 22.8
+    }
+   ],
+   "small_episodes": 3,
+   "lowest_with_one_episode_removed": 16.5,
+   "without_largest_episode": [
+    "2022-01-20",
+    16.5
+   ],
+   "non_overlapping": [
+    37,
+    21.3
+   ]
+  }
+ },
+ "SPY": {
+  "w10_L20": {
+   "all_days": [
+    4905,
+    11.9
+   ],
+   "gate_on": [
+    1039,
+    20.2
+   ],
+   "gate_off": 9.7,
+   "pays_anything_pct": {
+    "all": 33.8,
+    "gate_on": 40.0
+   },
+   "t_episode_jackknife": 1.39,
+   "episodes": 16,
+   "to_2016": {
+    "all": 13.2,
+    "gate_on": [
+     638,
+     21.0
+    ]
+   },
+   "from_2017": {
+    "all": 10.6,
+    "gate_on": [
+     401,
+     18.8
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2007-11-08",
+     "to": "2009-05-28",
+     "entries": 370,
+     "mean": 30.5,
+     "gate_on_without_it": 14.4
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-09",
+     "entries": 60,
+     "mean": 4.4,
+     "gate_on_without_it": 21.1
+    },
+    {
+     "from": "2011-08-02",
+     "to": "2011-12-21",
+     "entries": 92,
+     "mean": 9.0,
+     "gate_on_without_it": 21.2
+    },
+    {
+     "from": "2015-08-20",
+     "to": "2016-03-10",
+     "entries": 101,
+     "mean": 10.2,
+     "gate_on_without_it": 21.2
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-02-11",
+     "entries": 66,
+     "mean": 15.8,
+     "gate_on_without_it": 20.5
+    },
+    {
+     "from": "2020-02-27",
+     "to": "2020-05-22",
+     "entries": 59,
+     "mean": 10.3,
+     "gate_on_without_it": 20.8
+    },
+    {
+     "from": "2022-01-21",
+     "to": "2023-01-19",
+     "entries": 212,
+     "mean": 24.3,
+     "gate_on_without_it": 19.1
+    },
+    {
+     "from": "2025-03-10",
+     "to": "2025-05-09",
+     "entries": 42,
+     "mean": 17.3,
+     "gate_on_without_it": 20.3
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 20.4
+    }
+   ],
+   "small_episodes": 7,
+   "lowest_with_one_episode_removed": 14.4,
+   "without_largest_episode": [
+    "2007-11-08",
+    14.4
+   ],
+   "non_overlapping": [
+    68,
+    20.6
+   ]
+  },
+  "w10_L40": {
+   "all_days": [
+    4885,
+    13.3
+   ],
+   "gate_on": [
+    1039,
+    21.1
+   ],
+   "gate_off": 11.2,
+   "pays_anything_pct": {
+    "all": 29.3,
+    "gate_on": 36.7
+   },
+   "t_episode_jackknife": 0.79,
+   "episodes": 16,
+   "to_2016": {
+    "all": 15.4,
+    "gate_on": [
+     638,
+     24.1
+    ]
+   },
+   "from_2017": {
+    "all": 11.2,
+    "gate_on": [
+     401,
+     16.4
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2007-11-08",
+     "to": "2009-05-28",
+     "entries": 370,
+     "mean": 38.9,
+     "gate_on_without_it": 11.3
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-09",
+     "entries": 60,
+     "mean": 0.7,
+     "gate_on_without_it": 22.4
+    },
+    {
+     "from": "2011-08-02",
+     "to": "2011-12-21",
+     "entries": 92,
+     "mean": 3.9,
+     "gate_on_without_it": 22.8
+    },
+    {
+     "from": "2015-08-20",
+     "to": "2016-03-10",
+     "entries": 101,
+     "mean": 5.9,
+     "gate_on_without_it": 22.8
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-02-11",
+     "entries": 66,
+     "mean": 16.0,
+     "gate_on_without_it": 21.5
+    },
+    {
+     "from": "2020-02-27",
+     "to": "2020-05-22",
+     "entries": 59,
+     "mean": 3.3,
+     "gate_on_without_it": 22.2
+    },
+    {
+     "from": "2022-01-21",
+     "to": "2023-01-19",
+     "entries": 212,
+     "mean": 25.2,
+     "gate_on_without_it": 20.1
+    },
+    {
+     "from": "2025-03-10",
+     "to": "2025-05-09",
+     "entries": 42,
+     "mean": 0.0,
+     "gate_on_without_it": 22.0
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 21.4
+    }
+   ],
+   "small_episodes": 7,
+   "lowest_with_one_episode_removed": 11.3,
+   "without_largest_episode": [
+    "2007-11-08",
+    11.3
+   ],
+   "non_overlapping": [
+    40,
+    20.7
+   ]
+  },
+  "w7_L20": {
+   "all_days": [
+    4905,
+    15.6
+   ],
+   "gate_on": [
+    1039,
+    25.1
+   ],
+   "gate_off": 13.1,
+   "pays_anything_pct": {
+    "all": 33.8,
+    "gate_on": 40.0
+   },
+   "t_episode_jackknife": 1.43,
+   "episodes": 16,
+   "to_2016": {
+    "all": 17.1,
+    "gate_on": [
+     638,
+     25.9
+    ]
+   },
+   "from_2017": {
+    "all": 14.1,
+    "gate_on": [
+     401,
+     23.8
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2007-11-08",
+     "to": "2009-05-28",
+     "entries": 370,
+     "mean": 36.6,
+     "gate_on_without_it": 18.8
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-09",
+     "entries": 60,
+     "mean": 6.4,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2011-08-02",
+     "to": "2011-12-21",
+     "entries": 92,
+     "mean": 12.8,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2015-08-20",
+     "to": "2016-03-10",
+     "entries": 101,
+     "mean": 14.4,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-02-11",
+     "entries": 66,
+     "mean": 21.2,
+     "gate_on_without_it": 25.4
+    },
+    {
+     "from": "2020-02-27",
+     "to": "2020-05-22",
+     "entries": 59,
+     "mean": 10.9,
+     "gate_on_without_it": 26.0
+    },
+    {
+     "from": "2022-01-21",
+     "to": "2023-01-19",
+     "entries": 212,
+     "mean": 31.0,
+     "gate_on_without_it": 23.6
+    },
+    {
+     "from": "2025-03-10",
+     "to": "2025-05-09",
+     "entries": 42,
+     "mean": 22.1,
+     "gate_on_without_it": 25.2
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 25.4
+    }
+   ],
+   "small_episodes": 7,
+   "lowest_with_one_episode_removed": 18.8,
+   "without_largest_episode": [
+    "2007-11-08",
+    18.8
+   ],
+   "non_overlapping": [
+    68,
+    26.4
+   ]
+  },
+  "w7_L40": {
+   "all_days": [
+    4885,
+    16.6
+   ],
+   "gate_on": [
+    1039,
+    25.1
+   ],
+   "gate_off": 14.2,
+   "pays_anything_pct": {
+    "all": 29.3,
+    "gate_on": 36.7
+   },
+   "t_episode_jackknife": 0.75,
+   "episodes": 16,
+   "to_2016": {
+    "all": 19.2,
+    "gate_on": [
+     638,
+     28.5
+    ]
+   },
+   "from_2017": {
+    "all": 14.0,
+    "gate_on": [
+     401,
+     19.7
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2007-11-08",
+     "to": "2009-05-28",
+     "entries": 370,
+     "mean": 45.6,
+     "gate_on_without_it": 13.8
+    },
+    {
+     "from": "2010-05-20",
+     "to": "2010-09-09",
+     "entries": 60,
+     "mean": 1.0,
+     "gate_on_without_it": 26.6
+    },
+    {
+     "from": "2011-08-02",
+     "to": "2011-12-21",
+     "entries": 92,
+     "mean": 5.2,
+     "gate_on_without_it": 27.0
+    },
+    {
+     "from": "2015-08-20",
+     "to": "2016-03-10",
+     "entries": 101,
+     "mean": 7.8,
+     "gate_on_without_it": 27.0
+    },
+    {
+     "from": "2018-10-11",
+     "to": "2019-02-11",
+     "entries": 66,
+     "mean": 20.3,
+     "gate_on_without_it": 25.4
+    },
+    {
+     "from": "2020-02-27",
+     "to": "2020-05-22",
+     "entries": 59,
+     "mean": 4.7,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2022-01-21",
+     "to": "2023-01-19",
+     "entries": 212,
+     "mean": 29.7,
+     "gate_on_without_it": 23.9
+    },
+    {
+     "from": "2025-03-10",
+     "to": "2025-05-09",
+     "entries": 42,
+     "mean": 0.0,
+     "gate_on_without_it": 26.2
+    },
+    {
+     "from": "2026-03-20",
+     "to": "2026-04-07",
+     "entries": 12,
+     "mean": 0.0,
+     "gate_on_without_it": 25.4
+    }
+   ],
+   "small_episodes": 7,
+   "lowest_with_one_episode_removed": 13.8,
+   "without_largest_episode": [
+    "2007-11-08",
+    13.8
+   ],
+   "non_overlapping": [
+    40,
+    24.5
+   ]
+  }
+ },
+ "SMH": {
+  "w10_L20": {
+   "all_days": [
+    5050,
+    18.7
+   ],
+   "gate_on": [
+    1271,
+    25.8
+   ],
+   "gate_off": 16.3,
+   "pays_anything_pct": {
+    "all": 37.7,
+    "gate_on": 42.6
+   },
+   "t_episode_jackknife": 1.28,
+   "episodes": 20,
+   "to_2016": {
+    "all": 18.3,
+    "gate_on": [
+     856,
+     23.0
+    ]
+   },
+   "from_2017": {
+    "all": 19.1,
+    "gate_on": [
+     415,
+     31.4
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2006-10-17",
+     "to": "2007-04-02",
+     "entries": 50,
+     "mean": 1.5,
+     "gate_on_without_it": 26.8
+    },
+    {
+     "from": "2007-10-12",
+     "to": "2009-05-22",
+     "entries": 389,
+     "mean": 35.5,
+     "gate_on_without_it": 21.4
+    },
+    {
+     "from": "2010-08-11",
+     "to": "2010-09-23",
+     "entries": 31,
+     "mean": 2.6,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2011-06-16",
+     "to": "2012-01-17",
+     "entries": 130,
+     "mean": 20.8,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2012-05-17",
+     "to": "2012-12-28",
+     "entries": 112,
+     "mean": 7.8,
+     "gate_on_without_it": 27.5
+    },
+    {
+     "from": "2015-07-06",
+     "to": "2016-02-29",
+     "entries": 128,
+     "mean": 16.8,
+     "gate_on_without_it": 26.8
+    },
+    {
+     "from": "2018-08-15",
+     "to": "2019-02-04",
+     "entries": 88,
+     "mean": 20.2,
+     "gate_on_without_it": 26.2
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-21",
+     "entries": 24,
+     "mean": 0.0,
+     "gate_on_without_it": 26.3
+    },
+    {
+     "from": "2022-01-25",
+     "to": "2023-01-09",
+     "entries": 220,
+     "mean": 38.2,
+     "gate_on_without_it": 23.2
+    },
+    {
+     "from": "2025-01-27",
+     "to": "2025-05-09",
+     "entries": 59,
+     "mean": 35.5,
+     "gate_on_without_it": 25.3
+    }
+   ],
+   "small_episodes": 10,
+   "lowest_with_one_episode_removed": 21.4,
+   "without_largest_episode": [
+    "2007-10-12",
+    21.4
+   ],
+   "non_overlapping": [
+    89,
+    24.6
+   ]
+  },
+  "w10_L40": {
+   "all_days": [
+    5030,
+    20.1
+   ],
+   "gate_on": [
+    1262,
+    27.1
+   ],
+   "gate_off": 17.7,
+   "pays_anything_pct": {
+    "all": 34.0,
+    "gate_on": 39.7
+   },
+   "t_episode_jackknife": 0.92,
+   "episodes": 19,
+   "to_2016": {
+    "all": 21.1,
+    "gate_on": [
+     856,
+     25.6
+    ]
+   },
+   "from_2017": {
+    "all": 19.1,
+    "gate_on": [
+     406,
+     30.3
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2006-10-17",
+     "to": "2007-04-02",
+     "entries": 50,
+     "mean": 2.5,
+     "gate_on_without_it": 28.1
+    },
+    {
+     "from": "2007-10-12",
+     "to": "2009-05-22",
+     "entries": 389,
+     "mean": 42.0,
+     "gate_on_without_it": 20.5
+    },
+    {
+     "from": "2010-08-11",
+     "to": "2010-09-23",
+     "entries": 31,
+     "mean": 0.0,
+     "gate_on_without_it": 27.8
+    },
+    {
+     "from": "2011-06-16",
+     "to": "2012-01-17",
+     "entries": 130,
+     "mean": 19.3,
+     "gate_on_without_it": 28.0
+    },
+    {
+     "from": "2012-05-17",
+     "to": "2012-12-28",
+     "entries": 112,
+     "mean": 5.7,
+     "gate_on_without_it": 29.2
+    },
+    {
+     "from": "2015-07-06",
+     "to": "2016-02-29",
+     "entries": 128,
+     "mean": 16.7,
+     "gate_on_without_it": 28.3
+    },
+    {
+     "from": "2018-08-15",
+     "to": "2019-02-04",
+     "entries": 88,
+     "mean": 24.0,
+     "gate_on_without_it": 27.4
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-21",
+     "entries": 24,
+     "mean": 0.0,
+     "gate_on_without_it": 27.7
+    },
+    {
+     "from": "2022-01-25",
+     "to": "2023-01-09",
+     "entries": 220,
+     "mean": 41.3,
+     "gate_on_without_it": 24.1
+    },
+    {
+     "from": "2025-01-27",
+     "to": "2025-05-09",
+     "entries": 59,
+     "mean": 18.5,
+     "gate_on_without_it": 27.6
+    }
+   ],
+   "small_episodes": 9,
+   "lowest_with_one_episode_removed": 20.5,
+   "without_largest_episode": [
+    "2007-10-12",
+    20.5
+   ],
+   "non_overlapping": [
+    49,
+    26.1
+   ]
+  },
+  "w7_L20": {
+   "all_days": [
+    5050,
+    22.8
+   ],
+   "gate_on": [
+    1271,
+    29.9
+   ],
+   "gate_off": 20.5,
+   "pays_anything_pct": {
+    "all": 37.7,
+    "gate_on": 42.6
+   },
+   "t_episode_jackknife": 1.27,
+   "episodes": 20,
+   "to_2016": {
+    "all": 22.5,
+    "gate_on": [
+     856,
+     26.8
+    ]
+   },
+   "from_2017": {
+    "all": 23.2,
+    "gate_on": [
+     415,
+     36.4
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2006-10-17",
+     "to": "2007-04-02",
+     "entries": 50,
+     "mean": 2.2,
+     "gate_on_without_it": 31.1
+    },
+    {
+     "from": "2007-10-12",
+     "to": "2009-05-22",
+     "entries": 389,
+     "mean": 39.6,
+     "gate_on_without_it": 25.7
+    },
+    {
+     "from": "2010-08-11",
+     "to": "2010-09-23",
+     "entries": 31,
+     "mean": 3.6,
+     "gate_on_without_it": 30.6
+    },
+    {
+     "from": "2011-06-16",
+     "to": "2012-01-17",
+     "entries": 130,
+     "mean": 24.7,
+     "gate_on_without_it": 30.5
+    },
+    {
+     "from": "2012-05-17",
+     "to": "2012-12-28",
+     "entries": 112,
+     "mean": 11.1,
+     "gate_on_without_it": 31.7
+    },
+    {
+     "from": "2015-07-06",
+     "to": "2016-02-29",
+     "entries": 128,
+     "mean": 22.1,
+     "gate_on_without_it": 30.8
+    },
+    {
+     "from": "2018-08-15",
+     "to": "2019-02-04",
+     "entries": 88,
+     "mean": 27.6,
+     "gate_on_without_it": 30.1
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-21",
+     "entries": 24,
+     "mean": 0.0,
+     "gate_on_without_it": 30.5
+    },
+    {
+     "from": "2022-01-25",
+     "to": "2023-01-09",
+     "entries": 220,
+     "mean": 43.0,
+     "gate_on_without_it": 27.2
+    },
+    {
+     "from": "2025-01-27",
+     "to": "2025-05-09",
+     "entries": 59,
+     "mean": 40.4,
+     "gate_on_without_it": 29.4
+    }
+   ],
+   "small_episodes": 10,
+   "lowest_with_one_episode_removed": 25.7,
+   "without_largest_episode": [
+    "2007-10-12",
+    25.7
+   ],
+   "non_overlapping": [
+    89,
+    29.3
+   ]
+  },
+  "w7_L40": {
+   "all_days": [
+    5030,
+    23.3
+   ],
+   "gate_on": [
+    1262,
+    30.9
+   ],
+   "gate_off": 20.8,
+   "pays_anything_pct": {
+    "all": 34.0,
+    "gate_on": 39.7
+   },
+   "t_episode_jackknife": 1.0,
+   "episodes": 19,
+   "to_2016": {
+    "all": 24.8,
+    "gate_on": [
+     856,
+     29.3
+    ]
+   },
+   "from_2017": {
+    "all": 21.8,
+    "gate_on": [
+     406,
+     34.1
+    ]
+   },
+   "by_episode": [
+    {
+     "from": "2006-10-17",
+     "to": "2007-04-02",
+     "entries": 50,
+     "mean": 3.6,
+     "gate_on_without_it": 32.0
+    },
+    {
+     "from": "2007-10-12",
+     "to": "2009-05-22",
+     "entries": 389,
+     "mean": 45.6,
+     "gate_on_without_it": 24.3
+    },
+    {
+     "from": "2010-08-11",
+     "to": "2010-09-23",
+     "entries": 31,
+     "mean": 0.0,
+     "gate_on_without_it": 31.6
+    },
+    {
+     "from": "2011-06-16",
+     "to": "2012-01-17",
+     "entries": 130,
+     "mean": 24.6,
+     "gate_on_without_it": 31.6
+    },
+    {
+     "from": "2012-05-17",
+     "to": "2012-12-28",
+     "entries": 112,
+     "mean": 8.1,
+     "gate_on_without_it": 33.1
+    },
+    {
+     "from": "2015-07-06",
+     "to": "2016-02-29",
+     "entries": 128,
+     "mean": 21.9,
+     "gate_on_without_it": 31.9
+    },
+    {
+     "from": "2018-08-15",
+     "to": "2019-02-04",
+     "entries": 88,
+     "mean": 31.2,
+     "gate_on_without_it": 30.8
+    },
+    {
+     "from": "2020-03-09",
+     "to": "2020-04-21",
+     "entries": 24,
+     "mean": 0.0,
+     "gate_on_without_it": 31.5
+    },
+    {
+     "from": "2022-01-25",
+     "to": "2023-01-09",
+     "entries": 220,
+     "mean": 44.8,
+     "gate_on_without_it": 27.9
+    },
+    {
+     "from": "2025-01-27",
+     "to": "2025-05-09",
+     "entries": 59,
+     "mean": 21.3,
+     "gate_on_without_it": 31.3
+    }
+   ],
+   "small_episodes": 9,
+   "lowest_with_one_episode_removed": 24.3,
+   "without_largest_episode": [
+    "2007-10-12",
+    24.3
+   ],
+   "non_overlapping": [
+    49,
+    30.6
+   ]
+  }
+ }
+}
