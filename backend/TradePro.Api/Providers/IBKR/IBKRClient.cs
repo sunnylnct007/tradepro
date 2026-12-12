@@ -191,7 +191,10 @@ public sealed class IBKRClient
             if (_session.IsValid && _session.IserverReady) return;
             if (!_session.MayAttemptAuth)
                 throw new InvalidOperationException(
-                    "IBKR auth backing off after a recent failure (cooldown) — not re-authing yet");
+                    BackingOffPrefix
+                    + $" — {_session.ConsecutiveFailures} failed sign-in(s) in a row; next attempt at "
+                    + $"{_session.NextAuthAttemptAtUtc:HH:mm:ss} UTC. Last failure: "
+                    + (_session.LastFailureReason ?? "not recorded"));
 
             // ── 1. OAuth2 token via client-assertion JWT ──
             // Endpoint per the Postman collection: {oauth2Url}/api/v1/token,
@@ -473,6 +476,15 @@ public sealed class IBKRClient
             _session.MarkIserverReady();
             _log.LogInformation("IBKR session established ({Label}, account {Acct}, accountSelected={Sel})",
                 _options.BrokerLabel, _options.AccountId, LastAccountSelectOk);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException
+                                   && !ex.Message.StartsWith(BackingOffPrefix, StringComparison.Ordinal))
+        {
+            // Keep what the bring-up said where /status can read it. A network
+            // error never reached a RecordFailure site, so count it here.
+            if (ex is HttpRequestException) _session.RecordFailure();
+            _session.NoteFailureReason(ex.Message);
+            throw;
         }
         finally
         {
@@ -1161,6 +1173,11 @@ public sealed class IBKRClient
     public bool? LastCompeting => _session.LastCompeting;   // read-through: singleton cache, see IBKRSessionCache
     public bool? LastConnected => _session.LastConnected;   // read-through: singleton cache, see IBKRSessionCache
     public string? LastAuthStatusRaw => _session.LastAuthStatusRaw;   // read-through: singleton cache, see IBKRSessionCache
+    public string? LastAuthFailure => _session.LastFailureReason;
+    public DateTime? LastAuthFailureAtUtc => _session.LastFailureAtUtc;
+    public int ConsecutiveAuthFailures => _session.ConsecutiveFailures;
+    public DateTime? NextAuthAttemptAtUtc => _session.NextAuthAttemptAtUtc;
+    internal const string BackingOffPrefix = "IBKR auth backing off after a recent failure (cooldown)";
 
     /// <summary>Did POST /iserver/account bind this session to our account?
     /// null = not yet attempted. When false, /iserver/account/orders and

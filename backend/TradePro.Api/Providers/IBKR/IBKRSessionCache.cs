@@ -23,7 +23,21 @@ public sealed class IBKRSessionCache
     // carries expires_in, so SetAuth records the server-supplied expiry and
     // we refresh at 80% of it (floored to a sane minimum).
     private static readonly TimeSpan DefaultLifetime = TimeSpan.FromHours(20);
-    private static readonly TimeSpan FailureCooldown = TimeSpan.FromSeconds(60);
+    // Back-off after a failed bring-up: 1 min, 2, 4, 8, 16, then 30 min.
+    // Until 12 Dec 2026 this was a flat 60 s. IBKR's brokerage side answered
+    // 503 for hours that day and TradePro retried the full sign-in about once
+    // a minute throughout (roughly 180 attempts), while every caller saw only
+    // "backing off" and never the 503.
+    private static readonly TimeSpan BaseCooldown = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan MaxCooldown = TimeSpan.FromMinutes(30);
+
+    /// <summary>The wait after the n-th consecutive failed bring-up.</summary>
+    public static TimeSpan CooldownFor(int consecutiveFailures)
+    {
+        if (consecutiveFailures <= 0) return TimeSpan.Zero;
+        var secs = BaseCooldown.TotalSeconds * Math.Pow(2, Math.Min(consecutiveFailures - 1, 10));
+        return TimeSpan.FromSeconds(Math.Min(secs, MaxCooldown.TotalSeconds));
+    }
 
     public SemaphoreSlim Lock { get; } = new(1, 1);
 
@@ -106,6 +120,18 @@ public sealed class IBKRSessionCache
     private DateTime _establishedUtc = DateTime.MinValue;
     private TimeSpan _lifetime = DefaultLifetime;
     private DateTime _lastFailureUtc = DateTime.MinValue;
+    private int _consecutiveFailures;
+
+    /// <summary>Failed bring-ups in a row since the last one that completed.</summary>
+    public int ConsecutiveFailures => _consecutiveFailures;
+    /// <summary>What the last failed bring-up actually said (the step and
+    /// IBKR's answer). Kept on the singleton so /status can show it while
+    /// callers are being turned away by the back-off.</summary>
+    public string? LastFailureReason { get; private set; }
+    public DateTime? LastFailureAtUtc { get; private set; }
+    /// <summary>When the next bring-up may run. Null when none is pending.</summary>
+    public DateTime? NextAuthAttemptAtUtc =>
+        _consecutiveFailures > 0 ? _lastFailureUtc + CooldownFor(_consecutiveFailures) : null;
     private DateTime _lastTickleUtc = DateTime.MinValue;
 
     /// <summary>True when we hold the WORKING bearer (SSO_ACCESS) AND the
@@ -120,7 +146,7 @@ public sealed class IBKRSessionCache
     /// <summary>False during the post-failure cooldown — caller should fail
     /// fast instead of hammering IBKR while it's rate-limiting us.</summary>
     public bool MayAttemptAuth =>
-        (DateTime.UtcNow - _lastFailureUtc) >= FailureCooldown;
+        (DateTime.UtcNow - _lastFailureUtc) >= CooldownFor(_consecutiveFailures);
 
     /// <summary>True when the session needs a keepalive tickle (older than
     /// the 60-90s window). Caller's background/lazy keepalive checks this.</summary>
@@ -137,7 +163,8 @@ public sealed class IBKRSessionCache
         _lifetime = expiresInSeconds is > 0
             ? TimeSpan.FromSeconds(expiresInSeconds.Value)
             : DefaultLifetime;
-        _lastFailureUtc = DateTime.MinValue;
+        // The failure clock is NOT cleared here: the token step succeeding
+        // says nothing about the brokerage session. MarkIserverReady clears it.
     }
 
     /// <summary>Record the STEP-2 working bearer (SSO_ACCESS) returned by
@@ -154,7 +181,12 @@ public sealed class IBKRSessionCache
         _lastTickleUtc = DateTime.UtcNow;
     }
 
-    public void MarkIserverReady() => IserverReady = true;
+    public void MarkIserverReady()
+    {
+        IserverReady = true;
+        _consecutiveFailures = 0;          // a completed bring-up ends the back-off
+        _lastFailureUtc = DateTime.MinValue;
+    }
     public void MarkTickled() => _lastTickleUtc = DateTime.UtcNow;
 
     /// <summary>Cache the auto-detected egress IP for reuse across the
@@ -162,7 +194,23 @@ public sealed class IBKRSessionCache
     public void SetDetectedEgressIp(string ip) => DetectedEgressIp = ip;
 
     /// <summary>Record a failed auth so we back off before retrying.</summary>
-    public void RecordFailure() => _lastFailureUtc = DateTime.UtcNow;
+    public void RecordFailure()
+    {
+        _lastFailureUtc = DateTime.UtcNow;
+        LastFailureAtUtc = _lastFailureUtc;
+        _consecutiveFailures++;
+    }
+
+    /// <summary>Operator override: allow a sign-in attempt now (used by
+    /// /integrations/ibkr/resume). The count and the last reason are kept.</summary>
+    public void AllowAttemptNow() => _lastFailureUtc = DateTime.MinValue;
+
+    /// <summary>Keep what the failed bring-up said, for /status.</summary>
+    public void NoteFailureReason(string reason)
+    {
+        LastFailureReason = reason;
+        LastFailureAtUtc ??= DateTime.UtcNow;
+    }
 
     /// <summary>Drop everything (on a 401 — force a full re-auth next call).</summary>
     public void Clear()

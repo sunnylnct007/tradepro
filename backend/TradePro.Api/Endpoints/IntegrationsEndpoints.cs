@@ -1264,9 +1264,11 @@ public static class IntegrationsEndpoints
 
         // POST /api/integrations/ibkr/resume — hand the session back to TradePro.
         app.MapPost("/integrations/ibkr/resume",
-            (TradePro.Api.Providers.IBKR.IBKRPauseState pause) =>
+            (TradePro.Api.Providers.IBKR.IBKRPauseState pause,
+             TradePro.Api.Providers.IBKR.IBKRSessionCache session) =>
             {
                 pause.Resume();
+                session.AllowAttemptNow();   // a resume is an operator asking for a sign-in now, not after the back-off
                 return Results.Ok(new { paused = false, note = "IBKR usage resumed — the next IBKR call re-establishes the session." });
             });
 
@@ -1342,6 +1344,12 @@ public static class IntegrationsEndpoints
                     + "(/api/integrations/ibkr/quote) and read marketData.state",
                 authStatusAtUtc = ibkr.LastAuthStatusAtUtc,
                 authStatusRaw = ibkr.LastAuthStatusRaw,
+                // What the last failed sign-in said, and when the next one may
+                // run. The back-off message alone hid a 503 for hours (12 Dec 2026).
+                lastAuthFailure = ibkr.LastAuthFailure,
+                lastAuthFailureAtUtc = ibkr.LastAuthFailureAtUtc,
+                consecutiveAuthFailures = ibkr.ConsecutiveAuthFailures,
+                nextAuthAttemptAtUtc = ibkr.NextAuthAttemptAtUtc,
                 // null = never attempted, false = the /iserver order and
                 // execution reads are answering for NO account and will
                 // return [] no matter how many orders are working.
