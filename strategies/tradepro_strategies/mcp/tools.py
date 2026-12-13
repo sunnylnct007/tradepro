@@ -679,13 +679,58 @@ def owner_inputs() -> dict:
             "recent_changes": (log.get("entries") or [])[-20:] if isinstance(log, dict) else [],
             "fields": {k: v["read_by"] for k, v in OI.FIELDS.items()},
             "how": "set_owner_input(field, value, reason, contract=None): field in cash_available_usd | fomc_hike_odds_pct | trade_fit_symbol | put_override "
-                   "(value ACCEPT/CLOSE/HOLD/ROLL/CLEAR, contract = the put-book row's contract)"}
+                   "(value ACCEPT/CLOSE/HOLD/ROLL/CLEAR, contract = the put-book row's contract) | price_level "
+                   "(value 'SKHY >= 137' or 'CANCEL <id>'; the reason is the note the alert carries; read them with price_levels)"}
+
+
+def price_levels() -> dict:
+    """The owner's stored price levels: the active ones, the recently reached
+    ones, and how to set or cancel one. The 15-minute watcher emails once when
+    a level is reached in the US regular session. An alert, not a signal;
+    nothing is placed. Read-only."""
+    from .. import price_levels as PL
+    try:
+        doc = _kv_value(PL.KEY) or {}
+    except Exception as e:  # noqa: BLE001
+        return _err("price_levels", str(e))
+    lv = PL.levels_of(doc)
+    by = lambda st: sorted(({"id": k, **v} for k, v in lv.items() if v.get("status") == st),  # noqa: E731
+                           key=lambda v: v.get("fired_at_utc") or v.get("set_at_utc") or "", reverse=True)
+    return {"_source": "api://settings-kv/price_levels", "fetched_at": _now_iso(), "ok": True,
+            "active": by("active"), "reached": by("fired")[:30], "cancelled": by("cancelled")[:10],
+            "watcher": "every 15 minutes in the US regular session (09:30–16:00 New York); one email per level; "
+                       "IBKR price first, Yahoo as the labelled fallback",
+            "how_to_set": "set_owner_input(field='price_level', value='SKHY >= 137', reason='what the level is for'); "
+                          "cancel with value='CANCEL <id>'",
+            "note": PL.NOT_A_SIGNAL, "placed_orders": 0}
+
+
+def levels_board(symbols: str = "") -> dict:
+    """Where each name sits against its 20-, 50- and 200-day averages, its
+    trend description, RSI(14), the day's move against its sector fund, the
+    price now, and the owner's stored levels with how far away each is.
+    Names: those with a level, the want-to-own list, plus any given
+    (comma-separated). FACTS, not buy signals — no technical entry rule has
+    passed a pre-registered test here. Computed on demand; read-only."""
+    from .. import price_levels as PL
+    try:
+        doc = _kv_value(PL.KEY) or {}
+        rg = _kv_value("risk_guardrails") or {}
+        wto = rg.get("want_to_own") or {}
+        extra = [x.strip().upper() for x in (symbols or "").split(",") if x.strip()][:PL.MAX_BOARD_NAMES]
+        names = list(dict.fromkeys([v["symbol"] for v in PL.active(doc).values()] + extra + sorted(wto)))[:PL.MAX_BOARD_NAMES]
+        quotes = PL.quotes_for(names, base=_api_base(), token=_resolve_api_token()) if names else {}
+        art = PL.board(doc, want_to_own=sorted(wto) if isinstance(wto, (dict, list)) else [], extra=extra, quotes=quotes)
+    except Exception as e:  # noqa: BLE001
+        return _err("levels_board", str(e))
+    return {"_source": "computed on demand: golden daily bars + settings-kv price_levels + live quotes",
+            "fetched_at": _now_iso(), "ok": True, **art}
 
 
 def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> dict:
     """Record one OWNER input (the reviewing agent's route for the owner's
     answers). Allowed: cash_available_usd, account_value_usd, fomc_hike_odds_pct, trade_fit_symbol,
-    spread_rule, put_override.
+    spread_rule, put_override, price_level.
     Display-only — nothing that places or sizes an order reads them. Requires
     a reason; dated; every change appended to settings-kv owner_inputs_log."""
     from .. import owner_inputs as OI

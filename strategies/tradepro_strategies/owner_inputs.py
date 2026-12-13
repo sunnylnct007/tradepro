@@ -41,7 +41,18 @@ FIELDS: dict[str, dict] = {
                     "read_by": "spread_check's verdict (owner rule 4 Dec 2026: the trade makes money on average) — advisory, places nothing"},
     "put_override": {"key": "put_overrides", "path": None, "as_of": None,
                      "read_by": "put book row (shown beside the engine's verdict) and the cash calendar's 'after planned closes'"},
+    "price_level": {"key": "price_levels", "path": None, "as_of": "as_of",
+                    "read_by": "the price-level watcher (checks every 15 minutes in the regular session and emails once when the level is reached) and the levels board — an alert, places nothing",
+                    "takes_effect": "at the watcher's next 15-minute check"},
 }
+
+#: the most price levels kept active at once
+MAX_PRICE_LEVELS = 60
+_LEVEL_RE = __import__("re").compile(r"^\s*([A-Za-z][A-Za-z0-9.\-]{0,11})\s*(>=|<=|>|<)\s*\$?\s*([0-9]+(?:\.[0-9]+)?)\s*$")
+
+
+def level_id(symbol: str, op: str, level: float) -> str:
+    return f"{symbol}-{'GE' if op == '>=' else 'LE'}-{level:g}"
 
 
 class OwnerInputError(ValueError):
@@ -109,6 +120,22 @@ def validate(field: str, value: Any, reason: str, contract: str | None) -> Any:
                 raise OwnerInputError(f"spread_rule.{k} must be between {lo:g} and {hi:g}, got {f:g}")
             out[k] = f
         return out
+    if field == "price_level":
+        raw = str(value or "").strip()
+        if raw.upper().startswith("CANCEL"):
+            ident = raw[6:].strip().upper()
+            if not ident:
+                raise OwnerInputError("to cancel a price level give its id: 'CANCEL SKHY-GE-137'")
+            return {"cancel": ident}
+        m = _LEVEL_RE.match(raw)
+        if not m:
+            raise OwnerInputError("price_level must look like 'SKHY >= 137' or 'SNOW <= 250' (or 'CANCEL <id>'), "
+                                  f"got {value!r}")
+        sym, op, lvl = m.group(1).upper(), m.group(2), float(m.group(3))
+        if lvl <= 0:
+            raise OwnerInputError("the level must be above zero")
+        op = ">=" if op in (">=", ">") else "<="
+        return {"symbol": sym, "op": op, "level": lvl}
     # put_override
     if not (contract or "").strip():
         raise OwnerInputError("put_override needs the contract (the OCC symbol on the put-book row)")
@@ -141,6 +168,27 @@ def apply(field: str, value: Any, *, reason: str, contract: str | None = None,
             new = {"decision": v, "reason": reason.strip(), "date": today.isoformat(), "via": via}
             doc[c] = new
         target = f"put_overrides.{c}"
+    elif field == "price_level":
+        levels = dict(doc.get("levels") or {})
+        if "cancel" in v:
+            ident = v["cancel"]
+            old = levels.get(ident)
+            if old is None:
+                raise OwnerInputError(f"no price level with id {ident}; current ids: {', '.join(sorted(levels)) or 'none'}")
+            new = {**old, "status": "cancelled", "cancelled_on": today.isoformat(), "cancel_reason": reason.strip()}
+            levels[ident] = new
+        else:
+            ident = level_id(v["symbol"], v["op"], v["level"])
+            old = levels.get(ident)
+            live = [k for k, x in levels.items() if x.get("status") == "active" and k != ident]
+            if len(live) >= MAX_PRICE_LEVELS:
+                raise OwnerInputError(f"{MAX_PRICE_LEVELS} price levels are already active — cancel one first")
+            new = {"symbol": v["symbol"], "op": v["op"], "level": v["level"], "note": reason.strip(),
+                   "set_on": today.isoformat(), "set_at_utc": stamp, "via": via, "status": "active"}
+            levels[ident] = new
+        doc["levels"] = levels
+        doc["as_of"] = today.isoformat()
+        target = f"price_levels.{ident}"
     elif field == "spread_rule":
         old = {k: doc.get(k) for k in v}
         doc.update(v)
@@ -170,7 +218,8 @@ def apply(field: str, value: Any, *, reason: str, contract: str | None = None,
     log.append(entry)
     write(LOG_KEY, {"entries": log[-LOG_KEEP:]})
     return {"ok": True, "changed": entry, "read_by": spec["read_by"],
-            "note": "display-only owner input; takes effect at the next live-risk publish", "placed_orders": 0}
+            "note": "display-only owner input; takes effect "
+                    + spec.get("takes_effect", "at the next live-risk publish"), "placed_orders": 0}
 
 
 def overrides_for(doc: dict | None) -> dict[str, dict]:
