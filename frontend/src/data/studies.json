@@ -1428,6 +1428,45 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "call_entry_day_v1",
+   "date": "2026-12-13",
+   "title": "A call strike fixed on Monday: sell on Monday or wait for a green day (owner test 10), real bids, 38 names 2020-2026",
+   "gatesFile": "strategies/CALL_ENTRY_DAY_GATES_V1.md",
+   "gatesCommit": "3b1dff5b",
+   "resultFile": "strategies/CALL_ENTRY_DAY_V1_RESULT.md",
+   "question": "With the strike and expiry fixed at Monday's close, does waiting for the first green day (else Friday) sell the same call for more than selling on Monday, with a monthly-block t of 2 and in both halves?",
+   "prediction": "Recorded before the run: the payoff is identical so only the sale price can differ; the gain on green days and the loss in weeks with none were expected to cancel, with time decay leaving waiting slightly behind. That prediction was wrong on the number.",
+   "headline": "Waiting for a green day collected +0.10% of spot more than Monday (credit 1.83%), t 2.95, both halves positive: the registered gate passes. Checks added after the result: selling on Friday whatever the colour gained more (+0.17%), a fixed-volatility model on the stock's own path reproduces the gain (+0.13%), and the real bid on green days was 0.03% below that model (t -2.5).",
+   "verdict": "NO EDGE FROM THE GREEN DAY — the registered gate passes on drift; plain delay does as well",
+   "why": "The names rose 3.2% over the average trade (survivor list, rising period), so any later sale of the same call fetched more. The registered gate had no control for plain delay. The covered call itself returned 1.60% a trade against 3.20% for holding the stock (t -3.0). Same contract quoted on the later day in 53% of weeks.",
+   "gates": [
+    {
+     "id": "A",
+     "test": "strike at the 20-day high, covered call: wait-for-green credit minus Monday credit > 0, monthly-block t >= 2, > 0 in each half",
+     "result": "+0.101% of spot, t 2.95; halves +0.138 and +0.088",
+     "pass": true
+    },
+    {
+     "id": "B",
+     "test": "same, strike at the 50-day EMA for names below it (reported)",
+     "result": "+0.106%, t 1.29",
+     "pass": false
+    },
+    {
+     "id": "GREEN-ONLY",
+     "test": "sell only in green weeks vs every Monday, option P&L, same thresholds",
+     "result": "+0.25%, t 2.14; halves +0.13 and +0.28 - it sells fewer calls in a period when sold calls lost",
+     "pass": true
+    },
+    {
+     "id": "CONTROL",
+     "test": "(added after the result) the green-day rule beats selling on Friday whatever the colour",
+     "result": "+0.10% vs +0.17%",
+     "pass": false
+    }
+   ]
   }
  ]
 }

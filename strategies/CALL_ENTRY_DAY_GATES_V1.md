@@ -97,3 +97,18 @@ the two to cancel and time decay to leave WAIT-GREEN slightly behind MON.
 The conditional view will look good and mean nothing.
 
 Nothing in this file changes after the run. Corrections go in a result file.
+
+## Amendment 1 — 13 Dec 2026, after the download, before any result
+
+Only counts had been read when this was written (a counts-only run of the
+harness; no credit, difference or P&L).
+
+- The source quotes mostly two expiries on a Monday: about 25 days out
+  (10,840 name-Mondays) and about 46 days out (6,049). The registered 30–45
+  day window is met on 2,806 name-Mondays of 12,378, and the same contract
+  is quoted again on the later day in about half of those.
+- **The graded test is unchanged**: 30–45 days, as registered, on the
+  smaller sample.
+- **Added, reported with no verdict:** the same comparison on the expiry
+  22–29 days out and on the one 46–50 days out. If either disagrees in sign
+  with the graded result, the result says so.
