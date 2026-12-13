@@ -141,3 +141,13 @@ record, not a strategy.
 - Short sales assume the shares can be borrowed at no cost intraday.
 
 Nothing in this file changes after the run. Corrections go in a result file.
+
+## Amendment 1 — 13 Dec 2026, while writing the harness, before any result
+
+- A trade whose risk (entry to stop) is under 0.1% of the entry price is
+  not taken, and is counted. With a risk of a few cents the costs alone are
+  several R and one such trade would swamp the mean. This matters mostly
+  for the fade, whose stop can sit close to the entry.
+- A trade whose entry would already be beyond its stop is not taken.
+- Missing 5-minute bars inside a used session are filled with the previous
+  close and zero volume.
