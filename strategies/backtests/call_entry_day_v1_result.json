@@ -1,0 +1,1827 @@
+{
+ "gates": "CALL_ENTRY_DAY_GATES_V1.md",
+ "first": "2020-01-13",
+ "last": "2026-11-02",
+ "half_split": "2023-06-08",
+ "names_without_bars": [],
+ "A_resistance": {
+  "weeks": 2323,
+  "names": 38,
+  "green_week_pct": 61.1,
+  "red_week_pct": 54.7,
+  "neither_pct": 14.9,
+  "first_green_day": {
+   "Mon": 692,
+   "Wed": 439,
+   "Fri": 288
+  },
+  "mean_strike_distance_monday_pct": 7.28,
+  "breach_pct": 33.8,
+  "monday_credit_pct_of_spot": 1.832,
+  "WAIT_GREEN_matched_pct": 53.3,
+  "WAIT_GREEN_unmatched": {
+   "no snapshot": 953,
+   "gap": 120,
+   "above": 11
+  },
+  "WAIT_GREEN_minus_MON": {
+   "covered_call_bid": {
+    "n": 1239,
+    "names": 38,
+    "mean_pct_of_spot": 0.101,
+    "t_monthly_block": 2.95,
+    "first_half_pct": 0.138,
+    "second_half_pct": 0.088,
+    "share_above_zero_pct": 21.4
+   },
+   "covered_call_mid_reported": {
+    "n": 1239,
+    "names": 38,
+    "mean_pct_of_spot": 0.1,
+    "t_monthly_block": 2.97,
+    "first_half_pct": 0.133,
+    "second_half_pct": 0.09,
+    "share_above_zero_pct": 21.8
+   },
+   "covered_call_out_of_range_strikes_filled_in": {
+    "n": 1250,
+    "names": 38,
+    "mean_pct_of_spot": 0.097,
+    "t_monthly_block": 2.95,
+    "first_half_pct": 0.133,
+    "second_half_pct": 0.084,
+    "share_above_zero_pct": 21.2
+   },
+   "call_spread_bid_ask": {
+    "n": 1067,
+    "names": 38,
+    "mean_pct_of_spot": 0.078,
+    "t_monthly_block": 3.9,
+    "first_half_pct": 0.161,
+    "second_half_pct": 0.054,
+    "share_above_zero_pct": 22.6
+   }
+  },
+  "WAIT_RED_matched_pct": 47.9,
+  "WAIT_RED_unmatched": {
+   "no snapshot": 1073,
+   "gap": 129,
+   "above": 8
+  },
+  "WAIT_RED_minus_MON": {
+   "covered_call_bid": {
+    "n": 1113,
+    "names": 38,
+    "mean_pct_of_spot": 0.0,
+    "t_monthly_block": 0.94,
+    "first_half_pct": 0.007,
+    "second_half_pct": -0.002,
+    "share_above_zero_pct": 19.2
+   },
+   "covered_call_mid_reported": {
+    "n": 1113,
+    "names": 38,
+    "mean_pct_of_spot": 0.006,
+    "t_monthly_block": 1.25,
+    "first_half_pct": 0.017,
+    "second_half_pct": 0.002,
+    "share_above_zero_pct": 19.7
+   },
+   "covered_call_out_of_range_strikes_filled_in": {
+    "n": 1121,
+    "names": 38,
+    "mean_pct_of_spot": -0.001,
+    "t_monthly_block": 0.93,
+    "first_half_pct": 0.007,
+    "second_half_pct": -0.004,
+    "share_above_zero_pct": 19.1
+   },
+   "call_spread_bid_ask": {
+    "n": 932,
+    "names": 38,
+    "mean_pct_of_spot": 0.006,
+    "t_monthly_block": 1.46,
+    "first_half_pct": 0.076,
+    "second_half_pct": -0.018,
+    "share_above_zero_pct": 21.5
+   }
+  },
+  "after_result_diagnostics": {
+   "wait_green_by_first_green_day": {
+    "Mon": {
+     "weeks": 692,
+     "matched": 692,
+     "mean_pct_of_spot": 0.0
+    },
+    "Wed": {
+     "weeks": 439,
+     "matched": 196,
+     "mean_pct_of_spot": 0.697
+    },
+    "Fri": {
+     "weeks": 288,
+     "matched": 81,
+     "mean_pct_of_spot": 0.436
+    },
+    "none": {
+     "weeks": 904,
+     "matched": 270,
+     "mean_pct_of_spot": -0.175
+    }
+   },
+   "wait_green_reweighted_to_all_weeks_pct_of_spot": 0.118,
+   "plain_delay_WED_minus_MON": {
+    "n": 1009,
+    "names": 38,
+    "mean_pct_of_spot": 0.071,
+    "t_monthly_block": 2.09,
+    "first_half_pct": 0.064,
+    "second_half_pct": 0.074,
+    "share_above_zero_pct": 45.8
+   },
+   "plain_delay_FRI_minus_MON": {
+    "n": 609,
+    "names": 38,
+    "mean_pct_of_spot": 0.168,
+    "t_monthly_block": 2.33,
+    "first_half_pct": 0.233,
+    "second_half_pct": 0.128,
+    "share_above_zero_pct": 44.0
+   },
+   "model_fixed_volatility_same_weeks": {
+    "WAIT_GREEN": {
+     "n": 1239,
+     "names": 38,
+     "mean_pct_of_spot": 0.132,
+     "t_monthly_block": 4.15,
+     "first_half_pct": 0.181,
+     "second_half_pct": 0.116,
+     "share_above_zero_pct": 24.5
+    },
+    "WAIT_RED": {
+     "n": 1113,
+     "names": 38,
+     "mean_pct_of_spot": -0.001,
+     "t_monthly_block": 1.48,
+     "first_half_pct": 0.035,
+     "second_half_pct": -0.014,
+     "share_above_zero_pct": 19.0
+    }
+   },
+   "real_minus_model_same_weeks": {
+    "WAIT_GREEN": {
+     "n": 1239,
+     "names": 38,
+     "mean_pct_of_spot": -0.031,
+     "t_monthly_block": -2.5,
+     "first_half_pct": -0.043,
+     "second_half_pct": -0.028,
+     "share_above_zero_pct": 18.6
+    },
+    "WAIT_RED": {
+     "n": 1113,
+     "names": 38,
+     "mean_pct_of_spot": 0.001,
+     "t_monthly_block": -1.53,
+     "first_half_pct": -0.027,
+     "second_half_pct": 0.012,
+     "share_above_zero_pct": 24.0
+    }
+   },
+   "model_fixed_volatility_all_weeks": {
+    "WAIT_GREEN": {
+     "n": 2275,
+     "names": 38,
+     "mean_pct_of_spot": 0.127,
+     "t_monthly_block": 3.76,
+     "first_half_pct": 0.141,
+     "second_half_pct": 0.124,
+     "share_above_zero_pct": 35.1
+    },
+    "WAIT_RED": {
+     "n": 2264,
+     "names": 38,
+     "mean_pct_of_spot": 0.172,
+     "t_monthly_block": 2.96,
+     "first_half_pct": 0.072,
+     "second_half_pct": 0.195,
+     "share_above_zero_pct": 32.5
+    },
+    "WED": {
+     "n": 2319,
+     "names": 38,
+     "mean_pct_of_spot": 0.154,
+     "t_monthly_block": 2.9,
+     "first_half_pct": 0.077,
+     "second_half_pct": 0.171,
+     "share_above_zero_pct": 46.5
+    },
+    "FRI": {
+     "n": 2205,
+     "names": 38,
+     "mean_pct_of_spot": 0.251,
+     "t_monthly_block": 3.47,
+     "first_half_pct": 0.177,
+     "second_half_pct": 0.267,
+     "share_above_zero_pct": 45.9
+    }
+   }
+  },
+  "GREEN_ONLY_minus_MON_option_pnl": {
+   "covered_call": {
+    "n": 1873,
+    "names": 38,
+    "mean_pct_of_spot": 0.25,
+    "t_monthly_block": 2.14,
+    "first_half_pct": 0.129,
+    "second_half_pct": 0.28,
+    "share_above_zero_pct": 21.2
+   },
+   "call_spread": {
+    "n": 1695,
+    "names": 38,
+    "mean_pct_of_spot": 0.486,
+    "t_monthly_block": 4.1,
+    "first_half_pct": 0.268,
+    "second_half_pct": 0.534,
+    "share_above_zero_pct": 31.4
+   }
+  },
+  "conditional_green_on_wed_or_fri_SELECTED_ON_OUTCOME": {
+   "n": 277,
+   "names": 37,
+   "mean_pct_of_spot": 0.621,
+   "t_monthly_block": 6.34,
+   "first_half_pct": 0.6,
+   "second_half_pct": 0.634,
+   "share_above_zero_pct": 66.4
+  },
+  "weeks_with_no_green_day_friday_minus_monday": {
+   "n": 270,
+   "names": 32,
+   "mean_pct_of_spot": -0.175,
+   "t_monthly_block": -2.15,
+   "first_half_pct": -0.212,
+   "second_half_pct": -0.155,
+   "share_above_zero_pct": 30.0
+  },
+  "by_rule": {
+   "MON": {
+    "weeks_sold": 2323,
+    "credit_pct_of_spot": 1.832,
+    "distance_to_strike_pct": 7.28,
+    "credit_over_distance": 0.252,
+    "breach_pct": 33.8,
+    "option_pnl_pct_of_spot": -1.598,
+    "spread_pnl_pct_of_spot": -1.174
+   },
+   "WAIT_GREEN": {
+    "weeks_sold": 1239,
+    "credit_pct_of_spot": 2.147,
+    "distance_to_strike_pct": 6.29,
+    "credit_over_distance": 0.304,
+    "breach_pct": 36.6,
+    "option_pnl_pct_of_spot": -1.912,
+    "spread_pnl_pct_of_spot": -1.101
+   },
+   "WAIT_RED": {
+    "weeks_sold": 1113,
+    "credit_pct_of_spot": 1.626,
+    "distance_to_strike_pct": 7.9,
+    "credit_over_distance": 0.179,
+    "breach_pct": 30.6,
+    "option_pnl_pct_of_spot": -0.884,
+    "spread_pnl_pct_of_spot": -1.034
+   },
+   "GREEN_ONLY": {
+    "weeks_sold": 969,
+    "credit_pct_of_spot": 2.406,
+    "distance_to_strike_pct": 6.21,
+    "credit_over_distance": 0.348,
+    "breach_pct": 37.7,
+    "option_pnl_pct_of_spot": -2.295,
+    "spread_pnl_pct_of_spot": -1.159
+   }
+  },
+  "covered_call_monday_vs_holding": {
+   "stock_mean_return_pct": 3.2,
+   "covered_call_mean_return_pct": 1.6,
+   "credit_pct": 1.83,
+   "upside_given_up_pct": 3.43,
+   "difference_t_monthly_block": -3.02
+  }
+ },
+ "B_trend_line": {
+  "weeks": 896,
+  "names": 38,
+  "green_week_pct": 60.4,
+  "red_week_pct": 63.7,
+  "neither_pct": 11.8,
+  "first_green_day": {
+   "Mon": 211,
+   "Wed": 205,
+   "Fri": 125
+  },
+  "mean_strike_distance_monday_pct": 6.46,
+  "breach_pct": 37.6,
+  "monday_credit_pct_of_spot": 2.203,
+  "WAIT_GREEN_matched_pct": 48.1,
+  "WAIT_GREEN_unmatched": {
+   "no snapshot": 410,
+   "gap": 52,
+   "above": 3
+  },
+  "WAIT_GREEN_minus_MON": {
+   "covered_call_bid": {
+    "n": 431,
+    "names": 37,
+    "mean_pct_of_spot": 0.106,
+    "t_monthly_block": 1.29,
+    "first_half_pct": 0.073,
+    "second_half_pct": 0.117,
+    "share_above_zero_pct": 24.8
+   },
+   "covered_call_mid_reported": {
+    "n": 431,
+    "names": 37,
+    "mean_pct_of_spot": 0.106,
+    "t_monthly_block": 1.32,
+    "first_half_pct": 0.067,
+    "second_half_pct": 0.119,
+    "share_above_zero_pct": 25.5
+   },
+   "covered_call_out_of_range_strikes_filled_in": {
+    "n": 434,
+    "names": 37,
+    "mean_pct_of_spot": 0.1,
+    "t_monthly_block": 1.19,
+    "first_half_pct": 0.071,
+    "second_half_pct": 0.109,
+    "share_above_zero_pct": 24.7
+   },
+   "call_spread_bid_ask": {
+    "n": 370,
+    "names": 37,
+    "mean_pct_of_spot": 0.088,
+    "t_monthly_block": 1.35,
+    "first_half_pct": 0.118,
+    "second_half_pct": 0.079,
+    "share_above_zero_pct": 25.4
+   }
+  },
+  "WAIT_RED_matched_pct": 51.8,
+  "WAIT_RED_unmatched": {
+   "no snapshot": 376,
+   "gap": 56
+  },
+  "WAIT_RED_minus_MON": {
+   "covered_call_bid": {
+    "n": 464,
+    "names": 38,
+    "mean_pct_of_spot": 0.015,
+    "t_monthly_block": 0.76,
+    "first_half_pct": 0.002,
+    "second_half_pct": 0.019,
+    "share_above_zero_pct": 12.5
+   },
+   "covered_call_mid_reported": {
+    "n": 464,
+    "names": 38,
+    "mean_pct_of_spot": 0.024,
+    "t_monthly_block": 0.96,
+    "first_half_pct": 0.023,
+    "second_half_pct": 0.025,
+    "share_above_zero_pct": 12.7
+   },
+   "covered_call_out_of_range_strikes_filled_in": {
+    "n": 464,
+    "names": 38,
+    "mean_pct_of_spot": 0.015,
+    "t_monthly_block": 0.76,
+    "first_half_pct": 0.002,
+    "second_half_pct": 0.019,
+    "share_above_zero_pct": 12.5
+   },
+   "call_spread_bid_ask": {
+    "n": 411,
+    "names": 38,
+    "mean_pct_of_spot": 0.013,
+    "t_monthly_block": 1.03,
+    "first_half_pct": 0.054,
+    "second_half_pct": 0.0,
+    "share_above_zero_pct": 13.9
+   }
+  },
+  "after_result_diagnostics": {
+   "wait_green_by_first_green_day": {
+    "Mon": {
+     "weeks": 211,
+     "matched": 211,
+     "mean_pct_of_spot": 0.0
+    },
+    "Wed": {
+     "weeks": 205,
+     "matched": 101,
+     "mean_pct_of_spot": 0.578
+    },
+    "Fri": {
+     "weeks": 125,
+     "matched": 30,
+     "mean_pct_of_spot": 0.543
+    },
+    "none": {
+     "weeks": 355,
+     "matched": 89,
+     "mean_pct_of_spot": -0.326
+    }
+   },
+   "wait_green_reweighted_to_all_weeks_pct_of_spot": 0.079,
+   "plain_delay_WED_minus_MON": {
+    "n": 393,
+    "names": 38,
+    "mean_pct_of_spot": 0.111,
+    "t_monthly_block": 1.5,
+    "first_half_pct": 0.034,
+    "second_half_pct": 0.143,
+    "share_above_zero_pct": 47.6
+   },
+   "plain_delay_FRI_minus_MON": {
+    "n": 200,
+    "names": 28,
+    "mean_pct_of_spot": 0.103,
+    "t_monthly_block": 1.11,
+    "first_half_pct": -0.01,
+    "second_half_pct": 0.176,
+    "share_above_zero_pct": 40.0
+   },
+   "model_fixed_volatility_same_weeks": {
+    "WAIT_GREEN": {
+     "n": 431,
+     "names": 37,
+     "mean_pct_of_spot": 0.18,
+     "t_monthly_block": 2.05,
+     "first_half_pct": 0.13,
+     "second_half_pct": 0.196,
+     "share_above_zero_pct": 28.8
+    },
+    "WAIT_RED": {
+     "n": 464,
+     "names": 38,
+     "mean_pct_of_spot": 0.009,
+     "t_monthly_block": 1.07,
+     "first_half_pct": 0.021,
+     "second_half_pct": 0.005,
+     "share_above_zero_pct": 12.1
+    }
+   },
+   "real_minus_model_same_weeks": {
+    "WAIT_GREEN": {
+     "n": 431,
+     "names": 37,
+     "mean_pct_of_spot": -0.074,
+     "t_monthly_block": -2.04,
+     "first_half_pct": -0.057,
+     "second_half_pct": -0.08,
+     "share_above_zero_pct": 17.6
+    },
+    "WAIT_RED": {
+     "n": 464,
+     "names": 38,
+     "mean_pct_of_spot": 0.006,
+     "t_monthly_block": -1.26,
+     "first_half_pct": -0.018,
+     "second_half_pct": 0.014,
+     "share_above_zero_pct": 16.2
+    }
+   },
+   "model_fixed_volatility_all_weeks": {
+    "WAIT_GREEN": {
+     "n": 876,
+     "names": 38,
+     "mean_pct_of_spot": 0.131,
+     "t_monthly_block": 1.59,
+     "first_half_pct": 0.033,
+     "second_half_pct": 0.151,
+     "share_above_zero_pct": 39.6
+    },
+    "WAIT_RED": {
+     "n": 875,
+     "names": 38,
+     "mean_pct_of_spot": 0.102,
+     "t_monthly_block": 1.78,
+     "first_half_pct": 0.02,
+     "second_half_pct": 0.119,
+     "share_above_zero_pct": 26.4
+    },
+    "WED": {
+     "n": 894,
+     "names": 38,
+     "mean_pct_of_spot": 0.154,
+     "t_monthly_block": 1.79,
+     "first_half_pct": 0.097,
+     "second_half_pct": 0.165,
+     "share_above_zero_pct": 50.4
+    },
+    "FRI": {
+     "n": 843,
+     "names": 38,
+     "mean_pct_of_spot": 0.134,
+     "t_monthly_block": 1.97,
+     "first_half_pct": 0.012,
+     "second_half_pct": 0.159,
+     "share_above_zero_pct": 45.7
+    }
+   }
+  },
+  "GREEN_ONLY_minus_MON_option_pnl": {
+   "covered_call": {
+    "n": 697,
+    "names": 38,
+    "mean_pct_of_spot": 0.597,
+    "t_monthly_block": 2.29,
+    "first_half_pct": 0.144,
+    "second_half_pct": 0.705,
+    "share_above_zero_pct": 27.8
+   },
+   "call_spread": {
+    "n": 644,
+    "names": 38,
+    "mean_pct_of_spot": 0.546,
+    "t_monthly_block": 3.08,
+    "first_half_pct": 0.333,
+    "second_half_pct": 0.595,
+    "share_above_zero_pct": 33.4
+   }
+  },
+  "conditional_green_on_wed_or_fri_SELECTED_ON_OUTCOME": {
+   "n": 131,
+   "names": 32,
+   "mean_pct_of_spot": 0.57,
+   "t_monthly_block": 3.55,
+   "first_half_pct": 0.504,
+   "second_half_pct": 0.605,
+   "share_above_zero_pct": 65.6
+  },
+  "weeks_with_no_green_day_friday_minus_monday": {
+   "n": 89,
+   "names": 18,
+   "mean_pct_of_spot": -0.326,
+   "t_monthly_block": -4.05,
+   "first_half_pct": -0.411,
+   "second_half_pct": -0.266,
+   "share_above_zero_pct": 23.6
+  },
+  "by_rule": {
+   "MON": {
+    "weeks_sold": 896,
+    "credit_pct_of_spot": 2.203,
+    "distance_to_strike_pct": 6.46,
+    "credit_over_distance": 0.341,
+    "breach_pct": 37.6,
+    "option_pnl_pct_of_spot": -2.42,
+    "spread_pnl_pct_of_spot": -1.297
+   },
+   "WAIT_GREEN": {
+    "weeks_sold": 431,
+    "credit_pct_of_spot": 2.376,
+    "distance_to_strike_pct": 5.96,
+    "credit_over_distance": 0.327,
+    "breach_pct": 38.7,
+    "option_pnl_pct_of_spot": -2.692,
+    "spread_pnl_pct_of_spot": -1.349
+   },
+   "WAIT_RED": {
+    "weeks_sold": 464,
+    "credit_pct_of_spot": 2.094,
+    "distance_to_strike_pct": 6.88,
+    "credit_over_distance": 0.275,
+    "breach_pct": 37.1,
+    "option_pnl_pct_of_spot": -2.046,
+    "spread_pnl_pct_of_spot": -1.373
+   },
+   "GREEN_ONLY": {
+    "weeks_sold": 342,
+    "credit_pct_of_spot": 2.629,
+    "distance_to_strike_pct": 5.78,
+    "credit_over_distance": 0.373,
+    "breach_pct": 40.1,
+    "option_pnl_pct_of_spot": -3.195,
+    "spread_pnl_pct_of_spot": -1.467
+   }
+  },
+  "covered_call_monday_vs_holding": {
+   "stock_mean_return_pct": 4.01,
+   "covered_call_mean_return_pct": 1.59,
+   "credit_pct": 2.2,
+   "upside_given_up_pct": 4.62,
+   "difference_t_monthly_block": -3.5
+  }
+ },
+ "reported_22_29_days": {
+  "A_resistance": {
+   "weeks": 9382,
+   "names": 38,
+   "green_week_pct": 58.1,
+   "red_week_pct": 50.7,
+   "neither_pct": 18.2,
+   "first_green_day": {
+    "Mon": 2702,
+    "Wed": 1644,
+    "Fri": 1109
+   },
+   "mean_strike_distance_monday_pct": 6.62,
+   "breach_pct": 28.7,
+   "monday_credit_pct_of_spot": 1.238,
+   "WAIT_GREEN_matched_pct": 29.3,
+   "WAIT_GREEN_unmatched": {
+    "no snapshot": 6632,
+    "gap": 4,
+    "above": 1
+   },
+   "WAIT_GREEN_minus_MON": {
+    "covered_call_bid": {
+     "n": 2745,
+     "names": 38,
+     "mean_pct_of_spot": 0.003,
+     "t_monthly_block": 0.88,
+     "first_half_pct": 0.001,
+     "second_half_pct": 0.005,
+     "share_above_zero_pct": 1.0
+    },
+    "covered_call_mid_reported": {
+     "n": 2745,
+     "names": 38,
+     "mean_pct_of_spot": 0.003,
+     "t_monthly_block": 0.67,
+     "first_half_pct": 0.001,
+     "second_half_pct": 0.004,
+     "share_above_zero_pct": 1.1
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 2746,
+     "names": 38,
+     "mean_pct_of_spot": 0.003,
+     "t_monthly_block": 0.84,
+     "first_half_pct": 0.001,
+     "second_half_pct": 0.005,
+     "share_above_zero_pct": 1.0
+    },
+    "call_spread_bid_ask": {
+     "n": 2392,
+     "names": 38,
+     "mean_pct_of_spot": 0.004,
+     "t_monthly_block": 1.89,
+     "first_half_pct": 0.003,
+     "second_half_pct": 0.004,
+     "share_above_zero_pct": 0.8
+    }
+   },
+   "WAIT_RED_matched_pct": 21.0,
+   "WAIT_RED_unmatched": {
+    "no snapshot": 7396,
+    "gap": 12,
+    "above": 2
+   },
+   "WAIT_RED_minus_MON": {
+    "covered_call_bid": {
+     "n": 1972,
+     "names": 38,
+     "mean_pct_of_spot": -0.002,
+     "t_monthly_block": -1.1,
+     "first_half_pct": -0.009,
+     "second_half_pct": 0.005,
+     "share_above_zero_pct": 0.6
+    },
+    "covered_call_mid_reported": {
+     "n": 1972,
+     "names": 38,
+     "mean_pct_of_spot": -0.002,
+     "t_monthly_block": -1.08,
+     "first_half_pct": -0.009,
+     "second_half_pct": 0.005,
+     "share_above_zero_pct": 0.6
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 1974,
+     "names": 38,
+     "mean_pct_of_spot": -0.002,
+     "t_monthly_block": -1.1,
+     "first_half_pct": -0.009,
+     "second_half_pct": 0.005,
+     "share_above_zero_pct": 0.6
+    },
+    "call_spread_bid_ask": {
+     "n": 1581,
+     "names": 38,
+     "mean_pct_of_spot": -0.003,
+     "t_monthly_block": -1.57,
+     "first_half_pct": -0.006,
+     "second_half_pct": -0.001,
+     "share_above_zero_pct": 0.7
+    }
+   },
+   "after_result_diagnostics": {
+    "wait_green_by_first_green_day": {
+     "Mon": {
+      "weeks": 2702,
+      "matched": 2702,
+      "mean_pct_of_spot": 0.0
+     },
+     "Wed": {
+      "weeks": 1644,
+      "matched": 43,
+      "mean_pct_of_spot": 0.176
+     },
+     "Fri": {
+      "weeks": 1109,
+      "matched": 0,
+      "mean_pct_of_spot": null
+     },
+     "none": {
+      "weeks": 3927,
+      "matched": 0,
+      "mean_pct_of_spot": null
+     }
+    },
+    "wait_green_reweighted_to_all_weeks_pct_of_spot": 0.031,
+    "plain_delay_WED_minus_MON": {
+     "n": 249,
+     "names": 33,
+     "mean_pct_of_spot": 0.059,
+     "t_monthly_block": -0.22,
+     "first_half_pct": -0.125,
+     "second_half_pct": 0.21,
+     "share_above_zero_pct": 42.6
+    },
+    "plain_delay_FRI_minus_MON": {
+     "n": 0
+    },
+    "model_fixed_volatility_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 2745,
+      "names": 38,
+      "mean_pct_of_spot": 0.003,
+      "t_monthly_block": 1.36,
+      "first_half_pct": -0.0,
+      "second_half_pct": 0.006,
+      "share_above_zero_pct": 1.2
+     },
+     "WAIT_RED": {
+      "n": 1972,
+      "names": 38,
+      "mean_pct_of_spot": -0.007,
+      "t_monthly_block": -2.71,
+      "first_half_pct": -0.01,
+      "second_half_pct": -0.003,
+      "share_above_zero_pct": 0.4
+     }
+    },
+    "real_minus_model_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 2745,
+      "names": 38,
+      "mean_pct_of_spot": -0.001,
+      "t_monthly_block": -1.18,
+      "first_half_pct": 0.001,
+      "second_half_pct": -0.002,
+      "share_above_zero_pct": 0.5
+     },
+     "WAIT_RED": {
+      "n": 1972,
+      "names": 38,
+      "mean_pct_of_spot": 0.005,
+      "t_monthly_block": 0.91,
+      "first_half_pct": 0.002,
+      "second_half_pct": 0.008,
+      "share_above_zero_pct": 1.3
+     }
+    },
+    "model_fixed_volatility_all_weeks": {
+     "WAIT_GREEN": {
+      "n": 9184,
+      "names": 38,
+      "mean_pct_of_spot": 0.078,
+      "t_monthly_block": 4.18,
+      "first_half_pct": 0.062,
+      "second_half_pct": 0.092,
+      "share_above_zero_pct": 32.7
+     },
+     "WAIT_RED": {
+      "n": 9128,
+      "names": 38,
+      "mean_pct_of_spot": 0.122,
+      "t_monthly_block": 4.04,
+      "first_half_pct": 0.102,
+      "second_half_pct": 0.14,
+      "share_above_zero_pct": 32.6
+     },
+     "WED": {
+      "n": 9283,
+      "names": 38,
+      "mean_pct_of_spot": 0.091,
+      "t_monthly_block": 3.66,
+      "first_half_pct": 0.062,
+      "second_half_pct": 0.116,
+      "share_above_zero_pct": 44.9
+     },
+     "FRI": {
+      "n": 8973,
+      "names": 38,
+      "mean_pct_of_spot": 0.165,
+      "t_monthly_block": 4.11,
+      "first_half_pct": 0.146,
+      "second_half_pct": 0.181,
+      "share_above_zero_pct": 42.7
+     }
+    }
+   },
+   "GREEN_ONLY_minus_MON_option_pnl": {
+    "covered_call": {
+     "n": 6672,
+     "names": 38,
+     "mean_pct_of_spot": -0.024,
+     "t_monthly_block": -0.67,
+     "first_half_pct": -0.072,
+     "second_half_pct": 0.018,
+     "share_above_zero_pct": 11.0
+    },
+    "call_spread": {
+     "n": 5564,
+     "names": 38,
+     "mean_pct_of_spot": 0.175,
+     "t_monthly_block": 4.27,
+     "first_half_pct": 0.099,
+     "second_half_pct": 0.229,
+     "share_above_zero_pct": 20.7
+    }
+   },
+   "conditional_green_on_wed_or_fri_SELECTED_ON_OUTCOME": {
+    "n": 43,
+    "names": 10,
+    "mean_pct_of_spot": 0.176,
+    "t_monthly_block": 1.79,
+    "first_half_pct": 0.038,
+    "second_half_pct": 0.367,
+    "share_above_zero_pct": 62.8
+   },
+   "weeks_with_no_green_day_friday_minus_monday": {
+    "n": 0
+   },
+   "by_rule": {
+    "MON": {
+     "weeks_sold": 9382,
+     "credit_pct_of_spot": 1.238,
+     "distance_to_strike_pct": 6.62,
+     "credit_over_distance": 0.187,
+     "breach_pct": 28.7,
+     "option_pnl_pct_of_spot": -0.544,
+     "spread_pnl_pct_of_spot": -0.641
+    },
+    "WAIT_GREEN": {
+     "weeks_sold": 2745,
+     "credit_pct_of_spot": 1.693,
+     "distance_to_strike_pct": 6.08,
+     "credit_over_distance": 0.278,
+     "breach_pct": 34.8,
+     "option_pnl_pct_of_spot": -0.976,
+     "spread_pnl_pct_of_spot": -0.782
+    },
+    "WAIT_RED": {
+     "weeks_sold": 1972,
+     "credit_pct_of_spot": 1.034,
+     "distance_to_strike_pct": 9.33,
+     "credit_over_distance": 0.11,
+     "breach_pct": 21.4,
+     "option_pnl_pct_of_spot": -0.388,
+     "spread_pnl_pct_of_spot": -0.63
+    },
+    "GREEN_ONLY": {
+     "weeks_sold": 2745,
+     "credit_pct_of_spot": 1.693,
+     "distance_to_strike_pct": 6.08,
+     "credit_over_distance": 0.278,
+     "breach_pct": 34.8,
+     "option_pnl_pct_of_spot": -0.976,
+     "spread_pnl_pct_of_spot": -0.782
+    }
+   },
+   "covered_call_monday_vs_holding": {
+    "stock_mean_return_pct": 1.43,
+    "covered_call_mean_return_pct": 0.88,
+    "credit_pct": 1.24,
+    "upside_given_up_pct": 1.78,
+    "difference_t_monthly_block": -4.21
+   }
+  },
+  "B_trend_line": {
+   "weeks": 3736,
+   "names": 38,
+   "green_week_pct": 58.4,
+   "red_week_pct": 57.2,
+   "neither_pct": 15.1,
+   "first_green_day": {
+    "Mon": 876,
+    "Wed": 791,
+    "Fri": 515
+   },
+   "mean_strike_distance_monday_pct": 6.21,
+   "breach_pct": 32.9,
+   "monday_credit_pct_of_spot": 1.511,
+   "WAIT_GREEN_matched_pct": 23.9,
+   "WAIT_GREEN_unmatched": {
+    "no snapshot": 2842,
+    "gap": 1
+   },
+   "WAIT_GREEN_minus_MON": {
+    "covered_call_bid": {
+     "n": 893,
+     "names": 38,
+     "mean_pct_of_spot": 0.007,
+     "t_monthly_block": 1.05,
+     "first_half_pct": 0.007,
+     "second_half_pct": 0.007,
+     "share_above_zero_pct": 1.3
+    },
+    "covered_call_mid_reported": {
+     "n": 893,
+     "names": 38,
+     "mean_pct_of_spot": 0.007,
+     "t_monthly_block": 1.01,
+     "first_half_pct": 0.007,
+     "second_half_pct": 0.006,
+     "share_above_zero_pct": 1.3
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 893,
+     "names": 38,
+     "mean_pct_of_spot": 0.007,
+     "t_monthly_block": 1.05,
+     "first_half_pct": 0.007,
+     "second_half_pct": 0.007,
+     "share_above_zero_pct": 1.3
+    },
+    "call_spread_bid_ask": {
+     "n": 824,
+     "names": 38,
+     "mean_pct_of_spot": 0.007,
+     "t_monthly_block": 2.21,
+     "first_half_pct": 0.006,
+     "second_half_pct": 0.009,
+     "share_above_zero_pct": 1.5
+    }
+   },
+   "WAIT_RED_matched_pct": 29.7,
+   "WAIT_RED_unmatched": {
+    "no snapshot": 2627,
+    "gap": 1
+   },
+   "WAIT_RED_minus_MON": {
+    "covered_call_bid": {
+     "n": 1108,
+     "names": 38,
+     "mean_pct_of_spot": -0.003,
+     "t_monthly_block": -1.09,
+     "first_half_pct": -0.004,
+     "second_half_pct": -0.003,
+     "share_above_zero_pct": 0.3
+    },
+    "covered_call_mid_reported": {
+     "n": 1108,
+     "names": 38,
+     "mean_pct_of_spot": -0.003,
+     "t_monthly_block": -1.0,
+     "first_half_pct": -0.003,
+     "second_half_pct": -0.002,
+     "share_above_zero_pct": 0.4
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 1108,
+     "names": 38,
+     "mean_pct_of_spot": -0.003,
+     "t_monthly_block": -1.09,
+     "first_half_pct": -0.004,
+     "second_half_pct": -0.003,
+     "share_above_zero_pct": 0.3
+    },
+    "call_spread_bid_ask": {
+     "n": 988,
+     "names": 38,
+     "mean_pct_of_spot": -0.001,
+     "t_monthly_block": -1.46,
+     "first_half_pct": -0.004,
+     "second_half_pct": 0.001,
+     "share_above_zero_pct": 0.1
+    }
+   },
+   "after_result_diagnostics": {
+    "wait_green_by_first_green_day": {
+     "Mon": {
+      "weeks": 876,
+      "matched": 876,
+      "mean_pct_of_spot": 0.0
+     },
+     "Wed": {
+      "weeks": 791,
+      "matched": 17,
+      "mean_pct_of_spot": 0.358
+     },
+     "Fri": {
+      "weeks": 515,
+      "matched": 0,
+      "mean_pct_of_spot": null
+     },
+     "none": {
+      "weeks": 1554,
+      "matched": 0,
+      "mean_pct_of_spot": null
+     }
+    },
+    "wait_green_reweighted_to_all_weeks_pct_of_spot": 0.076,
+    "plain_delay_WED_minus_MON": {
+     "n": 90,
+     "names": 18,
+     "mean_pct_of_spot": 0.001,
+     "t_monthly_block": 0.38,
+     "first_half_pct": -0.117,
+     "second_half_pct": 0.104,
+     "share_above_zero_pct": 40.0
+    },
+    "plain_delay_FRI_minus_MON": {
+     "n": 0
+    },
+    "model_fixed_volatility_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 893,
+      "names": 38,
+      "mean_pct_of_spot": 0.011,
+      "t_monthly_block": 2.07,
+      "first_half_pct": 0.006,
+      "second_half_pct": 0.015,
+      "share_above_zero_pct": 1.7
+     },
+     "WAIT_RED": {
+      "n": 1108,
+      "names": 38,
+      "mean_pct_of_spot": -0.006,
+      "t_monthly_block": -1.52,
+      "first_half_pct": -0.007,
+      "second_half_pct": -0.004,
+      "share_above_zero_pct": 0.1
+     }
+    },
+    "real_minus_model_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 893,
+      "names": 38,
+      "mean_pct_of_spot": -0.004,
+      "t_monthly_block": -1.13,
+      "first_half_pct": 0.0,
+      "second_half_pct": -0.008,
+      "share_above_zero_pct": 0.6
+     },
+     "WAIT_RED": {
+      "n": 1108,
+      "names": 38,
+      "mean_pct_of_spot": 0.002,
+      "t_monthly_block": 2.17,
+      "first_half_pct": 0.003,
+      "second_half_pct": 0.002,
+      "share_above_zero_pct": 0.8
+     }
+    },
+    "model_fixed_volatility_all_weeks": {
+     "WAIT_GREEN": {
+      "n": 3670,
+      "names": 38,
+      "mean_pct_of_spot": 0.098,
+      "t_monthly_block": 3.9,
+      "first_half_pct": 0.075,
+      "second_half_pct": 0.118,
+      "share_above_zero_pct": 36.7
+     },
+     "WAIT_RED": {
+      "n": 3658,
+      "names": 38,
+      "mean_pct_of_spot": 0.13,
+      "t_monthly_block": 3.55,
+      "first_half_pct": 0.146,
+      "second_half_pct": 0.117,
+      "share_above_zero_pct": 28.9
+     },
+     "WED": {
+      "n": 3681,
+      "names": 38,
+      "mean_pct_of_spot": 0.138,
+      "t_monthly_block": 3.79,
+      "first_half_pct": 0.143,
+      "second_half_pct": 0.134,
+      "share_above_zero_pct": 47.5
+     },
+     "FRI": {
+      "n": 3582,
+      "names": 38,
+      "mean_pct_of_spot": 0.157,
+      "t_monthly_block": 3.55,
+      "first_half_pct": 0.139,
+      "second_half_pct": 0.172,
+      "share_above_zero_pct": 43.1
+     }
+    }
+   },
+   "GREEN_ONLY_minus_MON_option_pnl": {
+    "covered_call": {
+     "n": 2447,
+     "names": 38,
+     "mean_pct_of_spot": 0.066,
+     "t_monthly_block": 0.72,
+     "first_half_pct": -0.007,
+     "second_half_pct": 0.127,
+     "share_above_zero_pct": 14.1
+    },
+    "call_spread": {
+     "n": 2196,
+     "names": 38,
+     "mean_pct_of_spot": 0.191,
+     "t_monthly_block": 3.05,
+     "first_half_pct": 0.081,
+     "second_half_pct": 0.279,
+     "share_above_zero_pct": 21.1
+    }
+   },
+   "conditional_green_on_wed_or_fri_SELECTED_ON_OUTCOME": {
+    "n": 17,
+    "names": 7,
+    "mean_pct_of_spot": 0.358,
+    "t_monthly_block": 1.34,
+    "first_half_pct": 0.343,
+    "second_half_pct": 0.375,
+    "share_above_zero_pct": 70.6
+   },
+   "weeks_with_no_green_day_friday_minus_monday": {
+    "n": 0
+   },
+   "by_rule": {
+    "MON": {
+     "weeks_sold": 3736,
+     "credit_pct_of_spot": 1.511,
+     "distance_to_strike_pct": 6.21,
+     "credit_over_distance": 0.243,
+     "breach_pct": 32.9,
+     "option_pnl_pct_of_spot": -0.764,
+     "spread_pnl_pct_of_spot": -0.705
+    },
+    "WAIT_GREEN": {
+     "weeks_sold": 893,
+     "credit_pct_of_spot": 1.814,
+     "distance_to_strike_pct": 6.23,
+     "credit_over_distance": 0.289,
+     "breach_pct": 34.4,
+     "option_pnl_pct_of_spot": -1.042,
+     "spread_pnl_pct_of_spot": -0.802
+    },
+    "WAIT_RED": {
+     "weeks_sold": 1108,
+     "credit_pct_of_spot": 1.572,
+     "distance_to_strike_pct": 7.61,
+     "credit_over_distance": 0.207,
+     "breach_pct": 31.0,
+     "option_pnl_pct_of_spot": -0.756,
+     "spread_pnl_pct_of_spot": -0.777
+    },
+    "GREEN_ONLY": {
+     "weeks_sold": 893,
+     "credit_pct_of_spot": 1.814,
+     "distance_to_strike_pct": 6.23,
+     "credit_over_distance": 0.289,
+     "breach_pct": 34.4,
+     "option_pnl_pct_of_spot": -1.042,
+     "spread_pnl_pct_of_spot": -0.802
+    }
+   },
+   "covered_call_monday_vs_holding": {
+    "stock_mean_return_pct": 1.92,
+    "covered_call_mean_return_pct": 1.15,
+    "credit_pct": 1.51,
+    "upside_given_up_pct": 2.28,
+    "difference_t_monthly_block": -4.63
+   }
+  }
+ },
+ "reported_46_50_days": {
+  "A_resistance": {
+   "weeks": 5299,
+   "names": 38,
+   "green_week_pct": 59.9,
+   "red_week_pct": 50.5,
+   "neither_pct": 17.8,
+   "first_green_day": {
+    "Mon": 1569,
+    "Wed": 1008,
+    "Fri": 595
+   },
+   "mean_strike_distance_monday_pct": 7.02,
+   "breach_pct": 33.2,
+   "monday_credit_pct_of_spot": 1.973,
+   "WAIT_GREEN_matched_pct": 48.0,
+   "WAIT_GREEN_unmatched": {
+    "no snapshot": 2572,
+    "gap": 176,
+    "above": 10
+   },
+   "WAIT_GREEN_minus_MON": {
+    "covered_call_bid": {
+     "n": 2541,
+     "names": 38,
+     "mean_pct_of_spot": 0.191,
+     "t_monthly_block": 5.64,
+     "first_half_pct": 0.199,
+     "second_half_pct": 0.186,
+     "share_above_zero_pct": 24.8
+    },
+    "covered_call_mid_reported": {
+     "n": 2541,
+     "names": 38,
+     "mean_pct_of_spot": 0.186,
+     "t_monthly_block": 5.48,
+     "first_half_pct": 0.203,
+     "second_half_pct": 0.174,
+     "share_above_zero_pct": 24.5
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 2551,
+     "names": 38,
+     "mean_pct_of_spot": 0.185,
+     "t_monthly_block": 5.39,
+     "first_half_pct": 0.199,
+     "second_half_pct": 0.176,
+     "share_above_zero_pct": 24.7
+    },
+    "call_spread_bid_ask": {
+     "n": 2173,
+     "names": 38,
+     "mean_pct_of_spot": 0.121,
+     "t_monthly_block": 6.28,
+     "first_half_pct": 0.104,
+     "second_half_pct": 0.133,
+     "share_above_zero_pct": 24.0
+    }
+   },
+   "WAIT_RED_matched_pct": 38.4,
+   "WAIT_RED_unmatched": {
+    "no snapshot": 3059,
+    "gap": 174,
+    "above": 30,
+    "below": 2
+   },
+   "WAIT_RED_minus_MON": {
+    "covered_call_bid": {
+     "n": 2034,
+     "names": 38,
+     "mean_pct_of_spot": -0.007,
+     "t_monthly_block": -1.74,
+     "first_half_pct": -0.141,
+     "second_half_pct": 0.079,
+     "share_above_zero_pct": 17.0
+    },
+    "covered_call_mid_reported": {
+     "n": 2034,
+     "names": 38,
+     "mean_pct_of_spot": -0.018,
+     "t_monthly_block": -2.06,
+     "first_half_pct": -0.14,
+     "second_half_pct": 0.061,
+     "share_above_zero_pct": 16.2
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 2066,
+     "names": 38,
+     "mean_pct_of_spot": -0.011,
+     "t_monthly_block": -1.55,
+     "first_half_pct": -0.138,
+     "second_half_pct": 0.072,
+     "share_above_zero_pct": 16.8
+    },
+    "call_spread_bid_ask": {
+     "n": 1668,
+     "names": 38,
+     "mean_pct_of_spot": 0.028,
+     "t_monthly_block": -0.51,
+     "first_half_pct": -0.066,
+     "second_half_pct": 0.09,
+     "share_above_zero_pct": 17.9
+    }
+   },
+   "after_result_diagnostics": {
+    "wait_green_by_first_green_day": {
+     "Mon": {
+      "weeks": 1569,
+      "matched": 1569,
+      "mean_pct_of_spot": 0.0
+     },
+     "Wed": {
+      "weeks": 1008,
+      "matched": 600,
+      "mean_pct_of_spot": 0.796
+     },
+     "Fri": {
+      "weeks": 595,
+      "matched": 88,
+      "mean_pct_of_spot": 0.573
+     },
+     "none": {
+      "weeks": 2127,
+      "matched": 284,
+      "mean_pct_of_spot": -0.147
+     }
+    },
+    "wait_green_reweighted_to_all_weeks_pct_of_spot": 0.157,
+    "plain_delay_WED_minus_MON": {
+     "n": 2929,
+     "names": 38,
+     "mean_pct_of_spot": 0.153,
+     "t_monthly_block": 1.14,
+     "first_half_pct": 0.129,
+     "second_half_pct": 0.173,
+     "share_above_zero_pct": 49.4
+    },
+    "plain_delay_FRI_minus_MON": {
+     "n": 790,
+     "names": 38,
+     "mean_pct_of_spot": 0.32,
+     "t_monthly_block": 2.32,
+     "first_half_pct": 0.363,
+     "second_half_pct": 0.314,
+     "share_above_zero_pct": 52.7
+    },
+    "model_fixed_volatility_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 2541,
+      "names": 38,
+      "mean_pct_of_spot": 0.209,
+      "t_monthly_block": 6.26,
+      "first_half_pct": 0.224,
+      "second_half_pct": 0.197,
+      "share_above_zero_pct": 26.1
+     },
+     "WAIT_RED": {
+      "n": 2034,
+      "names": 38,
+      "mean_pct_of_spot": -0.053,
+      "t_monthly_block": -2.45,
+      "first_half_pct": -0.148,
+      "second_half_pct": 0.009,
+      "share_above_zero_pct": 15.9
+     }
+    },
+    "real_minus_model_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 2541,
+      "names": 38,
+      "mean_pct_of_spot": -0.017,
+      "t_monthly_block": -2.3,
+      "first_half_pct": -0.025,
+      "second_half_pct": -0.011,
+      "share_above_zero_pct": 17.4
+     },
+     "WAIT_RED": {
+      "n": 2034,
+      "names": 38,
+      "mean_pct_of_spot": 0.045,
+      "t_monthly_block": 1.78,
+      "first_half_pct": 0.006,
+      "second_half_pct": 0.071,
+      "share_above_zero_pct": 27.9
+     }
+    },
+    "model_fixed_volatility_all_weeks": {
+     "WAIT_GREEN": {
+      "n": 5200,
+      "names": 38,
+      "mean_pct_of_spot": 0.112,
+      "t_monthly_block": 3.74,
+      "first_half_pct": 0.109,
+      "second_half_pct": 0.114,
+      "share_above_zero_pct": 35.8
+     },
+     "WAIT_RED": {
+      "n": 5179,
+      "names": 38,
+      "mean_pct_of_spot": 0.122,
+      "t_monthly_block": 2.79,
+      "first_half_pct": 0.145,
+      "second_half_pct": 0.1,
+      "share_above_zero_pct": 35.9
+     },
+     "WED": {
+      "n": 5296,
+      "names": 38,
+      "mean_pct_of_spot": 0.119,
+      "t_monthly_block": 3.42,
+      "first_half_pct": 0.121,
+      "second_half_pct": 0.117,
+      "share_above_zero_pct": 49.2
+     },
+     "FRI": {
+      "n": 5087,
+      "names": 38,
+      "mean_pct_of_spot": 0.18,
+      "t_monthly_block": 3.07,
+      "first_half_pct": 0.22,
+      "second_half_pct": 0.143,
+      "share_above_zero_pct": 47.6
+     }
+    }
+   },
+   "GREEN_ONLY_minus_MON_option_pnl": {
+    "covered_call": {
+     "n": 4384,
+     "names": 38,
+     "mean_pct_of_spot": 0.204,
+     "t_monthly_block": 3.01,
+     "first_half_pct": 0.039,
+     "second_half_pct": 0.341,
+     "share_above_zero_pct": 23.2
+    },
+    "call_spread": {
+     "n": 3892,
+     "names": 38,
+     "mean_pct_of_spot": 0.323,
+     "t_monthly_block": 5.97,
+     "first_half_pct": 0.184,
+     "second_half_pct": 0.431,
+     "share_above_zero_pct": 29.0
+    }
+   },
+   "conditional_green_on_wed_or_fri_SELECTED_ON_OUTCOME": {
+    "n": 688,
+    "names": 38,
+    "mean_pct_of_spot": 0.768,
+    "t_monthly_block": 5.05,
+    "first_half_pct": 0.768,
+    "second_half_pct": 0.767,
+    "share_above_zero_pct": 77.2
+   },
+   "weeks_with_no_green_day_friday_minus_monday": {
+    "n": 284,
+    "names": 37,
+    "mean_pct_of_spot": -0.147,
+    "t_monthly_block": -1.63,
+    "first_half_pct": -0.196,
+    "second_half_pct": -0.141,
+    "share_above_zero_pct": 35.2
+   },
+   "by_rule": {
+    "MON": {
+     "weeks_sold": 5299,
+     "credit_pct_of_spot": 1.973,
+     "distance_to_strike_pct": 7.02,
+     "credit_over_distance": 0.281,
+     "breach_pct": 33.2,
+     "option_pnl_pct_of_spot": -0.989,
+     "spread_pnl_pct_of_spot": -0.847
+    },
+    "WAIT_GREEN": {
+     "weeks_sold": 2541,
+     "credit_pct_of_spot": 2.514,
+     "distance_to_strike_pct": 6.39,
+     "credit_over_distance": 0.35,
+     "breach_pct": 37.1,
+     "option_pnl_pct_of_spot": -1.356,
+     "spread_pnl_pct_of_spot": -0.919
+    },
+    "WAIT_RED": {
+     "weeks_sold": 2034,
+     "credit_pct_of_spot": 2.012,
+     "distance_to_strike_pct": 8.5,
+     "credit_over_distance": 0.203,
+     "breach_pct": 30.5,
+     "option_pnl_pct_of_spot": -1.085,
+     "spread_pnl_pct_of_spot": -0.847
+    },
+    "GREEN_ONLY": {
+     "weeks_sold": 2257,
+     "credit_pct_of_spot": 2.624,
+     "distance_to_strike_pct": 6.25,
+     "credit_over_distance": 0.375,
+     "breach_pct": 38.1,
+     "option_pnl_pct_of_spot": -1.505,
+     "spread_pnl_pct_of_spot": -0.948
+    }
+   },
+   "covered_call_monday_vs_holding": {
+    "stock_mean_return_pct": 2.39,
+    "covered_call_mean_return_pct": 1.4,
+    "credit_pct": 1.97,
+    "upside_given_up_pct": 2.96,
+    "difference_t_monthly_block": -4.57
+   }
+  },
+  "B_trend_line": {
+   "weeks": 2028,
+   "names": 38,
+   "green_week_pct": 60.3,
+   "red_week_pct": 55.7,
+   "neither_pct": 15.4,
+   "first_green_day": {
+    "Mon": 486,
+    "Wed": 459,
+    "Fri": 278
+   },
+   "mean_strike_distance_monday_pct": 6.53,
+   "breach_pct": 41.4,
+   "monday_credit_pct_of_spot": 2.254,
+   "WAIT_GREEN_matched_pct": 44.0,
+   "WAIT_GREEN_unmatched": {
+    "no snapshot": 1054,
+    "gap": 77,
+    "above": 4
+   },
+   "WAIT_GREEN_minus_MON": {
+    "covered_call_bid": {
+     "n": 893,
+     "names": 38,
+     "mean_pct_of_spot": 0.241,
+     "t_monthly_block": 5.28,
+     "first_half_pct": 0.263,
+     "second_half_pct": 0.225,
+     "share_above_zero_pct": 30.2
+    },
+    "covered_call_mid_reported": {
+     "n": 893,
+     "names": 38,
+     "mean_pct_of_spot": 0.236,
+     "t_monthly_block": 4.96,
+     "first_half_pct": 0.269,
+     "second_half_pct": 0.212,
+     "share_above_zero_pct": 30.2
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 897,
+     "names": 38,
+     "mean_pct_of_spot": 0.227,
+     "t_monthly_block": 4.97,
+     "first_half_pct": 0.258,
+     "second_half_pct": 0.205,
+     "share_above_zero_pct": 30.1
+    },
+    "call_spread_bid_ask": {
+     "n": 777,
+     "names": 38,
+     "mean_pct_of_spot": 0.139,
+     "t_monthly_block": 5.3,
+     "first_half_pct": 0.137,
+     "second_half_pct": 0.141,
+     "share_above_zero_pct": 29.2
+    }
+   },
+   "WAIT_RED_matched_pct": 44.7,
+   "WAIT_RED_unmatched": {
+    "no snapshot": 1065,
+    "gap": 49,
+    "above": 7
+   },
+   "WAIT_RED_minus_MON": {
+    "covered_call_bid": {
+     "n": 907,
+     "names": 38,
+     "mean_pct_of_spot": -0.005,
+     "t_monthly_block": -1.33,
+     "first_half_pct": -0.147,
+     "second_half_pct": 0.093,
+     "share_above_zero_pct": 15.1
+    },
+    "covered_call_mid_reported": {
+     "n": 907,
+     "names": 38,
+     "mean_pct_of_spot": -0.022,
+     "t_monthly_block": -1.67,
+     "first_half_pct": -0.157,
+     "second_half_pct": 0.071,
+     "share_above_zero_pct": 14.2
+    },
+    "covered_call_out_of_range_strikes_filled_in": {
+     "n": 914,
+     "names": 38,
+     "mean_pct_of_spot": -0.019,
+     "t_monthly_block": -1.46,
+     "first_half_pct": -0.147,
+     "second_half_pct": 0.069,
+     "share_above_zero_pct": 15.0
+    },
+    "call_spread_bid_ask": {
+     "n": 801,
+     "names": 38,
+     "mean_pct_of_spot": 0.029,
+     "t_monthly_block": -0.15,
+     "first_half_pct": -0.06,
+     "second_half_pct": 0.091,
+     "share_above_zero_pct": 15.7
+    }
+   },
+   "after_result_diagnostics": {
+    "wait_green_by_first_green_day": {
+     "Mon": {
+      "weeks": 486,
+      "matched": 486,
+      "mean_pct_of_spot": 0.0
+     },
+     "Wed": {
+      "weeks": 459,
+      "matched": 245,
+      "mean_pct_of_spot": 0.857
+     },
+     "Fri": {
+      "weeks": 278,
+      "matched": 40,
+      "mean_pct_of_spot": 0.4
+     },
+     "none": {
+      "weeks": 805,
+      "matched": 122,
+      "mean_pct_of_spot": -0.091
+     }
+    },
+    "wait_green_reweighted_to_all_weeks_pct_of_spot": 0.213,
+    "plain_delay_WED_minus_MON": {
+     "n": 1108,
+     "names": 38,
+     "mean_pct_of_spot": 0.245,
+     "t_monthly_block": 2.95,
+     "first_half_pct": 0.291,
+     "second_half_pct": 0.206,
+     "share_above_zero_pct": 53.5
+    },
+    "plain_delay_FRI_minus_MON": {
+     "n": 298,
+     "names": 38,
+     "mean_pct_of_spot": 0.335,
+     "t_monthly_block": 0.24,
+     "first_half_pct": -0.109,
+     "second_half_pct": 0.4,
+     "share_above_zero_pct": 56.4
+    },
+    "model_fixed_volatility_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 893,
+      "names": 38,
+      "mean_pct_of_spot": 0.324,
+      "t_monthly_block": 6.19,
+      "first_half_pct": 0.326,
+      "second_half_pct": 0.323,
+      "share_above_zero_pct": 32.4
+     },
+     "WAIT_RED": {
+      "n": 907,
+      "names": 38,
+      "mean_pct_of_spot": -0.046,
+      "t_monthly_block": -1.81,
+      "first_half_pct": -0.163,
+      "second_half_pct": 0.035,
+      "share_above_zero_pct": 13.0
+     }
+    },
+    "real_minus_model_same_weeks": {
+     "WAIT_GREEN": {
+      "n": 893,
+      "names": 38,
+      "mean_pct_of_spot": -0.084,
+      "t_monthly_block": -3.72,
+      "first_half_pct": -0.063,
+      "second_half_pct": -0.098,
+      "share_above_zero_pct": 18.5
+     },
+     "WAIT_RED": {
+      "n": 907,
+      "names": 38,
+      "mean_pct_of_spot": 0.041,
+      "t_monthly_block": 1.46,
+      "first_half_pct": 0.016,
+      "second_half_pct": 0.058,
+      "share_above_zero_pct": 22.3
+     }
+    },
+    "model_fixed_volatility_all_weeks": {
+     "WAIT_GREEN": {
+      "n": 1981,
+      "names": 38,
+      "mean_pct_of_spot": 0.203,
+      "t_monthly_block": 3.85,
+      "first_half_pct": 0.206,
+      "second_half_pct": 0.2,
+      "share_above_zero_pct": 40.5
+     },
+     "WAIT_RED": {
+      "n": 1974,
+      "names": 38,
+      "mean_pct_of_spot": 0.16,
+      "t_monthly_block": 2.39,
+      "first_half_pct": 0.196,
+      "second_half_pct": 0.128,
+      "share_above_zero_pct": 32.2
+     },
+     "WED": {
+      "n": 2027,
+      "names": 38,
+      "mean_pct_of_spot": 0.241,
+      "t_monthly_block": 3.2,
+      "first_half_pct": 0.29,
+      "second_half_pct": 0.199,
+      "share_above_zero_pct": 52.5
+     },
+     "FRI": {
+      "n": 1918,
+      "names": 38,
+      "mean_pct_of_spot": 0.27,
+      "t_monthly_block": 3.08,
+      "first_half_pct": 0.285,
+      "second_half_pct": 0.256,
+      "share_above_zero_pct": 48.9
+     }
+    }
+   },
+   "GREEN_ONLY_minus_MON_option_pnl": {
+    "covered_call": {
+     "n": 1576,
+     "names": 38,
+     "mean_pct_of_spot": 0.555,
+     "t_monthly_block": 2.51,
+     "first_half_pct": 0.369,
+     "second_half_pct": 0.695,
+     "share_above_zero_pct": 30.0
+    },
+    "call_spread": {
+     "n": 1448,
+     "names": 38,
+     "mean_pct_of_spot": 0.515,
+     "t_monthly_block": 4.92,
+     "first_half_pct": 0.366,
+     "second_half_pct": 0.626,
+     "share_above_zero_pct": 34.4
+    }
+   },
+   "conditional_green_on_wed_or_fri_SELECTED_ON_OUTCOME": {
+    "n": 285,
+    "names": 38,
+    "mean_pct_of_spot": 0.793,
+    "t_monthly_block": 4.77,
+    "first_half_pct": 0.926,
+    "second_half_pct": 0.717,
+    "share_above_zero_pct": 77.5
+   },
+   "weeks_with_no_green_day_friday_minus_monday": {
+    "n": 122,
+    "names": 30,
+    "mean_pct_of_spot": -0.091,
+    "t_monthly_block": -0.9,
+    "first_half_pct": 0.194,
+    "second_half_pct": -0.109,
+    "share_above_zero_pct": 40.2
+   },
+   "by_rule": {
+    "MON": {
+     "weeks_sold": 2028,
+     "credit_pct_of_spot": 2.254,
+     "distance_to_strike_pct": 6.53,
+     "credit_over_distance": 0.345,
+     "breach_pct": 41.4,
+     "option_pnl_pct_of_spot": -1.745,
+     "spread_pnl_pct_of_spot": -1.192
+    },
+    "WAIT_GREEN": {
+     "weeks_sold": 893,
+     "credit_pct_of_spot": 2.801,
+     "distance_to_strike_pct": 5.86,
+     "credit_over_distance": 0.389,
+     "breach_pct": 45.5,
+     "option_pnl_pct_of_spot": -2.524,
+     "spread_pnl_pct_of_spot": -1.346
+    },
+    "WAIT_RED": {
+     "weeks_sold": 907,
+     "credit_pct_of_spot": 2.373,
+     "distance_to_strike_pct": 7.3,
+     "credit_over_distance": 0.294,
+     "breach_pct": 38.8,
+     "option_pnl_pct_of_spot": -1.841,
+     "spread_pnl_pct_of_spot": -1.129
+    },
+    "GREEN_ONLY": {
+     "weeks_sold": 771,
+     "credit_pct_of_spot": 2.904,
+     "distance_to_strike_pct": 5.92,
+     "credit_over_distance": 0.401,
+     "breach_pct": 45.8,
+     "option_pnl_pct_of_spot": -2.73,
+     "spread_pnl_pct_of_spot": -1.326
+    }
+   },
+   "covered_call_monday_vs_holding": {
+    "stock_mean_return_pct": 3.91,
+    "covered_call_mean_return_pct": 2.17,
+    "credit_pct": 2.25,
+    "upside_given_up_pct": 4.0,
+    "difference_t_monthly_block": -4.24
+   }
+  }
+ }
+}

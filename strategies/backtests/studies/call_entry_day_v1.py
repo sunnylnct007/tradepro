@@ -28,9 +28,9 @@ def load_quotes() -> pd.DataFrame:
         for line in f:
             x = json.loads(line)
             for r in x.get("rows") or []:
-                rows.append((x["date"], r["act_symbol"], r["expiration"], r["strike"], r["bid"], r["ask"], r["delta"]))
-    q = pd.DataFrame(rows, columns=["date", "sym", "expiry", "strike", "bid", "ask", "delta"])
-    for c in ("strike", "bid", "ask", "delta"):
+                rows.append((x["date"], r["act_symbol"], r["expiration"], r["strike"], r["bid"], r["ask"], r["delta"], r.get("vol")))
+    q = pd.DataFrame(rows, columns=["date", "sym", "expiry", "strike", "bid", "ask", "delta", "iv"])
+    for c in ("strike", "bid", "ask", "delta", "iv"):
         q[c] = pd.to_numeric(q[c], errors="coerce")
     q["date"], q["expiry"] = pd.to_datetime(q["date"]), pd.to_datetime(q["expiry"])
     q["sym"] = q["sym"].str.replace(".", "-", regex=False)
@@ -70,6 +70,15 @@ def chain_spot(x: pd.DataFrame):
         if min(k0, k1) * 0.9 <= k <= max(k0, k1) * 1.1:
             return float(k)
     return float(y.strike.iloc[0])
+
+
+def bs_call(S: float, K: float, T: float, v: float) -> float:
+    """Black–Scholes call, zero rate. Used only for the after-the-result diagnostics."""
+    if T <= 0 or v <= 0:
+        return max(S - K, 0.0)
+    d1 = (math.log(S / K) + 0.5 * v * v * T) / (v * math.sqrt(T))
+    N = lambda z: 0.5 * (1 + math.erf(z / math.sqrt(2)))  # noqa: E731
+    return S * N(d1) - K * N(d1 - v * math.sqrt(T))
 
 
 def quote(x: pd.DataFrame | None, K: float):
@@ -137,13 +146,17 @@ def weeks(q: pd.DataFrame, lo: int = 30, hi: int = 45, aim: int = 37) -> tuple[p
                 # long strike for the bear call spread, fixed on Monday
                 c = x[(x.ask > 0) & (x.strike - K >= 0.05 * S) & (x.strike - K <= 0.10 * S)]
                 L = float(c.iloc[(c.strike - (K + 0.075 * S)).abs().argsort()[:1]].strike.iloc[0]) if len(c) else None
+                ivm = x[x.strike == K].iv.iloc[0]
                 r = {"sym": sym, "date": mon, "strike_rule": tag, "S": S, "K": K, "dist_mon": K / S - 1, "dte": (e - mon).days,
                      "green_day": None if green is None else green.day_name()[:3], "red_day": None if red is None else red.day_name()[:3],
                      "payoff": max(ST - K, 0.0) / S, "breach": bool(ST > K), "stock_ret": ST / S - 1,
                      "spread_payoff": None if L is None else min(max(ST - K, 0.0), L - K) / S}
-                for rule, d in day.items():
+                # after-the-result diagnostics: plain delay to Wednesday / Friday, and a fixed-volatility model price
+                for rule, d in {**day, "WED": cand[1], "FRI": cand[2]}.items():
                     if d is None:
                         continue
+                    if d in pos and np.isfinite(ivm) and ivm > 0:
+                        r[f"{rule}_model"] = bs_call(S * rel(d), K, ((e - d).days) / 365.0, float(ivm)) / S
                     qd = quote(chains.get(d), K) if d in pos else None
                     Sd = S * rel(d) if d in pos else None
                     if qd is None:
@@ -192,6 +205,9 @@ def report(t: pd.DataFrame, mid) -> dict:
            "mean_strike_distance_monday_pct": pct(t.dist_mon.mean(), 2), "breach_pct": pct(t.breach.mean(), 1),
            "monday_credit_pct_of_spot": pct(t.MON_credit.mean())}
     t = t.copy()
+    for c in [f"{r}_{k}" for r in (*RULES, "WED", "FRI") for k in ("credit", "mid", "spread", "model", "credit_imp", "dist")]:
+        if c not in t.columns:
+            t[c] = np.nan
     for rule in ("WAIT_GREEN", "WAIT_RED"):
         out[f"{rule}_matched_pct"] = pct(t[f"{rule}_credit"].notna().mean(), 1)
         out[f"{rule}_unmatched"] = {k: int(v) for k, v in t[f"{rule}_how"].value_counts().items() if k != "quoted"}
@@ -203,6 +219,25 @@ def report(t: pd.DataFrame, mid) -> dict:
                                     "covered_call_mid_reported": diff_block(t, f"d_{rule}_mid", mid),
                                     "covered_call_out_of_range_strikes_filled_in": diff_block(t, f"d_{rule}_imp", mid),
                                     "call_spread_bid_ask": diff_block(t, f"d_{rule}_spread", mid)}
+    # ── diagnostics added AFTER the graded result was seen (see the result file) ──
+    cat = t.green_day.fillna("none")
+    d = t.d_WAIT_GREEN
+    out["after_result_diagnostics"] = {
+        "wait_green_by_first_green_day": {k: {"weeks": int((cat == k).sum()), "matched": int(d[cat == k].notna().sum()),
+                                              "mean_pct_of_spot": pct(d[cat == k].mean())} for k in ("Mon", "Wed", "Fri", "none")},
+        "wait_green_reweighted_to_all_weeks_pct_of_spot": pct(sum((cat == k).mean() * (d[cat == k].mean() if d[cat == k].notna().any() else 0.0)
+                                                                  for k in ("Mon", "Wed", "Fri", "none"))),
+        "plain_delay_WED_minus_MON": diff_block(t.assign(x=t.WED_credit - t.MON_credit), "x", mid),
+        "plain_delay_FRI_minus_MON": diff_block(t.assign(x=t.FRI_credit - t.MON_credit), "x", mid),
+        "wait_green_minus_plain_delay_same_day_count": None,
+        "model_fixed_volatility_same_weeks": {
+            rule: diff_block(t[t[f"d_{rule}"].notna()].assign(x=t[f"{rule}_model"] - t.MON_model), "x", mid) for rule in ("WAIT_GREEN", "WAIT_RED")},
+        "real_minus_model_same_weeks": {
+            rule: diff_block(t.assign(x=t[f"d_{rule}"] - (t[f"{rule}_model"] - t.MON_model)), "x", mid) for rule in ("WAIT_GREEN", "WAIT_RED")},
+        "model_fixed_volatility_all_weeks": {
+            rule: diff_block(t.assign(x=t[f"{rule}_model"] - t.MON_model), "x", mid) for rule in ("WAIT_GREEN", "WAIT_RED", "WED", "FRI")},
+        "stock_move_monday_to_friday_pct": None}
+    del out["after_result_diagnostics"]["wait_green_minus_plain_delay_same_day_count"], out["after_result_diagnostics"]["stock_move_monday_to_friday_pct"]
     # GREEN-ONLY against MON on total option P&L
     pm = t.MON_credit - t.payoff
     go = np.where(t.green_day.isna(), 0.0, t.GREEN_ONLY_credit - t.payoff)
