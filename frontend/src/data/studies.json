@@ -1344,6 +1344,90 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "real_chain_index_spreads_v1",
+   "date": "2026-12-13",
+   "title": "SPY put spreads, call spreads and iron condors at real historical bid/ask (free chain history, 2019-2026) against holding the index",
+   "gatesFile": "strategies/REAL_CHAIN_INDEX_SPREADS_GATES_V1.md",
+   "gatesCommit": "9c04cf26",
+   "resultFile": "strategies/REAL_CHAIN_INDEX_SPREADS_V1_RESULT.md",
+   "question": "At real bid/ask, does a 0.20-delta SPY put spread held to expiry collect 1.5 times its cost, pay after costs with a monthly-block t of 2, and beat holding SPY? Is the iron condor better than the put spread alone?",
+   "prediction": "The 20-year model result gave credit / cost of 1.58 on SPY. The model check on 28 captured days had already put real credits at about 0.72 of the model.",
+   "headline": "959 trades: credit 10.6% of width, cost 9.6%, ratio 1.11 (halves 1.03 / 1.19); mean +0.83% a trade, t 0.44; 2022 -7.5%. Fully backed account -10.7% a year against SPY +14.8%. The owner's 1.5x price rule as a filter took 133 trades at +1.14%, t 0.84, 74 of them in 2022. Call spread -1.82%; condor 2.0 points worse than the put spread.",
+   "verdict": "FAIL",
+   "why": "Real credits are about 0.78 of the model's, which removes the margin the model showed. The premium left over fair value is about 1% of width and is not distinguishable from zero. Rich credits mark falling markets, so the price rule concentrates trades in 2022. QQQ is not in the source and stays untested; XLK was discarded (split-adjusted closes against as-listed strikes) and DIA was not run.",
+   "gates": [
+    {
+     "id": "P1",
+     "test": "credit / cost >= 1.5 at bid/ask, full and each half",
+     "result": "1.11; halves 1.03 and 1.19",
+     "pass": false
+    },
+    {
+     "id": "P2",
+     "test": "mean P&L > 0 with monthly-block t >= 2, > 0 in each half",
+     "result": "+0.83% of width, t 0.44; halves +0.14% and +1.36%",
+     "pass": false
+    },
+    {
+     "id": "P3",
+     "test": "fully backed account >= holding SPY",
+     "result": "-10.74% a year vs +14.8%",
+     "pass": false
+    },
+    {
+     "id": "R1",
+     "test": "(added after P1-P3) trades with credit >= 1.5x historical break-even: mean > 0, t >= 2, both halves, 100+ trades",
+     "result": "133 trades, +1.14%, t 0.84; halves -0.23% and +7.04%",
+     "pass": false
+    },
+    {
+     "id": "CONDOR",
+     "test": "condor minus put spread > 0 with t >= 2 in both halves",
+     "result": "-2.0 points, t -1.07",
+     "pass": false
+    }
+   ]
+  },
+  {
+   "id": "real_chain_stock_spreads_v1",
+   "date": "2026-12-13",
+   "title": "Single-stock put spreads at real historical bid/ask, 38 names 2019-2026: any day, after earnings, and on a pullback in an uptrend",
+   "gatesFile": "strategies/REAL_CHAIN_STOCK_SPREADS_GATES_V1.md",
+   "gatesCommit": "f73d5f82",
+   "resultFile": "strategies/REAL_CHAIN_STOCK_SPREADS_V1_RESULT.md",
+   "question": "At real bid/ask, does a 0.25-delta put spread 5% of spot wide, held to expiry, collect 1.5 times its cost, pay with a monthly-block t of 2, and beat holding the stock - on any day, 1-3 sessions after earnings, or on a pullback in an uptrend?",
+   "prediction": "Recorded before the run: a survivor list flatters put selling, so a pass would be weak and a failure strong. The stock-only pullback rule had already failed (swing rule test 6).",
+   "headline": "33,803 trades. Any day: credit 11.3% of width, cost 14.5%, ratio 0.78, mean -3.51% a trade, t -2.71, negative every year. After earnings: ratio 1.08, +0.57%, t -0.54; 3.3 points better than the same names on any day (t 2.25, halves 1.32 and 1.87). Pullback: ratio 0.74, -4.27%. 5 of 38 names positive, none with t of 2.",
+   "verdict": "FAIL",
+   "why": "The model credit at mid was about right for single names (real / model 1.03). Crossing the quoted bid/ask on two legs costs about 4% of width, more than the premium over fair value; even a fill midway to mid loses on any day (-1.15%). The after-earnings entry is the nearest thing to a lead and does not clear its bar in either half. Six listed names have no quotes in the source.",
+   "gates": [
+    {
+     "id": "S1",
+     "test": "credit / cost >= 1.5 at bid/ask, full and each half",
+     "result": "any day 0.78; after earnings 1.08; pullback 0.74",
+     "pass": false
+    },
+    {
+     "id": "S2",
+     "test": "mean P&L > 0 with monthly-block t >= 2, > 0 in each half",
+     "result": "any day -3.51% (t -2.71); after earnings +0.57% (t -0.54); pullback -4.27% (t -1.21)",
+     "pass": false
+    },
+    {
+     "id": "S3",
+     "test": "mean P&L (share of width) >= the stock's mean return over the same dates",
+     "result": "-3.51 vs +1.33; +0.57 vs +1.76; -4.27 vs +1.05",
+     "pass": false
+    },
+    {
+     "id": "S4",
+     "test": "after-earnings and pullback entries beat the same name's any-day mean, t >= 2 in both halves",
+     "result": "after earnings +3.27 (t 2.25; halves 1.32, 1.87); pullback -0.99 (t -0.42)",
+     "pass": false
+    }
+   ]
   }
  ]
 }
