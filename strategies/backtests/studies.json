@@ -1467,6 +1467,63 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "orb_vwap_sector_v1",
+   "date": "2026-12-13",
+   "title": "Opening range + VWAP + sector confluence, intraday, seven semiconductor names (owner test 11), with a 240-version search graded on a holdout",
+   "gatesFile": "strategies/ORB_VWAP_SECTOR_GATES_V1.md",
+   "gatesCommit": "e3085fcb",
+   "resultFile": "strategies/ORB_VWAP_SECTOR_V1_RESULT.md",
+   "question": "Do a 30-minute opening-range breakout long, breakdown short, or failed-breakout fade, with VWAP, SMH direction and opening-volume filters, make +0.15R a trade after costs with a day-block t of 2, in both halves and 4 of 7 names? Does any of 240 declared variations, chosen before 2026, pass on 2026?",
+   "prediction": "Recorded before the run: earlier opening-range tests here failed (28 Sep, 14 Nov, 16 Nov), and with 240 versions several would clear t = 2 by luck, so the search and the grading use different days.",
+   "headline": "As written: long +0.008R (t -0.56, 514 trades), short +0.010R (t -1.36, 467), fade -0.083R (63 trades). The plain breakout loses (-0.044R long, -0.037R short, t about -5). VWAP removed no trade; opening volume is the only filter that helps (+0.049R on longs, t 2.4), to break-even. Of 240 versions none reached t 2 before 2026; the chosen ones made +0.02R, +0.22R (t 0.47) and +0.14R (t 0.33) in 2026.",
+   "verdict": "FAIL — all three setups, as written and after the search",
+   "why": "The price trigger alone loses after costs and the filters lift it only to zero. The short side's 2026 figure comes from a few large days in the second-half sell-off and was negative for the 16 months before. Seven hand-picked names, 28 months, one sector.",
+   "gates": [
+    {
+     "id": "T1",
+     "test": "mean R >= +0.15 after costs",
+     "result": "long +0.008; short +0.010; fade -0.083",
+     "pass": false
+    },
+    {
+     "id": "T2",
+     "test": "day-block t >= 2",
+     "result": "-0.56; -1.36; -0.22",
+     "pass": false
+    },
+    {
+     "id": "T3",
+     "test": "mean R > 0 in each half",
+     "result": "long -0.006 / +0.021; short -0.057 / +0.074; fade -0.222 / +0.128",
+     "pass": false
+    },
+    {
+     "id": "T4",
+     "test": "positive in at least 4 of 7 names",
+     "result": "long 4; short 3; fade 4",
+     "pass": false
+    },
+    {
+     "id": "T5",
+     "test": "median winner at $25,000 above $254 (GBP 200)",
+     "result": "long $272; short $371; fade $242",
+     "pass": false
+    },
+    {
+     "id": "T6",
+     "test": "at least 100 trades",
+     "result": "514; 467; 63",
+     "pass": false
+    },
+    {
+     "id": "SEARCH",
+     "test": "best version of each setup before 2026 passes T1-T6 on 2026",
+     "result": "long +0.019R t -1.02; short +0.220R t 0.47; fade +0.137R t 0.33",
+     "pass": false
+    }
+   ]
   }
  ]
 }
