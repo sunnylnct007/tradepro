@@ -92,3 +92,15 @@ against no filter.
 - The fill between mid and bid/ask is an assumption; both ends are shown.
 - Seven and a half years, less each name's first year for the rank.
 - Entries overlap and names move together; every t uses calendar months.
+
+## Amendment 1 (14 Dec 2026, before any trade was computed)
+
+The 13 Dec work showed this source lists a 30–45 day expiry on a minority
+of snapshots, so an IV taken from the traded expiry would leave most days
+with no reading and the one-year rank could never collect 100. The IV
+reading is therefore the implied volatility of the put nearest −0.50 delta
+in the expiry nearest 30 days out (18–50 days), on every snapshot. That is
+also the owner's wording ("30-day implied volatility"). The ratio and the
+rank both use this reading. The traded expiry is unchanged (30–45 days).
+Call spreads use the same reading, so both sides are filtered on the same
+days.
