@@ -1524,6 +1524,45 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "rich_iv_spreads_v1",
+   "date": "2026-12-15",
+   "title": "Credit spreads sold only when implied volatility is rich (IV 1.2x realised and IV rank 50 or more), against no filter (owner test 13)",
+   "gatesFile": "strategies/RICH_IV_SPREADS_GATES_V1.md",
+   "gatesCommit": "0e962944",
+   "resultFile": "strategies/RICH_IV_SPREADS_V1_RESULT.md",
+   "question": "Does a 30-45 day, 0.25 delta put spread, sold only when 30-day IV is at least 1.2 times 20-day realised volatility and the IV rank is 50 or more, reach credit / cost of 1.5, pay after costs with a monthly-block t of 2, and beat the same names with no filter, in both halves?",
+   "prediction": "Recorded before the run: a high IV rank usually arrives with a sell-off, and the 10 Nov study found puts sold into sell-offs were assigned 3.5 times more often; single-stock put spreads at real bid/ask failed on 13 Dec.",
+   "headline": "48 names, 2019-2026, real end-of-day option quotes. Filter on: 1,895 trades, credit / cost 1.06, +0.75% of width a trade (t 1.77), first half +4.05%, second half -0.09%. No filter: 15,796 trades, 1.07, +0.77%. Against the same name unfiltered: +0.28 points (t 0.13). IV rank alone +2.41% (t 2.12); no earnings inside the trade +5.87% on 254 trades. Call spreads lose 8.5% of width with the filter and 7.8% without.",
+   "verdict": "FAIL — the filter adds nothing over selling the same spreads with no filter",
+   "why": "The filter collects a larger credit and pays out more at expiry; the two cancel. It worked in the first half only, its profit rests on a few names and on 2022-23, and the result sits inside the fill assumption (+3.6% at mid, -7.7% at bid/ask). QQQ, IWM, GLD, TLT and SMH are not in the free source and were not tested.",
+   "gates": [
+    {
+     "id": "R1",
+     "test": "credit / cost at expiry >= 1.5, full sample and each half",
+     "result": "1.06; 1.39; 1.01",
+     "pass": false
+    },
+    {
+     "id": "R2",
+     "test": "mean P&L > 0 with monthly-block t >= 2, > 0 in each half",
+     "result": "+0.75% (t 1.77); +4.05%; -0.09%",
+     "pass": false
+    },
+    {
+     "id": "R3",
+     "test": "beats the same name's no-filter mean with t >= 2 in both halves",
+     "result": "+0.28 (t 0.13); +3.36 (t 0.83); -0.51 (t -0.21)",
+     "pass": false
+    },
+    {
+     "id": "R4",
+     "test": "no name or year over 40% of profit; positive without the five best names",
+     "result": "largest name 47%, largest year 60%; -0.66% without the five best",
+     "pass": false
+    }
+   ]
   }
  ]
 }
