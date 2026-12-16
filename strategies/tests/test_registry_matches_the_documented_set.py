@@ -40,7 +40,9 @@ from tradepro_strategies.paper.registry import RETIRED
 #:                        T212 (momentum_pullback_t212, placing since 13 Oct).
 #: momentum_rotation    — the core engine, monthly top-10 rotation (spec 12 Nov
 #:                        2026). Paper: momentum_rotation_ibkr.
-EXPECTED = {"mean_reversion_swing", "momentum_pullback", "momentum_rotation"}
+#: relative_drop        — paper orders for RELATIVE_DROP_BOOK_V1 (16 Dec 2026).
+#:                        Execution practice: relative_drop_ibkr.
+EXPECTED = {"mean_reversion_swing", "momentum_pullback", "momentum_rotation", "relative_drop"}
 
 # RETIRED is imported from the registry, NOT restated here. It is the list the
 # registry ENFORCES, so a test with its own copy would pass while the enforced

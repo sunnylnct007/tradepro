@@ -536,6 +536,14 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_intraday_setups())
 
     @mcp.tool()
+    @instrumented("get_relative_drop_orders")
+    def get_relative_drop_orders() -> str:
+        """Relative-drop PAPER orders (IBKR paper only, $2,000 a trade, at most
+        5 open): today's buys with order state, holdings with the session each
+        sells in, closed trades. Execution practice on an unproven rule."""
+        return _json(t.get_relative_drop_orders())
+
+    @mcp.tool()
     @instrumented("get_shadow_books")
     def get_shadow_books() -> str:
         """Shadow books scoreboard (SHADOW_BOOKS_V1): swing, momentum pullback,

@@ -101,6 +101,7 @@ _SWING_FAMILY = {
     "mean_reversion_swing",
     "momentum_pullback",
     "momentum_rotation",
+    "relative_drop",
 }
 
 
@@ -2360,7 +2361,8 @@ def main(argv: list[str] | None = None) -> int:
     #
     # NOTE: this is a real behaviour change — it WILL open the missed-buy names that
     # signal long. Reviewed as such; entry logic unchanged, only its reachability.
-    if seeded_positions and len(broker_list) == 1 and broker_list[0].lower() in ("t212", "ibkr"):
+    if ((seeded_positions or getattr(args, "reconcile_entries", False))
+            and len(broker_list) == 1 and broker_list[0].lower() in ("t212", "ibkr")):
         from ..paper.bar_bus import HeldReconciliationBus
         from ..paper.strategy import Bar as _ReconBar
         marks = _fetch_broker_held_marks(broker_list[0])
