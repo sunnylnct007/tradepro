@@ -1,0 +1,437 @@
+{
+ "gates_file": "IV_RANK_NO_EARNINGS_GATES_V1.md",
+ "data": {
+  "trades_with_rank": 15796,
+  "verified_no_earnings": 7012,
+  "earnings_inside": 3897,
+  "cannot_tell": 4887,
+  "rule_trades": 1194,
+  "rule_names": 36,
+  "first": "2020-09-02",
+  "last": "2026-11-02"
+ },
+ "half_split": "2023-10-03",
+ "rule": {
+  "all": {
+   "n": 1194,
+   "names": 36,
+   "credit_pct_of_width": 17.23,
+   "cost_at_expiry_pct_of_width": 12.1,
+   "credit_over_cost": 1.42,
+   "mean_pnl_pct_of_width": 4.9,
+   "at_bid_ask": -2.06,
+   "at_mid": 7.22,
+   "win_pct": 83.8,
+   "full_loss_pct": 7.5,
+   "t_monthly_block": 3.54,
+   "stock_mean_return_pct": 4.32,
+   "mean_ratio": 1.02,
+   "mean_rank": 66.0
+  },
+  "first_half": {
+   "n": 367,
+   "names": 32,
+   "credit_pct_of_width": 15.76,
+   "cost_at_expiry_pct_of_width": 14.38,
+   "credit_over_cost": 1.1,
+   "mean_pnl_pct_of_width": 1.13,
+   "at_bid_ask": -2.2,
+   "at_mid": 2.25,
+   "win_pct": 79.8,
+   "full_loss_pct": 9.3,
+   "t_monthly_block": 1.89,
+   "stock_mean_return_pct": 0.56,
+   "mean_ratio": 1.01,
+   "mean_rank": 66.0
+  },
+  "second_half": {
+   "n": 827,
+   "names": 36,
+   "credit_pct_of_width": 17.89,
+   "cost_at_expiry_pct_of_width": 11.09,
+   "credit_over_cost": 1.61,
+   "mean_pnl_pct_of_width": 6.57,
+   "at_bid_ask": -1.99,
+   "at_mid": 9.42,
+   "win_pct": 85.5,
+   "full_loss_pct": 6.8,
+   "t_monthly_block": 2.97,
+   "stock_mean_return_pct": 5.99,
+   "mean_ratio": 1.02,
+   "mean_rank": 66.0
+  }
+ },
+ "control_no_earnings_any_rank": {
+  "all": {
+   "n": 7012,
+   "names": 36,
+   "credit_pct_of_width": 15.02,
+   "cost_at_expiry_pct_of_width": 13.66,
+   "credit_over_cost": 1.1,
+   "mean_pnl_pct_of_width": 1.13,
+   "at_bid_ask": -3.73,
+   "at_mid": 2.75,
+   "win_pct": 81.6,
+   "full_loss_pct": 8.4,
+   "t_monthly_block": 0.18,
+   "stock_mean_return_pct": 2.27,
+   "mean_ratio": 1.01,
+   "mean_rank": 30.0
+  },
+  "first_half": {
+   "n": 2700,
+   "names": 32,
+   "credit_pct_of_width": 14.37,
+   "cost_at_expiry_pct_of_width": 14.76,
+   "credit_over_cost": 0.97,
+   "mean_pnl_pct_of_width": -0.64,
+   "at_bid_ask": -3.91,
+   "at_mid": 0.46,
+   "win_pct": 80.1,
+   "full_loss_pct": 9.0,
+   "t_monthly_block": 0.29,
+   "stock_mean_return_pct": 1.13,
+   "mean_ratio": 1.04,
+   "mean_rank": 25.0
+  },
+  "second_half": {
+   "n": 4312,
+   "names": 36,
+   "credit_pct_of_width": 15.43,
+   "cost_at_expiry_pct_of_width": 12.96,
+   "credit_over_cost": 1.19,
+   "mean_pnl_pct_of_width": 2.23,
+   "at_bid_ask": -3.62,
+   "at_mid": 4.18,
+   "win_pct": 82.5,
+   "full_loss_pct": 8.0,
+   "t_monthly_block": -0.02,
+   "stock_mean_return_pct": 2.97,
+   "mean_ratio": 0.98,
+   "mean_rank": 33.0
+  }
+ },
+ "no_earnings_rank_under_50": {
+  "n": 5818,
+  "names": 36,
+  "credit_pct_of_width": 14.57,
+  "cost_at_expiry_pct_of_width": 13.97,
+  "credit_over_cost": 1.04,
+  "mean_pnl_pct_of_width": 0.35,
+  "at_bid_ask": -4.08,
+  "at_mid": 1.83,
+  "win_pct": 81.1,
+  "full_loss_pct": 8.5,
+  "t_monthly_block": -0.63,
+  "stock_mean_return_pct": 1.84,
+  "mean_ratio": 1.0,
+  "mean_rank": 22.0
+ },
+ "rule_vs_same_name_any_rank": {
+  "all": {
+   "n": 1194,
+   "excess_pct": 3.43,
+   "t": 1.65
+  },
+  "first_half": {
+   "n": 367,
+   "excess_pct": -0.78,
+   "t": -0.33
+  },
+  "second_half": {
+   "n": 827,
+   "excess_pct": 5.3,
+   "t": 1.95
+  }
+ },
+ "by_name": {
+  "largest": "MU",
+  "largest_share_of_profit_pct": 17.0,
+  "by": {
+   "ABBV": [
+    23,
+    7.68
+   ],
+   "ACN": [
+    61,
+    4.26
+   ],
+   "AMD": [
+    59,
+    0.33
+   ],
+   "APP": [
+    1,
+    -89.9
+   ],
+   "AVGO": [
+    40,
+    9.32
+   ],
+   "BMY": [
+    20,
+    15.65
+   ],
+   "CAT": [
+    45,
+    -2.1
+   ],
+   "CCL": [
+    24,
+    7.69
+   ],
+   "CSCO": [
+    32,
+    5.69
+   ],
+   "DAL": [
+    18,
+    6.05
+   ],
+   "DELL": [
+    24,
+    24.05
+   ],
+   "GOOGL": [
+    29,
+    2.42
+   ],
+   "HD": [
+    45,
+    9.45
+   ],
+   "HOOD": [
+    14,
+    22.28
+   ],
+   "IBM": [
+    25,
+    -5.94
+   ],
+   "JNJ": [
+    52,
+    8.2
+   ],
+   "JPM": [
+    13,
+    7.06
+   ],
+   "KO": [
+    35,
+    7.63
+   ],
+   "MA": [
+    26,
+    1.07
+   ],
+   "META": [
+    10,
+    0.03
+   ],
+   "MO": [
+    42,
+    0.43
+   ],
+   "MRK": [
+    37,
+    4.25
+   ],
+   "MSFT": [
+    38,
+    -7.18
+   ],
+   "MU": [
+    67,
+    15.0
+   ],
+   "NVDA": [
+    35,
+    -11.05
+   ],
+   "ORCL": [
+    37,
+    -6.36
+   ],
+   "PEP": [
+    25,
+    11.89
+   ],
+   "PG": [
+    21,
+    -8.48
+   ],
+   "PLTR": [
+    3,
+    6.92
+   ],
+   "SPY": [
+    19,
+    6.06
+   ],
+   "STX": [
+    80,
+    10.67
+   ],
+   "UAL": [
+    24,
+    8.39
+   ],
+   "UNH": [
+    25,
+    -2.78
+   ],
+   "V": [
+    25,
+    7.69
+   ],
+   "WDC": [
+    68,
+    8.41
+   ],
+   "XOM": [
+    52,
+    1.46
+   ]
+  }
+ },
+ "by_year": {
+  "largest": "2026",
+  "largest_share_of_profit_pct": 92.0,
+  "by": {
+   "2021": [
+    36,
+    -7.39
+   ],
+   "2022": [
+    318,
+    1.72
+   ],
+   "2023": [
+    21,
+    11.46
+   ],
+   "2024": [
+    109,
+    5.02
+   ],
+   "2025": [
+    170,
+    -3.55
+   ],
+   "2026": [
+    540,
+    9.97
+   ]
+  }
+ },
+ "without_five_best_names": {
+  "removed": [
+   "DELL",
+   "BMY",
+   "MU",
+   "PEP",
+   "STX"
+  ],
+  "n": 978,
+  "names": 31,
+  "credit_pct_of_width": 16.43,
+  "cost_at_expiry_pct_of_width": 13.32,
+  "credit_over_cost": 1.23,
+  "mean_pnl_pct_of_width": 2.86,
+  "at_bid_ask": -3.79,
+  "at_mid": 5.08,
+  "win_pct": 82.1,
+  "full_loss_pct": 8.2,
+  "t_monthly_block": 2.36,
+  "stock_mean_return_pct": 2.68,
+  "mean_ratio": 1.02,
+  "mean_rank": 64.0
+ },
+ "by_market": {
+  "spy_below_200d": {
+   "n": 373,
+   "names": 32,
+   "credit_pct_of_width": 15.62,
+   "cost_at_expiry_pct_of_width": 12.67,
+   "credit_over_cost": 1.23,
+   "mean_pnl_pct_of_width": 2.71,
+   "at_bid_ask": -1.72,
+   "at_mid": 4.18,
+   "win_pct": 82.8,
+   "full_loss_pct": 7.5,
+   "t_monthly_block": 1.4,
+   "stock_mean_return_pct": 2.17,
+   "mean_ratio": 1.01,
+   "mean_rank": 65.0
+  },
+  "spy_above_200d": {
+   "n": 821,
+   "names": 36,
+   "credit_pct_of_width": 17.97,
+   "cost_at_expiry_pct_of_width": 11.84,
+   "credit_over_cost": 1.52,
+   "mean_pnl_pct_of_width": 5.89,
+   "at_bid_ask": -2.21,
+   "at_mid": 8.59,
+   "win_pct": 84.2,
+   "full_loss_pct": 7.6,
+   "t_monthly_block": 1.36,
+   "stock_mean_return_pct": 5.29,
+   "mean_ratio": 1.02,
+   "mean_rank": 66.0
+  }
+ },
+ "chips_and_storage": {
+  "n": 373,
+  "names": 7,
+  "credit_pct_of_width": 21.83,
+  "cost_at_expiry_pct_of_width": 13.52,
+  "credit_over_cost": 1.61,
+  "mean_pnl_pct_of_width": 8.08,
+  "at_bid_ask": 0.17,
+  "at_mid": 10.72,
+  "win_pct": 83.6,
+  "full_loss_pct": 11.0,
+  "t_monthly_block": 1.23,
+  "stock_mean_return_pct": 7.56,
+  "mean_ratio": 0.98,
+  "mean_rank": 70.0
+ },
+ "everything_else": {
+  "n": 821,
+  "names": 29,
+  "credit_pct_of_width": 15.14,
+  "cost_at_expiry_pct_of_width": 11.46,
+  "credit_over_cost": 1.32,
+  "mean_pnl_pct_of_width": 3.45,
+  "at_bid_ask": -3.07,
+  "at_mid": 5.63,
+  "win_pct": 83.8,
+  "full_loss_pct": 6.0,
+  "t_monthly_block": 1.54,
+  "stock_mean_return_pct": 2.85,
+  "mean_ratio": 1.04,
+  "mean_rank": 64.0
+ },
+ "account_1_5pct_risk": {
+  "rule": {
+   "trades_taken": 363,
+   "yearly_pct": 2.8,
+   "worst_fall_pct": -14.9,
+   "years": 5.4
+  },
+  "no_earnings_any_rank": {
+   "trades_taken": 1160,
+   "yearly_pct": 4.93,
+   "worst_fall_pct": -28.4,
+   "years": 6.3
+  }
+ },
+ "gates": {
+  "G1": false,
+  "G2": true,
+  "G3": false,
+  "G4": false,
+  "verdict": "FAIL"
+ }
+}

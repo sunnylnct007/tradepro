@@ -383,6 +383,8 @@ def text_summary(e: dict) -> str:
                 lines.append(f"  {r['book']}: n={r['n']}, win {r.get('win_pct')}%, avg {r.get('avg_pct')}%"
                              + (f", {r['open']} open at {r.get('open_avg_pct')}%" if r.get("open") else "")
                              + f" → {r['verdict']}" + (f"  ! {r['caveat']}" if r.get("caveat") else ""))
+                if r.get("paper_buys_next_open"):
+                    lines.append(f"    paper buys at the next open: {', '.join(r['paper_buys_next_open'])}")
         for k, v in sb["errors"].items():
             lines.append(f"  ! {k} NOT computed: {v}")
         lines.append("")

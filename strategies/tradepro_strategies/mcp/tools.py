@@ -367,7 +367,8 @@ def get_intraday_setups() -> dict:
 
 def get_shadow_books() -> dict:
     """SHADOW_BOOKS_V1 scoreboard: frozen rules (swing, momentum pullback, the
-    defensive rotation, the SPY<200d intraday tag) replayed nightly on settled
+    defensive rotation, the SPY<200d intraday tag, and the relative-drop book
+    with its names) replayed nightly on settled
     bars from the date each was frozen, NO orders. Verdicts are against
     pre-registered marks; 'too few' means exactly that. The pullback/swing
     'record' is CLOSED trades — read `open`/`caveat` beside it."""
@@ -384,6 +385,8 @@ def get_shadow_books() -> dict:
             "books": {k: {kk: vv for kk, vv in b.items() if kk not in ("closed_recent", "open", "dropped")}
                       for k, b in ((art.get("daily") or {}).get("books") or {}).items()},
             "rotation_defensive": art.get("rotation_defensive"), "intraday_gate": art.get("intraday_gate"),
+            # the names ARE the point of this one: tonight's paper buys, what is open, how each ended
+            "relative_drop": art.get("relative_drop"),
             "how": art.get("how")}
 
 
