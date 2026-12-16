@@ -859,6 +859,19 @@ def put_book() -> dict:
             "placed_orders": 0}
 
 
+def pre_trade_check(trade: str, done_today: str = "", price: float = 0, stop: float = 0) -> dict:
+    """One proposed trade against the LIVE book (pre_trade.py): uncovered short
+    calls, opening a short, earnings of the name and its group leader, short-put
+    limits, group exposure, size at the stop. A warning; places nothing."""
+    from .. import pre_trade as _pt
+    try:
+        out = _pt.check(trade, done_today=done_today, price=float(price or 0), stop=float(stop or 0),
+                        base=_api_base(), token=_resolve_api_token())
+    except Exception as e:  # noqa: BLE001 — no answer is never a pass
+        return {**_err("pre_trade_check", str(e)[:300], trade=trade), "verdict": "CANNOT TELL", "placed_orders": 0}
+    return {"_source": "api://today-setups/live-book-risk/latest + events", "fetched_at": _now_iso(), "ok": True, **out}
+
+
 def live_book_exposure() -> dict:
     """Live (real, read-only) book in dollar-delta by segment — options review
     item 1 (28 Nov 2026): gross long, hedges, net, net % of NAV, a 1%-move

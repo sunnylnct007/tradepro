@@ -1,0 +1,308 @@
+"""Pre-trade check — one proposed trade against the live book, read-only.
+
+Owner approved 16 Dec 2026 as a WARNING: it answers STOP / CANNOT TELL /
+CAUTION / CLEAR and places, stages and blocks nothing.
+
+Checks: does it leave a short call uncovered, does it open a short (against the
+owner's own short puts), is an earnings date close (the name's own or its group
+leader's), does it add to a crowded group, the short-put limits, and the size at
+the stop. An input that cannot be read is CANNOT TELL, never a pass.
+
+NOT here, on purpose: the day-trend and retest rules from the same spec. They
+failed their test (BREAKOUT_RETEST_V1_RESULT.md), so they may not veto a trade.
+
+THE BOOK IS AN END-OF-DAY STATEMENT (owner ruling 28 Nov). Trades made since
+its close are not in it; `done_today` adds them.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date
+
+VERSION = "PRE_TRADE_V1"
+STOP, UNKNOWN, CAUTION, CLEAR = "STOP", "CANNOT TELL", "CAUTION", "CLEAR"
+RANK = {STOP: 0, UNKNOWN: 1, CAUTION: 2, CLEAR: 3}
+GROUPS = {"MU": "SNDK WDC STX SKHY", "NVDA": "AMD AVGO MRVL ARM TSM QCOM", "AMAT": "LRCX KLAC ASML",
+          "ANET": "CRDO DELL HPE VRT SMCI", "ORCL": "PLTR CRWV SNOW MDB NOW CRM",
+          "MSFT": "AAPL GOOGL AMZN META TSLA NFLX", "COIN": "HOOD APP SHOP UBER", "CAT": "GE JPM GS XOM"}
+LEADER = {m: k for k, v in GROUPS.items() for m in [k, *v.split()]}
+DEFAULTS = {"group_cap_pct": 30.0, "earnings_sessions": 2, "max_risk_gbp": 500.0, "new_put_delta": 0.30,
+            "fx_gbp_per_usd": 0.79}
+EXAMPLES = ["SELL 25 MU", "BUY 100 ORCL", "SELL 1 MU 2027-02-19 900C", "SELL 2 AMD 2027-01-15 400P/380P"]
+
+_T = re.compile(r"^(BUY|SELL)\s+(\d+)\s+([A-Z][A-Z.\-]{0,6})"
+                r"(?:\s+(\d{4}-\d{2}-\d{2})\s+(\d+(?:\.\d+)?)([CP])(?:/(\d+(?:\.\d+)?)([CP]))?)?$")
+
+
+@dataclass
+class Trade:
+    text: str
+    symbol: str
+    shares: int = 0                                          # signed
+    options: dict = field(default_factory=dict)              # (expiry, right, strike) -> signed contracts
+
+
+def parse(text: str) -> Trade:
+    """Strict: anything not understood is refused, never guessed."""
+    t = " ".join(str(text or "").upper().split())
+    m = _T.match(t)
+    if not m or int(m[2]) == 0:
+        raise ValueError(f"could not read {text!r}. Write it like: " + "; ".join(EXAMPLES))
+    n = int(m[2]) * (1 if m[1] == "BUY" else -1)
+    if not m[4]:
+        return Trade(t, m[3], shares=n)
+    date.fromisoformat(m[4])
+    legs = {(m[4], m[6], float(m[5])): n}
+    if m[7]:
+        if m[8] != m[6] or float(m[7]) == float(m[5]):
+            raise ValueError("a spread needs two different strikes of the same kind, e.g. " + EXAMPLES[3])
+        legs[(m[4], m[8], float(m[7]))] = -n
+    return Trade(t, m[3], options=legs)
+
+
+@dataclass
+class Holding:
+    shares: float = 0.0
+    options: dict = field(default_factory=dict)
+
+    def after(self, t: Trade) -> "Holding":
+        o = dict(self.options)
+        for k, q in t.options.items():
+            o[k] = o.get(k, 0) + q
+        return Holding(self.shares + t.shares, {k: q for k, q in o.items() if q})
+
+    def short(self, right: str) -> float:
+        return -sum(q for (_, r, _), q in self.options.items() if r == right and q < 0)
+
+    def open_calls(self) -> float:
+        """Short calls with no bought call of the same or a later expiry: these need 100 shares each."""
+        longs = sorted([e, q] for (e, r, _), q in self.options.items() if r == "C" and q > 0)
+        need = 0.0
+        for (e, r, _), q in sorted(self.options.items(), reverse=True):
+            if r != "C" or q >= 0:
+                continue
+            left = -q
+            for L in longs:
+                if left and L[1] > 0 and L[0] >= e:
+                    used = min(left, L[1])
+                    L[1] -= used
+                    left -= used
+            need += left
+        return need
+
+    def shortfall(self) -> float:
+        """Shares missing against the calls they must cover."""
+        need = 100 * self.open_calls()
+        return max(0.0, need - max(self.shares, 0.0)) if need else 0.0
+
+
+def holding(legs: list[dict], sym: str) -> Holding:
+    h = Holding()
+    for l in legs:
+        if str(l.get("symbol") or "").upper() != sym:
+            continue
+        q = float(l.get("qty") or 0)
+        if l.get("kind") == "stock":
+            h.shares += q
+        else:
+            k = (str(l["expiry"]), "C" if l.get("kind") == "call" else "P", float(l["strike"]))
+            h.options[k] = h.options.get(k, 0) + q
+    return h
+
+
+def _row(check: str, status: str, why: str) -> dict:
+    return {"check": check, "status": status, "why": why}
+
+
+def _opens(before: float, after: float) -> bool:
+    return abs(after) > abs(before) or before * after < 0
+
+
+def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, sessions: list[date], events_for,
+             price: float | None, price_source: str, stop: float | None = None, cfg: dict | None = None) -> dict:
+    """Pure. `art`: the live-book-risk artifact. `sessions`: exchange sessions
+    covering the last two weeks and the next two. `events_for(symbol, end)` -> window dict."""
+    s, sym, rows = {**DEFAULTS, **(cfg or {})}, trade.symbol, []
+    exp = art.get("exposure") or {}
+    legs, nav, as_of = exp.get("legs"), art.get("nav_usd"), str(art.get("report_date") or "")
+    past = [d for d in sessions if d < today]
+    book_ok = legs is not None and bool(as_of) and bool(past) and as_of >= past[-1].isoformat()
+    if not book_ok:
+        rows.append(_row("book", UNKNOWN, f"the live book is from {as_of or 'an unknown date'}, older than the last close "
+                                          f"({past[-1] if past else 'unknown'}); check your holdings in IBKR first"))
+    gaps = [str(g) for g in exp.get("gaps") or [] if sym in str(g).upper()]
+    if gaps:
+        rows.append(_row("book", UNKNOWN, f"some {sym} positions could not be read: {'; '.join(gaps)[:200]}"))
+    before = holding(legs or [], sym)
+    for d in done:
+        if d.symbol == sym:
+            before = before.after(d)
+    after = before.after(trade)
+
+    # ── coverage ──
+    a, b = before.shortfall(), after.shortfall()
+    calls = after.open_calls()
+    if b > a:
+        rows.append(_row("coverage", STOP, f"leaves {after.shares:g} shares against {calls:g} short call(s) that need {100 * calls:g}: "
+                                           f"{b:g} shares short of cover"))
+    elif b > 0:
+        rows.append(_row("coverage", CAUTION, f"does not make it worse, but {b:g} shares are already missing against {calls:g} short call(s)"))
+    elif calls:
+        rows.append(_row("coverage", CLEAR, f"{after.shares:g} shares still cover {calls:g} short call(s)"))
+    else:
+        rows.append(_row("coverage", CLEAR, "no short call depends on these shares"))
+
+    # ── opening a short ──
+    if after.shares < 0 and after.shares < before.shares:
+        sp = after.short("P")
+        rows.append(_row("short", STOP if sp else CAUTION,
+                         f"sells more than the {max(before.shares, 0):g} held and leaves you short {-after.shares:g} shares"
+                         + (f" in a name where you are also short {sp:g} put(s)" if sp else "; every short-selling rule tested here has failed")))
+
+    # ── earnings ──
+    opening = _opens(before.shares, after.shares) or any(
+        _opens(before.options.get(k, 0), after.options.get(k, 0)) for k in trade.options)
+    lead = LEADER.get(sym)
+    if not opening:
+        rows.append(_row("earnings", CLEAR, "reduces or closes a position, so the earnings rule does not apply"))
+    else:
+        near = [d for d in sessions if d >= today][:int(s["earnings_sessions"]) + 1]
+        expiry = max((date.fromisoformat(k[0]) for k in trade.options), default=None)
+        for who in dict.fromkeys([sym, lead] if lead else [sym]):
+            end = max(near[-1], expiry) if expiry and who == sym else near[-1]
+            try:
+                w = events_for(who, end)
+            except Exception as exc:  # noqa: BLE001
+                w = {"verified": False, "gaps": [str(exc)[:100]]}
+            hits = [e for e in w.get("events") or [] if e.get("kind") == "earnings"
+                    and str(e.get("scope") or who).upper() == who]
+            name = f"{who} (leads the group)" if who != sym else who
+            close = [e for e in hits if str(e["on"]) <= near[-1].isoformat()]
+            inside = [e for e in hits if e not in close]
+            est = lambda e: " (estimated)" if e.get("estimated") else ""
+            if close:
+                rows.append(_row("earnings", STOP, f"{name} reports on {close[0]['on']}{est(close[0])}, within "
+                                                   f"{int(s['earnings_sessions'])} sessions; no new position this close to it"))
+            elif inside and trade.options:
+                naked_put = len(trade.options) == 1 and any(k[1] == "P" and q < 0 for k, q in trade.options.items())
+                sells = any(q < 0 for q in trade.options.values())
+                rows.append(_row("earnings", STOP if naked_put else CAUTION if sells else CLEAR,
+                                 f"{name} reports on {inside[0]['on']}{est(inside[0])}, before the {expiry} expiry"
+                                 + ("; your rule is no single puts across earnings" if naked_put else "")))
+            elif not w.get("verified"):
+                rows.append(_row("earnings", UNKNOWN, f"could not confirm {name}'s earnings date: {'; '.join(w.get('gaps') or ['no answer'])[:160]}"))
+            else:
+                rows.append(_row("earnings", CLEAR, f"no {name} earnings up to {end}"))
+
+    # ── short-put limits (a warning by the owner's ruling, never a stop) ──
+    adds_put = any(k[1] == "P" and q < 0 and _opens(before.options.get(k, 0), after.options.get(k, 0)) for k, q in trade.options.items())
+    pl = art.get("put_limits") or {}
+    if adds_put and not pl:
+        rows.append(_row("put limits", UNKNOWN, "the short-put limits are not in the book record"))
+    elif adds_put:
+        over = pl.get("new_puts_allowed") is False
+        rows.append(_row("put limits", CAUTION if over else CLEAR, str(pl.get("detail") or pl.get("status")) if over else "within your short-put limits"))
+
+    # ── group exposure: shares held plus short puts at their delta ──
+    if legs is not None and opening:
+        members = [lead, *GROUPS[lead].split()] if lead else next(
+            (x.get("names") or [] for x in exp.get("segments") or [] if sym in (x.get("names") or [])), [sym])
+        label = f"the {lead} group" if lead else f"{sym}'s group" if len(members) > 1 else sym
+        held = sum(float(l.get("delta_usd") or 0) for l in legs if str(l.get("symbol")).upper() in members
+                   and ((l.get("kind") == "stock" and l["qty"] > 0) or (l.get("kind") == "put" and l["qty"] < 0)))
+        for d in done:
+            if d.symbol in members and d.shares:
+                px = next((float(l["spot"]) for l in legs if str(l.get("symbol")).upper() == d.symbol and l.get("spot")), None)
+                held += d.shares * (px or (price if d.symbol == sym and price else 0.0))
+        add, how = 0.0, ""
+        if trade.shares > 0:
+            add = trade.shares * (price or 0)
+        elif adds_put:
+            ks = sorted(trade.options.items(), key=lambda kv: kv[1])
+            n = -ks[0][1]
+            if len(ks) == 2:
+                add, how = n * 100 * abs(ks[0][0][2] - ks[1][0][2]), " (the spread counted at its width)"
+            else:
+                add, how = n * 100 * float(s["new_put_delta"]) * (price or 0), f" (the new put counted at an assumed {s['new_put_delta']:.2f} delta)"
+        if add or ((trade.shares > 0 or adds_put) and not price):
+            if not nav or (not price and not add):
+                rows.append(_row("group exposure", UNKNOWN, "no account value or price to measure it with"))
+            else:
+                p0, p1, cap = 100 * held / nav, 100 * (held + add) / nav, float(s["group_cap_pct"])
+                rows.append(_row("group exposure", CAUTION if p1 > cap else CLEAR,
+                                 f"takes {label} from {p0:.0f}% to {p1:.0f}% of the account; your line is {cap:.0f}%{how}"))
+
+    # ── the owner's sector cap, on the book's own sector split ──
+    seg = next((x for x in exp.get("segments") or [] if sym in (x.get("names") or [])), None)
+    if seg and (trade.shares > 0 and after.shares > 0 or adds_put):
+        share, cap = float(seg.get("share_of_gross_long_pct") or 0), float(exp.get("cap_pct") or 45)
+        rows.append(_row("sector cap", CAUTION if seg.get("over_cap") else CLEAR,
+                         f"{str(seg.get('segment')).replace('_', ' ')} is {share:.0f}% of your long exposure at the last close; your cap is {cap:.0f}%"
+                         + (", and this adds to it" if seg.get("over_cap") else "")))
+
+    # ── size at the stop ──
+    if stop and trade.shares and price:
+        risk = abs(price - stop) * abs(trade.shares) * float(s["fx_gbp_per_usd"])
+        wrong = (trade.shares > 0) == (stop >= price)
+        rows.append(_row("size", CAUTION if wrong or risk > float(s["max_risk_gbp"]) else CLEAR,
+                         f"the stop at {stop:g} is on the wrong side of {price:g}" if wrong else
+                         f"about £{risk:,.0f} lost at the stop; the proposed cap is £{float(s['max_risk_gbp']):,.0f}"))
+
+    rows.sort(key=lambda r: RANK[r["status"]])
+    v = rows[0]["status"]
+    first = [r["why"] for r in rows if r["status"] == v]
+    since = [d for d in sessions if as_of and as_of < d.isoformat() <= today.isoformat()]
+    return {"version": VERSION, "trade": trade.text, "verdict": v,
+            "summary": (f"{v}: {trade.text}. " + ("Nothing found against it" if v == CLEAR else "; ".join(first)) + "."),
+            "checks": rows,
+            "holding_before": _show(before), "holding_after": _show(after),
+            "book_as_of": as_of or None, "counted_from_today": [d.text for d in done],
+            "book_note": (f"Holdings are from the {as_of} close. " + ("Trades since then are NOT included unless listed in done_today."
+                                                                    if since else "")).strip(),
+            "price_used": price, "price_source": price_source, "account_value_source": art.get("nav_source"),
+            "not_checked": "whether the trade is a good idea: no day-trend or chart rule is applied, because those failed their test on 16 Dec 2026",
+            "placed_orders": 0}
+
+
+def _show(h: Holding) -> dict:
+    return {"shares": h.shares, "options": [f"{q:+g} {e} {k:g}{r}" for (e, r, k), q in sorted(h.options.items())]}
+
+
+def check(trade: str, *, base: str, token: str | None, done_today: str = "", price: float = 0, stop: float = 0) -> dict:
+    """Gather the inputs and run `evaluate`. Reads only."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    import requests
+
+    from .events import events_between
+    from .momentum_rotation import _sessions
+    t = parse(trade)
+    done = [parse(x) for x in re.split(r"[;\n]", done_today or "") if x.strip()]
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    r = requests.get(f"{base.rstrip('/')}/api/today-setups/live-book-risk/latest", headers=h, timeout=30)
+    r.raise_for_status()
+    art = r.json().get("artifact") or {}
+    cfg = {}
+    try:
+        k = requests.get(f"{base.rstrip('/')}/api/settings-kv/pre_trade", headers=h, timeout=10)
+        v = k.json().get("value") if k.status_code == 200 else None
+        cfg = {x: y for x, y in v.items() if x in DEFAULTS} if isinstance(v, dict) else {}
+    except Exception:  # noqa: BLE001 — the stated defaults stand
+        pass
+    px, src = (float(price), "given") if price and price > 0 else (None, "none")
+    if px is None:
+        from .live_quote import live_prices
+        q = live_prices([t.symbol]).get(t.symbol)
+        if q:
+            px, src = float(q), "Yahoo, latest traded price"
+    if px is None:
+        leg = next((l for l in (art.get("exposure") or {}).get("legs") or []
+                    if str(l.get("symbol")).upper() == t.symbol and l.get("spot")), None)
+        if leg:
+            px, src = float(leg["spot"]), "the live book's last close"
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    ses = list(_sessions(today - timedelta(days=14), today + timedelta(days=14)))
+    return evaluate(t, art=art, done=done, today=today, sessions=ses, price=px, price_source=src, stop=stop or None, cfg=cfg,
+                    events_for=lambda sym, end: events_between(sym, today, end, api_base=base, include_market=False).to_dict())
