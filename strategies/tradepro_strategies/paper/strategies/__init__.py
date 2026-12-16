@@ -14,6 +14,7 @@ Built-in registry keys today:
     mean_reversion_swing      Swing (2.25 sigma dip above the 200-day)
     momentum_pullback         Momentum (pullback to the 10-day in an uptrend)
     momentum_rotation         Core engine: monthly top-10 rotation (12 Nov 2026)
+    relative_drop             Paper orders for the relative-drop book (16 Dec 2026)
 
 Those two are the whole live desk. See the RETIRED block below for what was
 deregistered on 10 Oct 2026 and why the files remain.
@@ -106,3 +107,4 @@ from . import mean_reversion_swing  # noqa: F401 — registers the Swing sleeve
 # imported AFTER mean_reversion_swing — it subclasses it.
 from . import momentum_pullback  # noqa: F401 — registers the Momentum sleeve
 from . import momentum_rotation  # noqa: F401 — registers the core engine (same chassis)
+from . import relative_drop  # noqa: F401 — registers the relative-drop paper orders (same chassis)
