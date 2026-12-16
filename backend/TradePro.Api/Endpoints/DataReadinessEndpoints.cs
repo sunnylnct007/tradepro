@@ -224,13 +224,13 @@ public static class DataReadinessEndpoints
             {
                 const string windowSql = @"
                     SELECT COUNT(DISTINCT symbol)::int FROM option_quote_daily
-                    WHERE captured_at_utc >= @from AND captured_at_utc < @to
+                    WHERE captured_at_utc >= @winStart AND captured_at_utc < @winEnd
                       AND bid IS NOT NULL AND ask IS NOT NULL;";
-                oqGot = await conn.ExecuteScalarAsync<int>(windowSql, new { from = oqFrom, to = oqTo });
+                oqGot = await conn.ExecuteScalarAsync<int>(windowSql, new { winStart = oqFrom, winEnd = oqTo });
                 for (var back = 1; back <= 10; back++)
                 {
                     var prior = await conn.ExecuteScalarAsync<int>(windowSql,
-                        new { from = oqFrom.AddDays(-back), to = oqTo.AddDays(-back) });
+                        new { winStart = oqFrom.AddDays(-back), winEnd = oqTo.AddDays(-back) });
                     oqUsual = Math.Max(oqUsual, prior);
                 }
             }
