@@ -53,6 +53,7 @@ RANK = {BROKEN: 0, UNKNOWN: 1, WARN: 2, OK: 3}
 BOARDS = {
     "wheel": ("Wheel (put selling)", 30),
     "momentum_rotation": ("Momentum rotation (core engine)", 6),
+    "relative-drop-orders": ("Relative drop (paper orders)", 6),
 }
 
 # Boards whose lane runs on WEEKDAYS only (3 Dec 2026: the rotation tick runs
@@ -60,7 +61,7 @@ BOARDS = {
 # lane was due to run. Counting all weekday hours read Friday's last run as
 # "11h old — DO NOT TRADE" at 08:53 on a Monday (7 Dec 2026), hours before the
 # lane's first tick of the week: a board cannot be late for a run not yet due.
-WEEKDAY_ONLY_BOARDS = {"momentum_rotation"}
+WEEKDAY_ONLY_BOARDS = {"momentum_rotation", "relative-drop-orders"}
 LANE_WINDOW_NY = ((9, 0), (16, 45))
 
 
@@ -92,7 +93,7 @@ def _lane_hours_since(iso: str | None, now=None) -> float | None:
 
 
 # Live strategies whose execution we can verify against the OMS.
-LIVE_STRATEGIES = ("momentum_rotation_ibkr", "momentum_pullback_ibkr")
+LIVE_STRATEGIES = ("momentum_rotation_ibkr", "momentum_pullback_ibkr", "relative_drop_ibkr")
 
 # Below these, an execution lane is losing most of its orders and must not
 # read as healthy. Set from the measured split on 19 Sep: the lanes that work

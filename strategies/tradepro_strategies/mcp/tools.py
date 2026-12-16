@@ -4675,7 +4675,9 @@ def get_strategy_rules(strategy: str | None = None) -> dict:
     from ..signals import mean_reversion as mr
     from ..signals import momentum_pullback as mom
     from ..momentum_rotation import Params as _RotParams
+    from .. import relative_drop as _rd
     from ..paper.strategies import momentum_rotation as prot
+    from ..paper.strategies.relative_drop import RelativeDropStrategy as _rdp
     rot = _RotParams()
 
     def _universe_now() -> int:
@@ -4765,6 +4767,22 @@ def get_strategy_rules(strategy: str | None = None) -> dict:
             "gates_file": "MOMENTUM_ROTATION_SPEC.md / ROTATION_REBALANCE_EXITS.md",
             "paper": "momentum_rotation_ibkr on IBKR paper from 16 Nov 2026; every 15 minutes on Fargate "
                      "(ccit-dev-tradepro-jobs-rotation-tick) since 24 Nov 2026",
+        },
+        "relative_drop": {
+            "also_known_as": "Relative drop — paper orders (execution practice)",
+            "direction": "long only; silent while SPY is above its 200-day average",
+            "entry": [
+                "the nightly book's list for this open (get_shadow_books → relative_drop): "
+                f"{100*_rd.BEHIND:.0f}+ points behind SPY over {_rd.LOOKBACK} sessions, first day, SPY below its 200-day",
+                f"MARKET order from the open to 11:00 New York, furthest behind first, ${_rdp.TRADE_USD:,.0f} a name, "
+                f"at most {_rdp.MAX_CONCURRENT} open; never a name the account already holds",
+            ],
+            "exit": [f"MARKET order from 15:30 New York in session {_rd.HOLD} (the entry session is the 1st)"],
+            "constants": {"behind_spy": _rd.BEHIND, "lookback": _rd.LOOKBACK, "hold_sessions": _rd.HOLD,
+                          "usd_per_trade": _rdp.TRADE_USD, "max_open": _rdp.MAX_CONCURRENT},
+            "not_in_the_rule": ["NO STOP and NO TARGET, as studied"],
+            "gates_file": "RELATIVE_DROP_BOOK_V1.md",
+            "paper": "relative_drop_ibkr on IBKR paper, every 15 minutes in the US session; record: get_relative_drop_orders",
         },
         "momentum_pullback": {
             "also_known_as": "Momentum",
@@ -6090,6 +6108,19 @@ def get_panel_snapshot_status() -> dict:
 def get_momentum_signal() -> dict:
     """The core engine's BUY / SELL / HOLD board and what paper execution did."""
     return _get("/api/today-setups/momentum_rotation/latest")
+
+
+def get_relative_drop_orders() -> dict:
+    """What the relative-drop lane did on the IBKR PAPER account: today's buys
+    and each order's state, what it holds and when it sells, closed trades."""
+    try:
+        d = _get("/api/today-setups/relative-drop-orders/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_relative_drop_orders", str(e))
+    art = d.get("artifact") or {}
+    if not art:
+        return _err("get_relative_drop_orders", "never published — this is NOT an empty book")
+    return {"_source": "live://today-setups/relative-drop-orders", "fetched_at": _now_iso(), "ok": True, **art}
 
 
 def get_market_movers(limit: int = 25) -> dict:
