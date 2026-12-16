@@ -59,3 +59,11 @@ sell at the next bar's open, or at the open after the first close below EMA 20
 (15:55 at the latest). Measure waiting minus selling now, in %. One observation
 per name per day. **Waiting wins** only if the mean is above zero in both halves
 with t at least 2 clustered by day. Lean and range days are shown beside it.
+
+## Amendment, 16 Dec 2026 — after the first run, which FAILED on all four
+
+The first run could not see the spec's own MU example, because that session's
+5-minute volumes join two sources with units about ten times apart. A session
+is now dropped when its bars come from more than one source, or when median
+volume steps by over 6× between neighbouring half-hours (the first and last
+half-hour aside). About 2% of sessions. No rule or mark changed.

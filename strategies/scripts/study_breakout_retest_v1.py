@@ -22,6 +22,16 @@ BASE, N = 18, 78
 SLIP, COMM = 0.0005, 0.0001
 
 
+DROPPED: list[str] = []
+
+
+def mixed_volume(g: pd.DataFrame) -> bool:
+    """Two sources, or a step in volume units, inside one session (amendment)."""
+    v = g["v"].to_numpy(float)
+    r = [np.median(v[i:i + 6]) / max(np.median(v[i - 6:i]), 1) for i in range(6, len(v) - 11)]
+    return g["src"].nunique() > 1 or max(r) > 6 or min(r) < 1 / 6
+
+
 def sessions(sym: str) -> dict:
     """date -> (78, OHLCV + vwap + ema20) on the fixed 09:30–15:55 grid."""
     d = load_bars(sym, "5m", lookback_days=420)
@@ -35,8 +45,11 @@ def sessions(sym: str) -> dict:
     slot = (et.hour * 60 + et.minute - 570) // 5
     out = {}
     for day, g in pd.DataFrame({"o": d["open"], "h": d["high"], "l": d["low"], "c": d["close"], "v": d["volume"],
-                                "ema": ema, "s": slot, "d": [str(x) for x in et.date]}).groupby("d"):
+                                "ema": ema, "s": slot, "src": d["source"] if "source" in d else "", "d": [str(x) for x in et.date]}).groupby("d"):
         if len(g) < 75 or day < START:
+            continue
+        if mixed_volume(g):
+            DROPPED.append(f"{sym} {day}")
             continue
         g = g.drop_duplicates("s").set_index("s").reindex(range(N))
         g[["c", "ema"]] = g[["c", "ema"]].ffill().bfill()
@@ -223,7 +236,7 @@ def main() -> None:
                                  "to_close": 100 * (x["c"][N - 1] / x["o"][i + 1] - 1)})
         cover[s] = n
     T = pd.DataFrame(rows)
-    out = {"sessions_used": cover, "days": [days[0], days[-1], len(days)], "funnel": funnels,
+    out = {"sessions_used": cover, "days": [days[0], days[-1], len(days)], "dropped_mixed_volume": len(DROPPED), "funnel": funnels,
            "grades": {k: grade(T[T.rule == k]) for k in ("A-long", "B-long", "A-short", "B-short")} if len(T) else {}}
     tr = pd.DataFrame(trim)
     out["trim_or_wait"] = {k: {"n": len(g), "days": g.day.nunique(), "wait_minus_now_pct": round(float(g.gain.mean()), 3),
