@@ -121,7 +121,8 @@ def _adjusted(sym: str) -> pd.DataFrame | None:
         return None
     f = df["adj_factor"].fillna(1.0).astype(float) if "adj_factor" in df.columns else 1.0
     out = pd.DataFrame({"open": df["open"].astype(float) * f, "close": df["close"].astype(float) * f,
-                        "volume": df["volume"].astype(float) if "volume" in df.columns else np.nan})
+                        "volume": df["volume"].astype(float) if "volume" in df.columns else np.nan,
+                        "raw_close": df["close"].astype(float)})
     out.index = pd.to_datetime([str(t)[:10] for t in df.index])
     return out[~out.index.duplicated(keep="last")].sort_index()
 
@@ -318,6 +319,16 @@ def intraday_gate() -> dict:
             "pass_mark": {"min_n": INTRADAY_MIN_N, "mean_pct": INTRADAY_PASS_MEAN}, "rules": out}
 
 
+# ── stocks far behind SPY in a falling market (RELATIVE_DROP_BOOK_V1) ──
+
+
+def relative_drop(symbols: list[str] | None = None) -> dict:
+    from . import relative_drop as RD
+    from .universe import universe_symbols
+    funds = _no_sector_symbols()
+    return RD.build(_adjusted, [s for s in (symbols or universe_symbols()) if s not in funds and s != "SPY"])
+
+
 # ── the scoreboard ─────────────────────────────────────────────────────
 
 
@@ -326,7 +337,7 @@ def build(symbols: list[str] | None = None) -> dict:
            "errors": {}, "placed_orders": 0,
            "how": "Frozen rules replayed on settled bars from the date each was frozen. No order is ever sent."}
     for key, fn in (("daily", lambda: daily_books(symbols)), ("rotation_defensive", rotation_defensive),
-                    ("intraday_gate", intraday_gate)):
+                    ("intraday_gate", intraday_gate), ("relative_drop", lambda: relative_drop(symbols))):
         try:
             out[key] = fn()
         except Exception as exc:  # noqa: BLE001 — one book failing must not hide the others; it is NAMED
@@ -356,6 +367,15 @@ def scoreboard(a: dict) -> list[dict]:
         rows.append({"book": f"{rule}_spy_below_200d", "name": f"{g['name']} — only when SPY < 200-day",
                      "since": a["intraday_gate"]["record_start"], "n": r.get("trades", 0),
                      "win_pct": r.get("win_pct"), "avg_pct": r.get("avg_pct"), "verdict": g["verdict"]})
+    b = a.get("relative_drop")
+    if b:
+        r, op = b["record"], b["open_summary"]
+        rows.append({"book": "relative_drop", "name": b["name"], "since": b["record_start"], "n": r.get("trades", 0),
+                     "win_pct": r.get("win_pct"), "avg_pct": r.get("avg_pct"), "avg_excess_pct": r.get("avg_excess_pct"),
+                     "worst_pct": r.get("worst_pct"), "open": op.get("trades", 0), "open_avg_pct": op.get("avg_pct"),
+                     "open_usd": op.get("total_usd"), "closed_usd": r.get("total_usd"), "verdict": b["verdict"],
+                     "paper_buys_next_open": [w["symbol"] for w in b["buy_at_next_open_on_paper"]],
+                     "caveat": f"{b['state']}. {b['warning']}"})
     for key in a.get("errors", {}):
         rows.append({"book": key, "name": key, "n": None, "verdict": f"NOT COMPUTED — {a['errors'][key]}"})
     return rows

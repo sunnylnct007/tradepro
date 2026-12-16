@@ -539,8 +539,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @instrumented("get_shadow_books")
     def get_shadow_books() -> str:
         """Shadow books scoreboard (SHADOW_BOOKS_V1): swing, momentum pullback,
-        defensive rotation, SPY<200d intraday tag — frozen rules replayed
-        nightly, NO orders, verdicts against pre-registered marks."""
+        defensive rotation, SPY<200d intraday tag, and `relative_drop` with
+        its names (paper buys at the next open, open, closed) — frozen rules
+        replayed nightly, NO orders, verdicts against pre-registered marks.
+        An unproven paper record is not a recommendation."""
         return _json(t.get_shadow_books())
 
     @mcp.tool()

@@ -1608,6 +1608,45 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "iv_rank_no_earnings_v1",
+   "date": "2026-12-16",
+   "title": "Put spreads sold at an IV rank of 50 or more with verified no earnings before expiry, real option quotes 2020-2026",
+   "gatesFile": "strategies/IV_RANK_NO_EARNINGS_GATES_V1.md",
+   "gatesCommit": "20ddc574",
+   "resultFile": "strategies/IV_RANK_NO_EARNINGS_V1_RESULT.md",
+   "question": "Does a 30-45 day, 0.25 delta put spread sold at an IV rank of 50 or more, with no earnings before expiry, reach credit / cost of 1.5, pay after costs, and beat the same names at any rank?",
+   "prediction": "None was recorded. The gates note that two overlapping cuts of the same quotes had already looked favourable in test 13, so a pass would be weak evidence.",
+   "headline": "1,194 trades in 36 names: credit / cost 1.42, +4.90% of width a trade (t 3.5), 84% won. First half +1.13%, second half +6.57%. Against the same names at any rank +3.43 points (t 1.65). 2026 gives 92% of the profit; -2.06% at bid/ask.",
+   "verdict": "FAIL — the closest of the spread rules; one year carries it",
+   "why": "In the first half the rank added nothing over the same names, 2021 and 2025 lost money, and the profit depends on filling near mid.",
+   "gates": [
+    {
+     "id": "G1",
+     "test": "credit / cost at expiry >= 1.5, full sample and each half",
+     "result": "1.42; 1.10; 1.61",
+     "pass": false
+    },
+    {
+     "id": "G2",
+     "test": "mean P&L > 0 with monthly-block t >= 2, > 0 in each half",
+     "result": "+4.90% (t 3.54); +1.13%; +6.57%",
+     "pass": true
+    },
+    {
+     "id": "G3",
+     "test": "beats the same name at any rank, t >= 2, above zero in each half",
+     "result": "+3.43 (t 1.65); -0.78; +5.30",
+     "pass": false
+    },
+    {
+     "id": "G4",
+     "test": "no name or year over 40% of profit; positive without the five best names",
+     "result": "MU 17%; 2026 92%; +2.86%",
+     "pass": false
+    }
+   ]
   }
  ]
 }
