@@ -1647,6 +1647,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "breakout_retest_v1",
+   "date": "2026-12-16",
+   "title": "Intraday day classifier with a breakout-retest entry, 5-minute bars, Dec 2025 - Dec 2026",
+   "gatesFile": "strategies/BREAKOUT_RETEST_GATES_V1.md",
+   "gatesCommit": "d6562aa0",
+   "resultFile": "strategies/BREAKOUT_RETEST_V1_RESULT.md",
+   "question": "On trend or lean days, does buying the first light-volume retest of a volume-confirmed breakout (and the short mirror) make over 0.25R a trade after costs? And on a trend-up day, does waiting for a close below the 20-bar average beat trimming at once?",
+   "prediction": "None was recorded. The written entry level and the spec's worked example disagree, so both were tested.",
+   "headline": "Long as written: 32 trades, +0.15R, 19% reach the target. Long at the breakout close: 40 trades, +0.03R. Shorts: -0.74R and -0.42R. Waiting to trim on a trend-up day: -0.02% (t -0.3) over 883 cases.",
+   "verdict": "FAIL — all four versions; waiting to trim adds nothing",
+   "why": "Too few trades, targets rarely reached, and trend days were no better than lean days for longs. Every version trails the average of the same names over the same minutes.",
+   "gates": [
+    {
+     "id": "G1",
+     "test": "mean above +0.25R, full period and each half",
+     "result": "A-long +0.15 (+0.02, +0.29); B-long +0.03 (-0.04, +0.07); A-short -0.73 (-0.80, -0.70); B-short -0.42 (-0.59, -0.32)",
+     "pass": false
+    },
+    {
+     "id": "G2",
+     "test": "target reached on at least 45% of trades",
+     "result": "A-long 18.8%; B-long 12.5%; A-short 5.9%; B-short 10.0%",
+     "pass": false
+    },
+    {
+     "id": "G3",
+     "test": "at least 60 trades",
+     "result": "A-long 32; B-long 40; A-short 17; B-short 30",
+     "pass": false
+    },
+    {
+     "id": "G4",
+     "test": "trend days beat range days by 0.2R",
+     "result": "A-long -0.19 vs -0.41; B-long -0.06 vs -0.27; A-short -0.64 vs -0.11; B-short -0.23 vs -0.09",
+     "pass": false
+    },
+    {
+     "id": "G5",
+     "test": "beats the same names over the same minutes, t at least 2",
+     "result": "A-long -0.05% (t 0.6); B-long -0.05% (t 0.23); A-short -0.08% (t -4.67); B-short -0.10% (t -2.59)",
+     "pass": false
+    }
+   ]
   }
  ]
 }

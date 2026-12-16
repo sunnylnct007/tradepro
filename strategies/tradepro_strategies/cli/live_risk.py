@@ -831,7 +831,7 @@ def _covered_calls_for(equity: list[dict], calls: list[dict], positions: list[di
     route and settings-kv; the manager itself is pure (covered_calls.py)."""
     from ..covered_calls import covered_calls
     from ..events import window_for_contract
-    from ..income_spreads import _expiries, _kv_get
+    from ..income_spreads import _expiries, _kv_get, third_friday
     from ..quant_engine.options.manage import parse_occ
 
     H = {"Authorization": f"Bearer {token}"} if token else {}
@@ -858,8 +858,14 @@ def _covered_calls_for(equity: list[dict], calls: list[dict], positions: list[di
 
     def expiry_for(sym: str):
         try:
-            exps = _expiries(base, token or "", sym)
             today = date.today()
+            # An empty list is a failed lookup, not a name without monthlies
+            # (16 Dec 2026: "no monthly expiry in the window" with 15 Jan 30
+            # days out). The third Fridays are known without asking; whether
+            # the name is quoted there is then the chain's answer, and said so.
+            exps = _expiries(base, token or "", sym) or [
+                third_friday(today.year + (today.month - 1 + k) // 12, (today.month - 1 + k) % 12 + 1).isoformat()
+                for k in range(4)]
             for e in sorted(exps):
                 dte = (date.fromisoformat(e) - today).days
                 if min_dte <= dte <= max_dte:
