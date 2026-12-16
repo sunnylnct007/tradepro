@@ -11,6 +11,12 @@ import pytest
 from tradepro_strategies.cli import option_chain_capture as C
 
 
+@pytest.fixture(autouse=True)
+def api_is_up(monkeypatch):
+    """main() waits for the desk API first; tests have no network."""
+    monkeypatch.setattr(C, "api_reachable", lambda: True)
+
+
 def utc(*a):
     return datetime(*a, tzinfo=timezone.utc)
 
