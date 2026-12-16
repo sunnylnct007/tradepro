@@ -1563,6 +1563,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "technical_scan_v1",
+   "date": "2026-12-16",
+   "title": "33 short-term technical setups (RSI, Bollinger, breakouts, crosses, gaps, volume) at 2, 5 and 10 sessions on point-in-time S&P 500 members",
+   "gatesFile": "strategies/TECHNICAL_SCAN_GATES_V1.md",
+   "gatesCommit": "b06d3a79",
+   "resultFile": "strategies/TECHNICAL_SCAN_V1_RESULT.md",
+   "question": "Does any of 33 common technical setups, chosen on 2008-2017, beat the average S&P 500 member by 0.30% a trade after costs on 2018-2026?",
+   "prediction": "None was recorded. The gates note that earlier technical ideas tested one at a time failed, and that about 14 of 297 cells would reach t 2 by luck.",
+   "headline": "One candidate from 297 cells: short RSI(14) over 70 while SPY is below its 200-day, 2 sessions. Search -0.45% (t -3.4); graded years +0.02% for the short after cost (t 0.2), 1,376 trades. Short-term reversal is real but small: 18 of the 20 strongest cells kept their sign, mostly 0.05-0.30% a trade.",
+   "verdict": "FAIL — no setup qualified and then held up",
+   "why": "The effects are near or below the cost of trading. The largest near miss, buying stocks 8 points behind SPY while SPY is below its 200-day (+1.18% over 10 sessions, t 3.0), was chosen after the result, had search t of only 1.1 and takes 62% of its excess from one year.",
+   "gates": [
+    {
+     "id": "T1",
+     "test": "mean excess after cost >= +0.30% a trade",
+     "result": "+0.02%",
+     "pass": false
+    },
+    {
+     "id": "T2",
+     "test": "t >= 2.33",
+     "result": "0.20",
+     "pass": false
+    },
+    {
+     "id": "T3",
+     "test": "excess above zero in 2018-2021 and 2022-2026",
+     "result": "+0.31%; -0.05%",
+     "pass": false
+    },
+    {
+     "id": "T4",
+     "test": "the short's own return after cost above zero",
+     "result": "-0.06%",
+     "pass": false
+    },
+    {
+     "id": "T5",
+     "test": "no single year over 40% of the excess",
+     "result": "234%",
+     "pass": false
+    }
+   ]
   }
  ]
 }
