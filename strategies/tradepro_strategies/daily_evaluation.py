@@ -317,9 +317,13 @@ def text_summary(e: dict) -> str:
     r = e["strategies"].get("momentum_rotation")
     if r:
         b = r["book"]
-        lines.append(f"MOMENTUM ROTATION — {b['names']} names, day {b['day_pnl_usd']:+,.0f} $, "
-                     f"since {b['since']} {b['pnl_usd']:+,.0f} $ ({b['pnl_pct']:+.2f}%) vs "
-                     + ", ".join(f"{k} {v:+.2f}%" for k, v in b["benchmarks_since_pct"].items()))
+        if not r["holdings"]:
+            # all cash has no percentage: the first such night (16 Dec 2026) crashed the whole email
+            lines.append("MOMENTUM ROTATION — holds nothing (all cash)")
+        else:
+            lines.append(f"MOMENTUM ROTATION — {b['names']} names, day {b['day_pnl_usd']:+,.0f} $, "
+                         f"since {b['since']} {b['pnl_usd']:+,.0f} $ ({b['pnl_pct']:+.2f}%) vs "
+                         + ", ".join(f"{k} {v:+.2f}%" for k, v in b["benchmarks_since_pct"].items()))
         for h in sorted(r["holdings"], key=lambda x: x["pnl_usd"]):
             lines.append(f"  {h['symbol']:6s} {h['qty']:>5.0f} sh  fill {h['fill']:>9.2f}  close {h['close']:>9.2f}  "
                          f"day {h['day_pnl_usd']:+7.0f} $  total {h['pnl_usd']:+7.0f} $ ({h['pnl_pct']:+.2f}%)"

@@ -129,3 +129,32 @@ def test_a_call_spread_leg_gets_no_covered_call_advice_and_uses_no_shares():
     leg = out["calls"][0]
     assert leg["flag"] == "SPREAD LEG" and "420/440 call spread" in leg["why"] and leg["covered_by_shares"] is False
     assert out["rolls"] == [] and out["lots"][0]["covered_shares"] == 0
+
+
+def test_a_failed_expiry_lookup_is_not_reported_as_no_monthly(monkeypatch):
+    from datetime import date as _d
+    from tradepro_strategies.cli import live_risk as L
+    import tradepro_strategies.events as E
+    import tradepro_strategies.income_spreads as I
+    import tradepro_strategies.trade_fit as F
+
+    class _Today(_d):
+        @classmethod
+        def today(cls): return cls(2026, 12, 16)
+
+    class _W:
+        def to_dict(self): return {"events": []}
+
+    class _Dark:
+        status_code = 503
+        def json(self): return {}
+    monkeypatch.setattr(L, "date", _Today)
+    monkeypatch.setattr(I, "_kv_get", lambda b, t, k: {})
+    monkeypatch.setattr(I, "_expiries", lambda b, t, s: [])          # the feed is dark
+    monkeypatch.setattr(L, "_spots", lambda syms: {s: 100.0 for s in syms})
+    monkeypatch.setattr(E, "window_for_contract", lambda sym, exp, api_base: _W())
+    monkeypatch.setattr(F, "intraday_read", lambda sym: None)
+    monkeypatch.setattr(L.requests, "get", lambda *a, **k: _Dark())
+    p = L._covered_calls_for([{"symbol": "AAA", "qty": 100}], [], [], "http://x", "t")["proposals"][0]
+    assert p["expiry"] == "2027-01-15" and p["status"] == "BLOCKED"
+    assert "no quoted call legs" in p["why"][-1] and "no monthly expiry" not in " ".join(p["why"])

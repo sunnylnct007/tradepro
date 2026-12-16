@@ -111,3 +111,11 @@ def test_a_schedule_without_the_sessions_close_is_refused(monkeypatch):
         "nav": _series([1.0, 0.99], end="2026-11-16"), "rebalances": [], "activity": {}})
     with pytest.raises(RuntimeError, match="no 2026-11-17 close"):
         E.rotation_schedules(date(2026, 11, 17))
+
+
+def test_a_rotation_book_in_cash_still_gives_a_summary():
+    from tradepro_strategies import daily_evaluation as E
+    flat = {"book": {"names": 0, "day_pnl_usd": 0, "since": None, "pnl_usd": 0, "pnl_pct": None, "benchmarks_since_pct": {}},
+            "holdings": [], "problems": [], "orders_today": [], "next_decision": "2027-01-15"}
+    t = E.text_summary({"session": "2026-12-16", "conditions": {}, "strategies": {"momentum_rotation": flat}, "errors": {}})
+    assert "holds nothing (all cash)" in t and "2027-01-15" in t
