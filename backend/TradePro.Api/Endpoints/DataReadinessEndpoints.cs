@@ -213,16 +213,42 @@ public static class DataReadinessEndpoints
 
             // Own option quotes — the forward dataset for future backtests.
             var oq = await StoreStateAsync("option_quote_daily", "captured_at_utc", "symbol");
-            var oqUsable = oq.newest is not null && (now - oq.newest.Value).TotalHours <= 96;
+            // GRADED ON THE LAST EVENING'S CAPTURE, not on "a row arrived
+            // lately". On 15 Dec 2026 the run stalled overnight and finished at
+            // 13:36 UTC the next day; the closing quotes were lost and this row
+            // read "newest 0h ago, usable".
+            var (oqSession, oqFrom, oqTo) = OptionQuoteSession.LastDueWindow(now);
+            int oqGot = 0, oqUsual = 0;
+            string? oqError = null;
+            try
+            {
+                const string windowSql = @"
+                    SELECT COUNT(DISTINCT symbol)::int FROM option_quote_daily
+                    WHERE captured_at_utc >= @winStart AND captured_at_utc < @winEnd
+                      AND bid IS NOT NULL AND ask IS NOT NULL;";
+                oqGot = await conn.ExecuteScalarAsync<int>(windowSql, new { winStart = oqFrom, winEnd = oqTo });
+                for (var back = 1; back <= 10; back++)
+                {
+                    var prior = await conn.ExecuteScalarAsync<int>(windowSql,
+                        new { winStart = oqFrom.AddDays(-back), winEnd = oqTo.AddDays(-back) });
+                    oqUsual = Math.Max(oqUsual, prior);
+                }
+            }
+            catch (Exception ex) { oqError = ex.Message; }
+            var oqUsable = oq.newest is not null && oqError is null
+                && OptionQuoteSession.Covered(oqGot, oqUsual);
             Add("option_quote_daily", "Option quotes (own capture)",
                 "the only source for a future options backtest — IBKR serves no expired-contract history",
                 oqUsable, oq.newest,
                 oq.newest is null
                     ? "EMPTY — capture has never run"
-                    : $"{oq.count:N0} contract-days across {oq.symbols} symbols; newest "
-                      + $"{(now - oq.newest.Value).TotalHours:F0}h ago"
-                      + (oqUsable ? "" : " — STALE, screens are not capturing"),
-                oqUsable ? null : oq.newest?.ToString("u"));
+                    : oqError is not null
+                    ? $"could not be graded: {oqError}"
+                    : $"{oqSession:ddd d MMM} evening: {oqGot} symbols with a bid and an ask (usual {oqUsual})"
+                      + $"; {oq.count:N0} contract-days held across {oq.symbols} symbols"
+                      + (oqUsable ? "" : " — that session's closing quotes were NOT captured and cannot be fetched later"),
+                oqUsable ? null : oqTo.ToString("u"),
+                new { session = oqSession.ToString("yyyy-MM-dd"), symbols = oqGot, usualSymbols = oqUsual });
 
             // ── run_log-derived lanes: consecutive-degradation detection ──
             // A single "partial" is noise; N in a row with no improvement is

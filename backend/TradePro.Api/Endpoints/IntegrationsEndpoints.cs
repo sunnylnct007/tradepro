@@ -846,6 +846,34 @@ public static class IntegrationsEndpoints
             });
         });
 
+        // GET /api/integrations/ibkr/futures?symbols=ES,NQ — the listed contracts
+        // per root, nearest first. Feed a conid to /price-history for its bars.
+        app.MapGet("/integrations/ibkr/futures", async (
+            string symbols, TradePro.Api.Providers.IBKR.IBKRClient ibkr, CancellationToken ct) =>
+        {
+            var roots = (symbols ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(x => x.ToUpperInvariant()).Distinct().ToList();
+            if (roots.Count is 0 or > 30)
+                return Results.BadRequest(new { error = "symbols: 1 to 30 futures roots, comma separated" });
+            try
+            {
+                var (body, status) = await ibkr.GetFuturesRawAsync(roots, ct);
+                if (status != 200)
+                    return Results.Json(new { error = body.Length > 300 ? body[..300] : body, ibkrStatus = status },
+                        statusCode: status == 429 ? 429 : 502);
+                var found = TradePro.Api.Providers.IBKR.IBKRFutures.Parse(body);
+                return Results.Ok(new
+                {
+                    contracts = found.Select(f => new { root = f.Root, conid = f.ConId, expiry = f.Expiry, lastTradingDay = f.LastTradingDay }),
+                    notFound = roots.Where(r => found.All(f => f.Root != r)),
+                });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return Results.Json(new { error = ex.Message }, statusCode: 502);
+            }
+        });
+
         // GET /api/integrations/ibkr/quote?symbol=AAPL[&fields=31,84,86,...] —
         // live L1 + rich snapshot straight from IBKR (resolve symbol→conid via
         // secdef/search, then market-data snapshot). Default fields cover the

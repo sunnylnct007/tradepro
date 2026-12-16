@@ -186,6 +186,10 @@ public static class OptionsEndpoints
         {
             if (body?.Rows is null || body.Rows.Count == 0)
                 return Results.BadRequest(new { error = "rows required" });
+            // The SESSION the quotes belong to, never the clock at arrival.
+            var (session, sessionError) = OptionQuoteSession.Resolve(body.CaptureDate, DateTime.UtcNow);
+            if (session is null)
+                return Results.BadRequest(new { error = sessionError });
             await using var conn = await db.OpenConnectionAsync();
             var n = 0;
             foreach (var r in body.Rows)
@@ -197,7 +201,7 @@ public static class OptionsEndpoints
                     INSERT INTO option_quote_daily
                         (symbol, expiry, strike, ""right"", capture_date,
                          bid, ask, delta, iv, open_interest, spot, source)
-                    VALUES (@Symbol, @Expiry::date, @Strike, @Right, CURRENT_DATE,
+                    VALUES (@Symbol, @Expiry::date, @Strike, @Right, @Session::date,
                             @Bid, @Ask, @Delta, @Iv, @OpenInterest, @Spot,
                             COALESCE(@Source, 'g3_chain'))
                     ON CONFLICT (symbol, expiry, strike, ""right"", capture_date) DO UPDATE SET
@@ -207,10 +211,10 @@ public static class OptionsEndpoints
                         captured_at_utc = NOW();",
                     new { Symbol = r.Symbol.Trim().ToUpperInvariant(), r.Expiry, r.Strike,
                           Right = r.Right.Trim().ToUpperInvariant(), r.Bid, r.Ask, r.Delta,
-                          r.Iv, r.OpenInterest, r.Spot, r.Source });
+                          r.Iv, r.OpenInterest, r.Spot, r.Source, Session = session.Value });
                 n++;
             }
-            return Results.Ok(new { ok = true, upserted = n });
+            return Results.Ok(new { ok = true, upserted = n, captureDate = session.Value.ToString("yyyy-MM-dd") });
         });
 
         // Read-back for the own-collected quotes (MCP + future backtests).
@@ -230,7 +234,7 @@ public static class OptionsEndpoints
             await using var conn = await db.OpenConnectionAsync();
             var rows = (await conn.QueryAsync(@"
                 SELECT expiry, strike, ""right"" AS right, capture_date,
-                       bid, ask, delta, iv, open_interest, spot, source
+                       bid, ask, delta, iv, open_interest, spot, source, captured_at_utc
                 FROM option_quote_daily
                 WHERE symbol = @sym AND capture_date >= CURRENT_DATE - @window
                 ORDER BY capture_date DESC, expiry, strike;",
@@ -535,7 +539,7 @@ public static class OptionsEndpoints
         double? Bid, double? Ask, double? Delta, double? Iv,
         int? OpenInterest, double? Spot, string? Source);
 
-    public sealed record OptionQuoteBatchBody(List<OptionQuoteRowBody> Rows);
+    public sealed record OptionQuoteBatchBody(List<OptionQuoteRowBody> Rows, string? CaptureDate = null);
 
     public sealed record StraddleScanRowBody(
         string Symbol, string ReportDate, string? Expiry, double? Spot,

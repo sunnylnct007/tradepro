@@ -107,6 +107,42 @@ def _in_capture_window(now=None) -> tuple[bool, str]:
     return ok, f"{et:%Y-%m-%d %H:%M} ET"
 
 
+def quote_session_date(now=None) -> date:
+    """The US session the quotes on screen belong to at `now`.
+
+    Before 04:00 ET that is the previous trading day; on a weekend or holiday,
+    the last trading day before it. The store used to stamp the server's UTC
+    date, so every row written after midnight UTC was filed a day late: Friday
+    11 Dec 2026's closes sat under Saturday 12 Dec."""
+    from zoneinfo import ZoneInfo
+    from ..paper.market_hours import is_us_equity_trading_day
+    et = (now or _dt.datetime.now(_dt.timezone.utc)).astimezone(ZoneInfo("America/New_York"))
+    noon = et.replace(hour=12, minute=0, second=0, microsecond=0)
+    if et.hour + et.minute / 60.0 < CAPTURE_SHUT_ET:
+        noon -= _dt.timedelta(days=1)
+    while not is_us_equity_trading_day(noon):
+        noon -= _dt.timedelta(days=1)
+    return noon.date()
+
+
+def stop_reason(started_wall: float, *, force: bool = False, now_wall: float | None = None) -> str | None:
+    """Why the run must stop before its next symbol, or None.
+
+    WALL time, not time.monotonic(): on macOS the monotonic clock does not
+    advance while the machine sleeps. On 15 Dec 2026 the Mac slept mid-run, so
+    the 3 h ceiling never fired and the run resumed the next day, writing
+    pre-market quotes as a capture and loading the IBKR session until it
+    answered 429 an hour before the open."""
+    elapsed = (time.time() if now_wall is None else now_wall) - started_wall
+    if elapsed > MAX_RUN_S:
+        return (f"DEADLINE: {elapsed / 3600:.1f}h elapsed (cap {MAX_RUN_S / 3600:.1f}h). "
+                "A run this slow is a stall, not a slow network")
+    in_window, et_now = _in_capture_window()
+    if not in_window and not force:
+        return f"WINDOW CLOSED: it is {et_now}. Quotes from here on are not the session's close"
+    return None
+
+
 def _scrub_nan(rows: list[dict]) -> tuple[list[dict], int]:
     """Replace NaN/Inf with None so one bad field cannot discard a whole symbol.
 
@@ -174,7 +210,7 @@ def _post_rows(rows: list[dict]) -> int:
             try:
                 r = requests.post(
                     f"{base.rstrip('/')}/api/options/quotes-daily",
-                    json={"rows": rows},
+                    json={"rows": rows, "captureDate": quote_session_date().isoformat()},
                     headers={"Authorization": f"Bearer {token}"} if token else {},
                     timeout=60)
             except requests.RequestException as exc:
@@ -307,7 +343,7 @@ EXTRA_PASS_MAX_S = 25 * 60.0   # the second pass stops here so the 23:15 UTC lis
 
 
 def second_expiry_pass(symbols: list[str], primary_expiries: dict[str, set], *, dtes=EXTRA_DTES, rights: str = "PC",
-                       capture=None, post=None, clock=time.monotonic, budget_s: float = EXTRA_PASS_MAX_S) -> dict:
+                       capture=None, post=None, clock=time.time, budget_s: float = EXTRA_PASS_MAX_S) -> dict:
     """A second expiry for names IBKR already served, AFTER every name has its
     first. The spread list could only compare pairs inside the one expiry the
     capture stored (owner's agent, 5 Dec 2026: the pair it preferred was a week
@@ -563,7 +599,7 @@ def main() -> int:
         syms = syms[: args.limit]
 
     pace = args.pace
-    started = time.monotonic()
+    started = time.time()            # wall clock — see stop_reason
     stopped_early = False
     primary_expiries: dict[str, set] = {}
     total_rows = upserted = ok = rate_limited = failed = 0
@@ -585,7 +621,7 @@ def main() -> int:
     except Exception:  # noqa: BLE001 — the wheel walk must not die for this
         pass
     print(f"option-chain capture — {len(syms)} symbols, ~{args.dte} DTE, rights={args.rights}, "
-          f"pace {pace:.0f}s  [{date.today()}]", flush=True)
+          f"pace {pace:.0f}s  [{date.today()}]  session {quote_session_date()}", flush=True)
 
     # ── THE STRANGLE UNDERLYINGS, CAPTURED FIRST ────────────────────────
     #
@@ -668,13 +704,11 @@ def main() -> int:
                 time.sleep(pace)
 
     for i, sym in enumerate(syms):
-        elapsed = time.monotonic() - started
-        if elapsed > MAX_RUN_S:
+        why_stop = stop_reason(started, force=args.force)
+        if why_stop:
             stopped_early = True
-            print(f"\nDEADLINE: {elapsed/3600:.1f}h elapsed (cap {MAX_RUN_S/3600:.1f}h) — "
-                  f"stopping with {len(syms) - i} symbol(s) uncaptured. A run this slow is "
-                  "a stall, not a slow network; the snapshot is partial and dated today.",
-                  flush=True)
+            print(f"\n{why_stop} — stopping with {len(syms) - i} symbol(s) uncaptured. "
+                  "The snapshot is partial.", flush=True)
             break
         # The pace exists for Yahoo's rate limit. A symbol IBKR served in full
         # touched Yahoo not at all, so it earns no wait.
@@ -777,7 +811,7 @@ def main() -> int:
 
     print(f"\nDone: {ok} captured, {rate_limited} rate-limited, {failed} failed / {len(syms)}"
           + (" [STOPPED AT DEADLINE]" if stopped_early else ""))
-    print(f"      wall clock: {(time.monotonic() - started) / 60:.0f} min")
+    print(f"      wall clock: {(time.time() - started) / 60:.0f} min")
     print(f"      {total_rows} legs shaped, {upserted} upserted; final pace {pace:.0f}s")
     print(f"      liquidity coverage: OI on {sym_with_oi}/{ok} captured symbols, "
           f"bid/ask on {sym_with_ba}/{ok}")

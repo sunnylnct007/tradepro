@@ -1818,6 +1818,18 @@ public sealed class IBKRClient
         return resolved;
     }
 
+    /// <summary>Listed futures contracts per root (GET /trsrv/futures). A
+    /// future is many dated contracts, so a harvester must ask which are listed
+    /// now; a hard-coded contract id stops returning bars at expiry. Read-only.</summary>
+    public async Task<(string Body, int Status)> GetFuturesRawAsync(
+        IReadOnlyList<string> roots, CancellationToken ct = default)
+    {
+        if (!_options.IsEnabled) return ("IBKR disabled", 0);
+        using var resp = await SendWithAuthAsync(HttpMethod.Get,
+            $"v1/api/trsrv/futures?symbols={Uri.EscapeDataString(string.Join(',', roots))}", null, ct);
+        return (await resp.Content.ReadAsStringAsync(ct), (int)resp.StatusCode);
+    }
+
     /// <summary>
     /// The broker's live order blotter (GET /iserver/account/orders) — the
     /// GOLDEN SOURCE the OMS reconciles TO. Read-only (no kill-switch): reading
