@@ -16,8 +16,16 @@ lane reusing it captures nothing and reports success.
 """
 from unittest.mock import patch
 
+import pytest
+
 import tradepro_strategies.cli.option_chain_capture as C
 from tradepro_strategies.cli.index_strangle_paper import MARKETS
+
+
+@pytest.fixture(autouse=True)
+def api_is_up(monkeypatch):
+    """main() waits for the desk API first; tests have no network."""
+    monkeypatch.setattr(C, "api_reachable", lambda: True)
 
 
 def test_the_chain_roots_are_not_the_spot_tickers():

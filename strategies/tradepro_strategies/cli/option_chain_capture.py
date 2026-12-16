@@ -125,6 +125,116 @@ def quote_session_date(now=None) -> date:
     return noon.date()
 
 
+def closing_session(captured_at) -> date | None:
+    """The session whose CLOSING quotes a row captured at this moment holds, or
+    None when it was read while that day's quotes were still moving (04:00 to
+    16:30 New York on a trading day).
+
+    The stored `capture_date` cannot answer this. Rows written after midnight
+    UTC before 16 Dec 2026 carry the next day's date, and the intraday screens
+    write live quotes into the same table under the same date as the evening."""
+    from zoneinfo import ZoneInfo
+    from ..paper.market_hours import is_us_equity_trading_day
+    at = captured_at if isinstance(captured_at, _dt.datetime) else \
+        _dt.datetime.fromisoformat(str(captured_at).strip().replace("Z", "+00:00"))
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=_dt.timezone.utc)
+    et = at.astimezone(ZoneInfo("America/New_York"))
+    hr = et.hour + et.minute / 60.0
+    if CAPTURE_SHUT_ET <= hr < CAPTURE_OPEN_ET and is_us_equity_trading_day(et):
+        return None
+    return quote_session_date(at)
+
+
+def as_closing_quotes(quotes: list[dict]) -> list[dict]:
+    """Stored rows re-dated to the session they really belong to, without the
+    ones read mid-session. A row with no readable capture time keeps its date."""
+    out = []
+    for q in quotes:
+        at = q.get("captured_at_utc")
+        if not at:
+            out.append(q)
+            continue
+        try:
+            session = closing_session(at)
+        except ValueError:
+            out.append(q)
+            continue
+        if session is not None:
+            out.append({**q, "capture_date": session.isoformat()})
+    return out
+
+
+def held_for_session(symbols: list[str], session: date, *, read=None) -> set[str]:
+    """Names that already hold this session's closing quotes: a put with
+    a bid and an ask read after that close. A name whose read
+    fails counts as missing; capturing it twice is harmless, skipping it is not."""
+    if read is None:
+        import requests
+        from .push_to_api import load_credentials
+        base, token = load_credentials()
+
+        def read(sym: str) -> list[dict]:
+            r = requests.get(f"{base.rstrip('/')}/api/options/quotes-daily/{sym}", params={"days": 5},
+                             headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30)
+            r.raise_for_status()
+            return r.json().get("quotes") or []
+    held: set[str] = set()
+    for sym in symbols:
+        try:
+            rows = [q for q in as_closing_quotes(read(sym))
+                    if str(q.get("capture_date"))[:10] == session.isoformat()]
+        except Exception as exc:  # noqa: BLE001
+            log.warning("%s: stored quotes not read, treated as missing: %s", sym, str(exc)[:100])
+            continue
+        if any(str(q.get("right")).upper() == "P" and (q.get("bid") or 0) > 0 and (q.get("ask") or 0) > 0
+               for q in rows):
+            held.add(sym)
+    return held
+
+
+API_WAIT_S = 20 * 60.0
+
+
+def api_reachable(*, wait_s: float = API_WAIT_S, probe=None, clock=time.time, sleep=time.sleep) -> bool:
+    """Wait for the desk's API before walking the list.
+
+    15 Dec 2026: the run started with no network. The owner's settings could
+    not be read, so it silently fell back to a shorter list in another order,
+    then spent 40 minutes a name failing on it. With no API nothing can be
+    stored either, so there is no reason to start."""
+    if probe is None:
+        import requests
+        from .push_to_api import load_credentials
+        base, token = load_credentials()
+
+        def probe() -> bool:
+            # The setting the run reads next. Below 500 = the host and its database answer.
+            return requests.get(f"{base.rstrip('/')}/api/settings-kv/{EXTRA_SYMBOLS_KEY}",
+                                headers={"Authorization": f"Bearer {token}"} if token else {},
+                                timeout=15).status_code < 500
+    began = clock()
+    while True:
+        try:
+            if probe():
+                return True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("API not reachable yet: %s", str(exc)[:120])
+        if clock() - began >= wait_s:
+            return False
+        sleep(30)
+
+
+def publish_spread_list() -> int:
+    """Rebuild the spread list from the quotes just stored. Cloud only: the
+    Mac's bar cache goes stale, and a list published from it is wrong."""
+    if (os.environ.get("JOBS_COMMIT") or "unknown") == "unknown":
+        print("spread list NOT published: this is not the cloud image", flush=True)
+        return 1
+    from . import spread_candidates as _list
+    return int(_list.main(["--push"]) or 0)
+
+
 def stop_reason(started_wall: float, *, force: bool = False, now_wall: float | None = None) -> str | None:
     """Why the run must stop before its next symbol, or None.
 
@@ -539,6 +649,13 @@ def _income_universe(*, kv=None, settings=None, leaders=None) -> tuple[list[str]
 
 
 def main() -> int:
+    """The capture, then the spread list when asked for. The list is rebuilt
+    even after a partial capture: it names every name it could not price."""
+    rc, publish = _capture()
+    return max(rc, publish_spread_list()) if publish else rc
+
+
+def _capture() -> tuple[int, bool]:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--symbols", help="comma list (default: the wheel universe)")
     ap.add_argument("--dte", type=int, default=35)
@@ -559,6 +676,10 @@ def main() -> int:
     ap.add_argument("--force", action="store_true",
                     help="capture even outside the post-close window (writes a "
                          "snapshot Yahoo has not populated yet — diagnostics only)")
+    ap.add_argument("--missing-only", action="store_true",
+                    help="capture only names without this session's closing quotes (the catch-up run)")
+    ap.add_argument("--publish-list", action="store_true",
+                    help="rebuild and publish the spread list afterwards (cloud image only)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -570,7 +691,12 @@ def main() -> int:
               "would upsert a snapshot with every liquidity field null and the wheel "
               "screen would read it as illiquidity. Skipping; the next scheduled slot "
               "will capture properly. Override with --force.", flush=True)
-        return 2
+        return 2, False
+
+    if not api_reachable():
+        print(f"REFUSED: the desk API did not answer for {API_WAIT_S / 60:.0f} minutes, so nothing could be stored. "
+              "Nothing was captured; the later catch-up run covers this session.", flush=True)
+        return 3, False
 
     income_syms: list[str] = []
     if args.symbols:
@@ -595,6 +721,14 @@ def main() -> int:
             syms += [x for x in _extra if x not in syms]
         except Exception:  # noqa: BLE001 — the wheel walk must not die for this
             pass
+    if args.missing_only:
+        session = quote_session_date()
+        have = held_for_session(syms, session)
+        print(f"catch-up for {session}: {len(have)} of {len(syms)} names already hold closing quotes", flush=True)
+        syms = [x for x in syms if x not in have]
+        if not syms:
+            print("nothing to capture", flush=True)
+            return 0, args.publish_list
     if args.limit:
         syms = syms[: args.limit]
 
@@ -838,7 +972,7 @@ def main() -> int:
     # Without this it exits 0, the wrapper logs rc=0, and the only visible
     # symptom is the wheel board blaming the market for our own empty capture.
     if stopped_early:
-        return 1
+        return 1, args.publish_list
     # The strangle roots get NO tolerance: each is fetched once per DTE, the
     # dataset started 17 Sep, and a silent store-zero here is exactly how two
     # nights vanished before anything noticed.
@@ -847,7 +981,7 @@ def main() -> int:
               f"{', '.join(strangle_store_failures)}. The legs existed and were "
               "thrown away — treat tonight's strangle capture as absent, not thin.",
               flush=True)
-        return 1
+        return 1, args.publish_list
     # HALF THE RUN LOST IS A FAILED RUN. On 16 Sep 136 symbols stored nothing
     # (one NaN each, killing the whole payload) and the run still exited 0, so
     # months of capture quietly kept only a fraction of what it fetched.
@@ -855,7 +989,7 @@ def main() -> int:
         print(f"\nFAILED: {len(stored_nothing)}/{ok} captured symbols persisted NOTHING. "
               "The chains were fetched and thrown away — treat this snapshot as "
               "incomplete, not as thin option markets.", flush=True)
-        return 1
+        return 1, args.publish_list
     if ok and (sym_with_oi / ok) < MIN_OI_COVERAGE:
         # NAME THE REAL CAUSE. IBKR serves open interest only while the US
         # session is live, so a run outside it reports 0% coverage and the
@@ -886,15 +1020,15 @@ def main() -> int:
                   "this says nothing about liquidity. Re-run inside the session "
                   "(14:30-20:00Z). Do NOT treat the board's OI rejections as "
                   "illiquidity — treat them as UNKNOWN.", flush=True)
-            return 1
+            return 1, args.publish_list
         print(f"\nFAILED: open interest present on only {sym_with_oi}/{ok} symbols "
               f"({sym_with_oi / ok:.0%} < {MIN_OI_COVERAGE:.0%}). The US session was "
               "OPEN, so this is a real data fault, not a scheduling one. This "
               "snapshot cannot support the wheel screen's liquidity gate. Treat "
               "the board's OI rejections as UNKNOWN, not as illiquidity, until a "
               "healthy capture lands.", flush=True)
-        return 1
-    return 0
+        return 1, args.publish_list
+    return 0, args.publish_list
 
 
 if __name__ == "__main__":

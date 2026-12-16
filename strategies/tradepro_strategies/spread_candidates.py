@@ -51,8 +51,14 @@ def _two_sided(q: dict) -> bool:
 
 
 def latest_put_chains(quotes: list[dict], right: str = "P") -> tuple[str | None, dict[str, dict[float, dict]]]:
-    """(latest capture date, {expiry: {strike: quote}}) for two-sided puts
-    (or calls, right="C"). An IBKR row replaces a Yahoo row for the same strike."""
+    """(latest session, {expiry: {strike: quote}}) for two-sided puts (or calls,
+    right="C"). An IBKR row replaces a Yahoo row for the same strike.
+
+    The session comes from when each row was captured, not from its stored
+    date: on 15 Dec 2026 the list showed three names as "15 Dec close" whose
+    quotes were Monday's, filed a day late. Rows read mid-session are ignored."""
+    from .cli.option_chain_capture import as_closing_quotes
+    quotes = as_closing_quotes(quotes)
     days = [str(q.get("capture_date"))[:10] for q in quotes if q.get("capture_date")]
     if not days:
         return None, {}
