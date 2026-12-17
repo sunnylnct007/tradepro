@@ -730,7 +730,8 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         CANNOT TELL / CAUTION / CLEAR with the reason and number for each
         check: would it leave a short call uncovered, open a short, sit within
         2 sessions of the name's or its group leader's earnings, breach the
-        short-put limits or crowd one group. CLEAR means nothing was found
+        short-put limits, crowd one group, or sell over a third of a holding
+        in one day. CLEAR means nothing was found
         against it, NOT that it is a good trade. A warning only; places nothing.
         trade: "SELL 25 MU" | "BUY 100 ORCL" | "SELL 1 MU 2027-02-19 900C" |
         "SELL 2 AMD 2027-01-15 400P/380P" (spread: first strike takes the action).
@@ -1020,8 +1021,12 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     def get_health() -> str:
         """Is the API up, which build is deployed, is the database reachable.
         The Mac worker and its comparison caches are RETIRED and reported as
-        such. For whether DATA is current use get_data_readiness."""
-        return _json(t.get_health())
+        such. `mcp_tools` is every tool THIS server offers right now: one named
+        there that you cannot see means your client holds an old tool list
+        (remove and re-add the connector), NOT that the deploy failed.
+        For whether DATA is current use get_data_readiness."""
+        names = sorted(x.name for x in mcp._tool_manager.list_tools())
+        return _json({**t.get_health(), "mcp_tools": {"count": len(names), "names": names}})
 
     @mcp.tool()
     @instrumented("get_fundamentals")

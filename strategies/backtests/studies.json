@@ -1692,6 +1692,39 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "long_hold_exit_v1",
+   "date": "2026-12-17",
+   "title": "Exit timing for long-term holdings: rebound day, rejection at resistance, waiting to sell",
+   "gatesFile": "strategies/LONG_HOLD_EXIT_GATES_V1.md",
+   "gatesCommit": "a02930ee",
+   "resultFile": "strategies/LONG_HOLD_EXIT_V1_RESULT.md",
+   "question": "Does a holder get a better price by not selling on the first day of a rebound after a heavy-volume fall, or by waiting for a daily rejection at a resistance level?",
+   "prediction": "None was recorded.",
+   "headline": "Waiting past the rebound day: -0.03% over 5 sessions (4,780 cases, t -0.3). After a rejection: -0.08% over 10 sessions (t -1.7). Waiting up to 21 sessions for a rejection: +0.08% (t 2.8), under the 0.30% mark.",
+   "verdict": "FAIL — all three timing rules",
+   "why": "Prices after a rebound day or a rejection move like those of similar stocks. The wait-for-rejection gain is steady but too small to matter.",
+   "gates": [
+    {
+     "id": "A",
+     "test": "rebound day: 5-session excess at least +0.30%, t at least 2, positive in every period, no year over 40%",
+     "result": "-0.03%, t -0.29; 2018-2021 +0.06, 2022 on -0.09, before 2018 +0.01",
+     "pass": false
+    },
+    {
+     "id": "B",
+     "test": "rejection: 10-session excess -0.30% or lower, t -2 or lower, negative in both halves",
+     "result": "-0.08%, t -1.71; halves -0.01, -0.14",
+     "pass": false
+    },
+    {
+     "id": "C",
+     "test": "wait for rejection: excess at least +0.30%, t at least 2, positive in both halves",
+     "result": "+0.08%, t 2.79; halves +0.04, +0.13",
+     "pass": false
+    }
+   ]
   }
  ]
 }

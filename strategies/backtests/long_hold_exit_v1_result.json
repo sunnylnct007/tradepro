@@ -1,0 +1,405 @@
+{
+ "gates_file": "LONG_HOLD_EXIT_GATES_V1.md",
+ "data": {
+  "part_a": {
+   "names": 601,
+   "from": "2006-06-01",
+   "to": "2026-12-02",
+   "rebound_days": 8282,
+   "rebound_days_loose": 28029
+  },
+  "parts_b_c": {
+   "names": 179,
+   "from": "2016-01-04",
+   "to": "2026-12-16",
+   "dropped": 1,
+   "rejections": {
+    "50-day average": 7823,
+    "200-day average": 3684,
+    "60-day high": 7759
+   },
+   "any": 18811
+  }
+ },
+ "A": {
+  "1": {
+   "2018_on": {
+    "n": 4784,
+    "excess_pct": 0.0,
+    "t": 0.01,
+    "to_2021_pct": -0.0,
+    "from_2022_pct": 0.0,
+    "raw_pct": -0.4,
+    "raw_median_pct": -0.14,
+    "higher_after_waiting_pct": 47.6,
+    "worst_pct": -45.7,
+    "largest_year_share_pct": 17997
+   },
+   "before_2018": {
+    "n": 3497,
+    "excess_pct": 0.03,
+    "t": 0.36,
+    "to_2021_pct": 0.03,
+    "from_2022_pct": null,
+    "raw_pct": -0.03,
+    "raw_median_pct": -0.05,
+    "higher_after_waiting_pct": 48.5,
+    "worst_pct": -36.9,
+    "largest_year_share_pct": 230
+   }
+  },
+  "2": {
+   "2018_on": {
+    "n": 4784,
+    "excess_pct": -0.02,
+    "t": -0.31,
+    "to_2021_pct": -0.07,
+    "from_2022_pct": 0.01,
+    "raw_pct": -0.19,
+    "raw_median_pct": 0.08,
+    "higher_after_waiting_pct": 50.9,
+    "worst_pct": -52.9,
+    "largest_year_share_pct": 136
+   },
+   "before_2018": {
+    "n": 3497,
+    "excess_pct": 0.01,
+    "t": 0.11,
+    "to_2021_pct": 0.01,
+    "from_2022_pct": null,
+    "raw_pct": 0.23,
+    "raw_median_pct": 0.09,
+    "higher_after_waiting_pct": 50.9,
+    "worst_pct": -72.9,
+    "largest_year_share_pct": 637
+   }
+  },
+  "5": {
+   "2018_on": {
+    "n": 4780,
+    "excess_pct": -0.03,
+    "t": -0.29,
+    "to_2021_pct": 0.06,
+    "from_2022_pct": -0.09,
+    "raw_pct": -0.22,
+    "raw_median_pct": 0.06,
+    "higher_after_waiting_pct": 50.5,
+    "worst_pct": -60.6,
+    "largest_year_share_pct": 129
+   },
+   "before_2018": {
+    "n": 3497,
+    "excess_pct": 0.01,
+    "t": 0.09,
+    "to_2021_pct": 0.01,
+    "from_2022_pct": null,
+    "raw_pct": 0.22,
+    "raw_median_pct": 0.2,
+    "higher_after_waiting_pct": 52.0,
+    "worst_pct": -84.7,
+    "largest_year_share_pct": 1240
+   },
+   "volatile_third_2018_on": {
+    "n": 3055,
+    "excess_pct": -0.05,
+    "t": -0.33,
+    "to_2021_pct": 0.1,
+    "from_2022_pct": -0.14,
+    "raw_pct": -0.19,
+    "raw_median_pct": -0.04,
+    "higher_after_waiting_pct": 49.6,
+    "worst_pct": -60.6,
+    "largest_year_share_pct": 143
+   },
+   "looser_day_2018_on": {
+    "n": 15643,
+    "excess_pct": -0.02,
+    "t": -0.33,
+    "to_2021_pct": 0.04,
+    "from_2022_pct": -0.06,
+    "raw_pct": -0.25,
+    "raw_median_pct": 0.15,
+    "higher_after_waiting_pct": 51.5,
+    "worst_pct": -65.3,
+    "largest_year_share_pct": 96
+   }
+  },
+  "10": {
+   "2018_on": {
+    "n": 4765,
+    "excess_pct": -0.17,
+    "t": -1.42,
+    "to_2021_pct": -0.28,
+    "from_2022_pct": -0.1,
+    "raw_pct": -0.28,
+    "raw_median_pct": 0.27,
+    "higher_after_waiting_pct": 52.1,
+    "worst_pct": -70.2,
+    "largest_year_share_pct": 59
+   },
+   "before_2018": {
+    "n": 3497,
+    "excess_pct": 0.22,
+    "t": 1.27,
+    "to_2021_pct": 0.22,
+    "from_2022_pct": null,
+    "raw_pct": 0.46,
+    "raw_median_pct": 0.49,
+    "higher_after_waiting_pct": 52.8,
+    "worst_pct": -82.8,
+    "largest_year_share_pct": 131
+   }
+  },
+  "21": {
+   "2018_on": {
+    "n": 4673,
+    "excess_pct": -0.15,
+    "t": -0.81,
+    "to_2021_pct": 0.17,
+    "from_2022_pct": -0.36,
+    "raw_pct": 0.99,
+    "raw_median_pct": 1.09,
+    "higher_after_waiting_pct": 54.5,
+    "worst_pct": -82.8,
+    "largest_year_share_pct": 117
+   },
+   "before_2018": {
+    "n": 3497,
+    "excess_pct": 0.09,
+    "t": 0.47,
+    "to_2021_pct": 0.09,
+    "from_2022_pct": null,
+    "raw_pct": 0.28,
+    "raw_median_pct": 0.63,
+    "higher_after_waiting_pct": 53.1,
+    "worst_pct": -86.7,
+    "largest_year_share_pct": 134
+   }
+  }
+ },
+ "B": {
+  "5": {
+   "any": {
+    "n": 18755,
+    "excess_pct": -0.01,
+    "t": -0.27,
+    "to_2021_pct": 0.04,
+    "from_2022_pct": -0.05,
+    "raw_pct": 0.45,
+    "raw_median_pct": 0.4,
+    "higher_after_waiting_pct": 55.4,
+    "worst_pct": -49.3,
+    "largest_year_share_pct": 196
+   },
+   "50-day average": {
+    "n": 7790,
+    "excess_pct": 0.03,
+    "t": 0.59,
+    "to_2021_pct": 0.07,
+    "from_2022_pct": -0.0,
+    "raw_pct": 0.59,
+    "raw_median_pct": 0.56,
+    "higher_after_waiting_pct": 56.5,
+    "worst_pct": -49.3,
+    "largest_year_share_pct": 71
+   },
+   "200-day average": {
+    "n": 3664,
+    "excess_pct": -0.16,
+    "t": -2.0,
+    "to_2021_pct": -0.03,
+    "from_2022_pct": -0.27,
+    "raw_pct": 0.33,
+    "raw_median_pct": 0.22,
+    "higher_after_waiting_pct": 52.6,
+    "worst_pct": -30.4,
+    "largest_year_share_pct": 32
+   },
+   "60-day high": {
+    "n": 7753,
+    "excess_pct": 0.02,
+    "t": 0.38,
+    "to_2021_pct": 0.0,
+    "from_2022_pct": 0.04,
+    "raw_pct": 0.36,
+    "raw_median_pct": 0.33,
+    "higher_after_waiting_pct": 55.5,
+    "worst_pct": -27.5,
+    "largest_year_share_pct": 161
+   }
+  },
+  "10": {
+   "any": {
+    "n": 18711,
+    "excess_pct": -0.08,
+    "t": -1.71,
+    "to_2021_pct": -0.01,
+    "from_2022_pct": -0.14,
+    "raw_pct": 0.69,
+    "raw_median_pct": 0.63,
+    "higher_after_waiting_pct": 56.0,
+    "worst_pct": -56.8,
+    "largest_year_share_pct": 41
+   },
+   "50-day average": {
+    "n": 7776,
+    "excess_pct": -0.06,
+    "t": -0.75,
+    "to_2021_pct": 0.02,
+    "from_2022_pct": -0.12,
+    "raw_pct": 0.88,
+    "raw_median_pct": 0.86,
+    "higher_after_waiting_pct": 57.1,
+    "worst_pct": -56.8,
+    "largest_year_share_pct": 61
+   },
+   "200-day average": {
+    "n": 3649,
+    "excess_pct": -0.25,
+    "t": -2.08,
+    "to_2021_pct": -0.16,
+    "from_2022_pct": -0.33,
+    "raw_pct": 0.54,
+    "raw_median_pct": 0.48,
+    "higher_after_waiting_pct": 54.0,
+    "worst_pct": -35.8,
+    "largest_year_share_pct": 35
+   },
+   "60-day high": {
+    "n": 7736,
+    "excess_pct": -0.04,
+    "t": -0.46,
+    "to_2021_pct": -0.02,
+    "from_2022_pct": -0.06,
+    "raw_pct": 0.55,
+    "raw_median_pct": 0.48,
+    "higher_after_waiting_pct": 55.5,
+    "worst_pct": -36.2,
+    "largest_year_share_pct": 69
+   }
+  },
+  "21": {
+   "any": {
+    "n": 18632,
+    "excess_pct": -0.15,
+    "t": -2.0,
+    "to_2021_pct": -0.01,
+    "from_2022_pct": -0.29,
+    "raw_pct": 1.49,
+    "raw_median_pct": 1.36,
+    "higher_after_waiting_pct": 58.1,
+    "worst_pct": -62.2,
+    "largest_year_share_pct": 35
+   },
+   "50-day average": {
+    "n": 7741,
+    "excess_pct": -0.1,
+    "t": -0.76,
+    "to_2021_pct": 0.2,
+    "from_2022_pct": -0.36,
+    "raw_pct": 1.87,
+    "raw_median_pct": 1.76,
+    "higher_after_waiting_pct": 59.5,
+    "worst_pct": -55.0,
+    "largest_year_share_pct": 65
+   },
+   "200-day average": {
+    "n": 3615,
+    "excess_pct": -0.29,
+    "t": -1.5,
+    "to_2021_pct": -0.08,
+    "from_2022_pct": -0.46,
+    "raw_pct": 1.48,
+    "raw_median_pct": 1.31,
+    "higher_after_waiting_pct": 57.3,
+    "worst_pct": -62.2,
+    "largest_year_share_pct": 39
+   },
+   "60-day high": {
+    "n": 7722,
+    "excess_pct": -0.19,
+    "t": -1.58,
+    "to_2021_pct": -0.22,
+    "from_2022_pct": -0.16,
+    "raw_pct": 1.09,
+    "raw_median_pct": 1.03,
+    "higher_after_waiting_pct": 56.9,
+    "worst_pct": -59.4,
+    "largest_year_share_pct": 32
+   }
+  }
+ },
+ "C": {
+  "month_start": {
+   "n": 20014,
+   "excess_pct": 0.08,
+   "t": 2.79,
+   "to_2021_pct": 0.04,
+   "from_2022_pct": 0.13,
+   "raw_pct": 1.31,
+   "raw_median_pct": 0.78,
+   "higher_after_waiting_pct": 57.5,
+   "worst_pct": -57.6,
+   "largest_year_share_pct": 26,
+   "rejection_came_pct": 54.0
+  },
+  "after_any_5pct_fall_rebound": {
+   "n": 5564,
+   "excess_pct": 0.32,
+   "t": 1.35,
+   "to_2021_pct": 0.25,
+   "from_2022_pct": 0.37,
+   "raw_pct": 2.92,
+   "raw_median_pct": 1.81,
+   "higher_after_waiting_pct": 58.5,
+   "worst_pct": -67.6,
+   "largest_year_share_pct": 27,
+   "rejection_came_pct": 42.2
+  }
+ },
+ "sector_events": {
+  "MU": {
+   "events": 25,
+   "1_sessions": {
+    "mean_pct": 0.56,
+    "fell_pct": 44,
+    "worst_pct": -3.8
+   },
+   "5_sessions": {
+    "mean_pct": 1.74,
+    "fell_pct": 36,
+    "worst_pct": -8.4
+   }
+  },
+  "NVDA": {
+   "events": 25,
+   "1_sessions": {
+    "mean_pct": 0.38,
+    "fell_pct": 36,
+    "worst_pct": -7.2
+   },
+   "5_sessions": {
+    "mean_pct": 0.99,
+    "fell_pct": 32,
+    "worst_pct": -8.7
+   }
+  }
+ },
+ "gates": {
+  "A1": false,
+  "A2": false,
+  "A3": false,
+  "A4": false,
+  "B1": false,
+  "B2": false,
+  "B3": true,
+  "C1": false,
+  "C2": true,
+  "C3": true
+ },
+ "pass": {
+  "A": false,
+  "B": false,
+  "C": false
+ }
+}

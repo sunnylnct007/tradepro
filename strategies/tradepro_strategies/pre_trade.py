@@ -28,7 +28,7 @@ GROUPS = {"MU": "SNDK WDC STX SKHY", "NVDA": "AMD AVGO MRVL ARM TSM QCOM", "AMAT
           "MSFT": "AAPL GOOGL AMZN META TSLA NFLX", "COIN": "HOOD APP SHOP UBER", "CAT": "GE JPM GS XOM"}
 LEADER = {m: k for k, v in GROUPS.items() for m in [k, *v.split()]}
 DEFAULTS = {"group_cap_pct": 30.0, "earnings_sessions": 2, "max_risk_gbp": 500.0, "new_put_delta": 0.30,
-            "fx_gbp_per_usd": 0.79}
+            "fx_gbp_per_usd": 0.79, "max_trim_share": 1 / 3}
 EXAMPLES = ["SELL 25 MU", "BUY 100 ORCL", "SELL 1 MU 2027-02-19 900C", "SELL 2 AMD 2027-01-15 400P/380P"]
 
 _T = re.compile(r"^(BUY|SELL)\s+(\d+)\s+([A-Z][A-Z.\-]{0,6})"
@@ -153,6 +153,15 @@ def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, session
     else:
         rows.append(_row("coverage", CLEAR, "no short call depends on these shares"))
 
+    # ── trim size: the owner's limit on one sale, counting today's earlier sales ──
+    start = holding(legs or [], sym).shares
+    sold = start - after.shares
+    if trade.shares < 0 < start and after.shares >= 0:
+        part, cap = sold / start, float(s["max_trim_share"])
+        rows.append(_row("trim size", CAUTION if part > cap + 0.005 else CLEAR,
+                         f"takes today's sales to {sold:g} of the {start:g} shares held at the last close ({100 * part:.0f}%); "
+                         f"your limit is {100 * cap:.0f}% at a time"))
+
     # ── opening a short ──
     if after.shares < 0 and after.shares < before.shares:
         sp = after.short("P")
@@ -261,7 +270,7 @@ def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, session
             "book_note": (f"Holdings are from the {as_of} close. " + ("Trades since then are NOT included unless listed in done_today."
                                                                     if since else "")).strip(),
             "price_used": price, "price_source": price_source, "account_value_source": art.get("nav_source"),
-            "not_checked": "whether the trade is a good idea: no day-trend or chart rule is applied, because those failed their test on 16 Dec 2026",
+            "not_checked": "whether the trade is a good idea: no day-trend, rebound-day or resistance rule is applied, because those failed their tests on 16 and 17 Dec 2026",
             "placed_orders": 0}
 
 
