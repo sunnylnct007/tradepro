@@ -723,6 +723,24 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.put_book())
 
     @mcp.tool()
+    @instrumented("pre_trade_check")
+    def pre_trade_check(trade: str, done_today: str = "", price: float = 0, stop: float = 0) -> str:
+        """Run BEFORE proposing or agreeing to ANY trade in the owner's live
+        account: sale, trim, short, purchase or option. Answers STOP /
+        CANNOT TELL / CAUTION / CLEAR with the reason and number for each
+        check: would it leave a short call uncovered, open a short, sit within
+        2 sessions of the name's or its group leader's earnings, breach the
+        short-put limits or crowd one group. CLEAR means nothing was found
+        against it, NOT that it is a good trade. A warning only; places nothing.
+        trade: "SELL 25 MU" | "BUY 100 ORCL" | "SELL 1 MU 2027-02-19 900C" |
+        "SELL 2 AMD 2027-01-15 400P/380P" (spread: first strike takes the action).
+        done_today: trades ALREADY made since the last close, same format,
+        separated by ";". The book is the last end-of-day statement, so always
+        ask the owner for these and pass them. price: per share (else the latest
+        is used). stop: optional, shows the loss at the stop in pounds."""
+        return _json(t.pre_trade_check(trade, done_today, price, stop))
+
+    @mcp.tool()
     @instrumented("live_book_exposure")
     def live_book_exposure() -> str:
         """Live book in dollar-delta by segment (gross long, hedges, net, % of
