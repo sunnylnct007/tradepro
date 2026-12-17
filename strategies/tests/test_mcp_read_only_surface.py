@@ -87,3 +87,16 @@ def test_trace_tools_are_exempt_from_the_tripwire():
     process's own trace file."""
     ro = _names(build_server(read_only=True))
     assert _READ_ONLY_TRACE_TOOLS <= ro
+
+
+def test_health_lists_the_tools_actually_served(monkeypatch):
+    """17 Dec 2026: a chat with an old tool list reported a failed deploy."""
+    import asyncio
+    import json
+
+    from tradepro_strategies.mcp import server as srv
+    monkeypatch.setattr(srv.t, "get_health", lambda: {"ok": True})
+    ro = build_server(read_only=True)
+    got = json.loads(asyncio.run(ro._tool_manager.get_tool("get_health").fn()))
+    assert set(got["mcp_tools"]["names"]) == _names(ro) and "pre_trade_check" in got["mcp_tools"]["names"]
+    assert not MUTATING_TOOLS & set(got["mcp_tools"]["names"])

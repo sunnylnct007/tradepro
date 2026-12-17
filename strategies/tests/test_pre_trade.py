@@ -49,7 +49,7 @@ def test_trades_already_made_today_count():
 
 def test_a_bought_call_covers_only_an_expiry_up_to_its_own():
     short = leg("AMD", "call", -1, "2027-01-15", 120.0)
-    assert run("SELL 50 AMD", [leg("AMD", "stock", 50), short, leg("AMD", "call", 1, "2027-01-15", 140.0)])["verdict"] == "CLEAR"
+    assert status(run("SELL 50 AMD", [leg("AMD", "stock", 50), short, leg("AMD", "call", 1, "2027-01-15", 140.0)]), "coverage") == ["CLEAR"]
     assert status(run("SELL 1 AMD", [leg("AMD", "stock", 100), short, leg("AMD", "call", 1, "2026-12-18", 140.0)]), "coverage") == ["STOP"]
     # selling the bought leg of a call spread uncovers the sold one
     assert status(run("SELL 1 AMD 2027-01-15 140C", [short, leg("AMD", "call", 1, "2027-01-15", 140.0)]), "coverage") == ["STOP"]
@@ -104,6 +104,15 @@ def test_adding_to_a_sector_over_its_cap_warns():
     assert o["verdict"] == "CAUTION" and "60% of your long exposure" in o["summary"]
     assert status(run("SELL 10 NVDA", [leg("NVDA", "stock", 50)], segments=seg), "sector cap") == []
     assert status(run("SELL 1 NVDA 2027-01-15 90P/85P", segments=seg), "sector cap") == ["CAUTION"]
+
+
+def test_selling_over_a_third_in_a_day_warns_and_counts_earlier_sales():
+    book = [leg("ABC", "stock", 90)]
+    assert status(run("SELL 30 ABC", book), "trim size") == ["CLEAR"]
+    o = run("SELL 30 ABC", book, done=["SELL 10 ABC"])
+    assert o["verdict"] == "CAUTION" and "40 of the 90 shares" in o["summary"] and "33% at a time" in o["summary"]
+    assert status(run("BUY 30 ABC", book), "trim size") == []
+    assert status(run("SELL 30 ABC"), "trim size") == []                                    # nothing held: the short check speaks
 
 
 def test_size_at_the_stop():
