@@ -64,6 +64,14 @@ A measure PASSES only if all of these hold over the whole window, after costs:
 
 Reported for every measure with no gate: the same test within sectors (top fifth of each sector), turnover, and the five-fifths table.
 
+### Added 18 Dec 2026, after the data was built and before any return was computed
+
+The price cache covers 332 of 497 members in 2012, 399 of 506 in 2018 and 485 of 503 in 2026; the missing companies were later acquired, renamed or went bankrupt. Fundamentals cover every priced member but one. So, with no change to any gate:
+
+- every measure is also reported for rebalances from January 2018 only, where at least four in five members are priced;
+- G5 (against SPY) is stated for both windows, and the verdict uses the whole window as written;
+- drawdowns in G6 are measured on month-end values.
+
 ## What a pass would and would not mean
 
 A pass is a lead worth a forward paper record, the same treatment the rotation and relative-drop books get. It is not a reason to trade real money. The measures are well known and have been published for decades; a pass here means they still held in large US stocks since 2012, not that the desk found something new.
