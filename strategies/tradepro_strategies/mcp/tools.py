@@ -511,6 +511,24 @@ def put_repair() -> dict:
         return _err("put_repair", str(e)[:200])
 
 
+def core_candidates() -> dict:
+    """Core-building candidates (CORE_CANDIDATES_V1): names above their 50-
+    and 200-day averages whose sector fund is above its 50-day, left out when
+    their segment of the live book is past its cap or they are already held;
+    dip and earnings flags; today's market state. Labelled with what is tested
+    and what is only context. A nightly list; places nothing."""
+    from .. import core_candidates as _c
+    try:
+        out = _get(f"/api/today-setups/{_c.ARTIFACT_UNIVERSE}/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("core_candidates", str(e))
+    art = (out or {}).get("artifact") or {}
+    if not art:
+        return _err("core_candidates", "no published list yet — it is built nightly after the option capture, by the `spread_candidates` job")
+    return {"headline": art.get("headline"), "_source": f"api://today-setups/{_c.ARTIFACT_UNIVERSE}/latest",
+            "fetched_at": _now_iso(), "ok": True, **{k: v for k, v in art.items() if k != "headline"}}
+
+
 def put_floors() -> dict:
     """Floors for every live short put whose life contains an earnings report:
     the cost of a lower put of the same expiry at two or three strikes, the

@@ -248,6 +248,9 @@ JOBS: dict[str, tuple[str, list[str]]] = {
     # Repair scanner (11 Dec 2026): call spreads above underwater short puts.
     # Same follow-up arrangement as put_floors.
     "put_repair": ("tradepro_strategies.cli.put_repair", ["--push"]),
+    # Core-building candidates (18 Dec 2026): names in an uptrend, a list.
+    # Same follow-up arrangement; reads daily bars under a time budget.
+    "core_candidates": ("tradepro_strategies.cli.core_candidates", ["--push"]),
     # The momentum-rotation paper lane is NOT here: its first Lambda tick read
     # ~180 names' daily history from S3 one object at a time and hit the 900 s
     # ceiling (23 Nov 2026, 22:35 UTC, Status: timeout). It runs as the Fargate
