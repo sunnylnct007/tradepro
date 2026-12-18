@@ -1960,6 +1960,17 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_symbol_analysis(symbol, universe, drawdown_pct))
 
     @mcp.tool()
+    @instrumented("fundamentals_as_of")
+    def fundamentals_as_of(symbol: str, as_of: str = "") -> str:
+        """Reported fundamentals as KNOWN on a day (as_of YYYY-MM-DD, default
+        today): trailing-twelve-month sales, earnings, cash flow and EPS,
+        latest balance sheet, margins, return on equity, and P/E, price to
+        sales, price to book, free-cash-flow yield at that day's close. Each
+        figure carries its filing date; nothing filed later is used. SEC
+        company facts; US filers only. Read-only."""
+        return _json(t.fundamentals_as_of(symbol, as_of))
+
+    @mcp.tool()
     @instrumented("get_long_term_fundamentals")
     def get_long_term_fundamentals(symbol: str, years: int = 5) -> str:
         """Long-term fundamental analysis for *symbol*.

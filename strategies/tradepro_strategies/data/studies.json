@@ -1764,6 +1764,75 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "fundamental_ranks_v1",
+   "date": "2026-12-18",
+   "title": "Ranking the S&P 500 monthly on reported figures and longer-horizon technicals: top fifth against the rest and the index",
+   "gatesFile": "strategies/FUNDAMENTAL_RANKS_V1.md",
+   "gatesCommit": "9b7a7f5d",
+   "resultFile": "strategies/FUNDAMENTAL_RANKS_V1_RESULT.md",
+   "question": "Ranked once a month on cheapness, quality, 12-month return, closeness to the high, low volatility or a combination, does the top fifth of the S&P 500 (as the list stood) beat the same stocks held equally, and beat SPY?",
+   "prediction": "Cheapness and 12-month return fail; quality is the likeliest to pass; the index gate is the hardest; at most two of nine pass.",
+   "headline": "None of nine passes. Best excess over equal weight: return on assets +0.67 and free cash flow yield +0.54 points a year (t 0.41, 0.59). No top fifth beat SPY's 14.2% a year.",
+   "verdict": "ALL FAIL (C2 underpowered)",
+   "why": "In large US stocks since 2012 none of these well-known rankings separated winners at the top. A first run showed free cash flow yield passing; it was a view of the future, caused by prices already divided by later splits, and vanished once company values were computed correctly.",
+   "gates": [
+    {
+     "id": "V1",
+     "test": "earnings yield: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "-1.42 pts/yr, t -0.29; top 11.9% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "V2",
+     "test": "free cash flow yield: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "+0.54 pts/yr, t 0.59; top 13.7% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "Q1",
+     "test": "return on assets: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "+0.67 pts/yr, t 0.41; top 14.0% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "Q2",
+     "test": "operating margin: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "-0.18 pts/yr, t -0.19; top 13.2% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "T1",
+     "test": "12-month return, skipping the latest month: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "+0.17 pts/yr, t 0.06; top 13.5% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "T2",
+     "test": "closeness to the 52-week high: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "-2.64 pts/yr, t -1.45; top 10.7% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "T3",
+     "test": "low one-year volatility: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "-1.63 pts/yr, t -0.80; top 11.7% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "C1",
+     "test": "earnings yield + return on assets + 12-month return: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "+0.05 pts/yr, t 0.02; top 13.4% vs SPY 14.2%",
+     "pass": false
+    },
+    {
+     "id": "C2",
+     "test": "free cash flow yield, stocks above their 200-day average only: +2.0 pts/yr over equal weight, both halves, t 3.0, top beats bottom, beats SPY, drawdown within 10 pts",
+     "result": "+0.88 pts/yr, t 0.61; top 13.7% vs SPY 14.2%",
+     "pass": false
+    }
+   ]
   }
  ]
 }

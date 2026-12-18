@@ -1,0 +1,450 @@
+{
+ "study": "fundamental_ranks_v1",
+ "run_on": "2026-12-18",
+ "window": [
+  "2012-01-31",
+  "2026-12-02"
+ ],
+ "cost_each_way": 0.001,
+ "gates": {
+  "min_ranked": 300,
+  "min_share": 0.7,
+  "excess_pts": 2.0,
+  "t": 3.0,
+  "dd_pts": 10.0
+ },
+ "measures": {
+  "V1": {
+   "months": 179,
+   "avg_ranked": 395.0,
+   "avg_share_of_members": 0.953,
+   "top_cagr": 11.91,
+   "equal_weight_cagr": 13.33,
+   "bottom_cagr": 12.84,
+   "spy_cagr": 14.21,
+   "excess_pts": -1.42,
+   "t": -0.29,
+   "half1_excess_pts_ann": -1.14,
+   "half2_excess_pts_ann": 0.08,
+   "top_max_dd": -41.5,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": false,
+    "G3": false,
+    "G4": false,
+    "G5": false,
+    "G6": false
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.971,
+    "top_cagr": 8.77,
+    "equal_weight_cagr": 10.93,
+    "spy_cagr": 13.08,
+    "excess_pts": -2.16,
+    "t": -0.37
+   },
+   "within_sectors": {
+    "top_cagr": 13.04,
+    "excess_pts": -0.29,
+    "t": 0.12
+   },
+   "fifths_gross_cagr_best_first": [
+    12.17,
+    14.33,
+    13.65,
+    12.66,
+    13.14
+   ],
+   "avg_monthly_turnover": 0.2,
+   "label": "earnings yield"
+  },
+  "V2": {
+   "months": 179,
+   "avg_ranked": 356.0,
+   "avg_share_of_members": 0.859,
+   "top_cagr": 13.71,
+   "equal_weight_cagr": 13.17,
+   "bottom_cagr": 10.55,
+   "spy_cagr": 14.21,
+   "excess_pts": 0.54,
+   "t": 0.59,
+   "half1_excess_pts_ann": 0.46,
+   "half2_excess_pts_ann": 1.53,
+   "top_max_dd": -36.4,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": true,
+    "G3": false,
+    "G4": true,
+    "G5": false,
+    "G6": false
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.882,
+    "top_cagr": 10.7,
+    "equal_weight_cagr": 10.9,
+    "spy_cagr": 13.08,
+    "excess_pts": -0.21,
+    "t": 0.18
+   },
+   "within_sectors": {
+    "top_cagr": 13.6,
+    "excess_pts": 0.43,
+    "t": 0.55
+   },
+   "fifths_gross_cagr_best_first": [
+    13.98,
+    14.34,
+    13.39,
+    13.07,
+    10.62
+   ],
+   "avg_monthly_turnover": 0.19,
+   "label": "free cash flow yield"
+  },
+  "Q1": {
+   "months": 179,
+   "avg_ranked": 399.0,
+   "avg_share_of_members": 0.964,
+   "top_cagr": 13.98,
+   "equal_weight_cagr": 13.3,
+   "bottom_cagr": 13.32,
+   "spy_cagr": 14.21,
+   "excess_pts": 0.67,
+   "t": 0.41,
+   "half1_excess_pts_ann": -0.0,
+   "half2_excess_pts_ann": 1.15,
+   "top_max_dd": -28.7,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": false,
+    "G3": false,
+    "G4": true,
+    "G5": false,
+    "G6": true
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.982,
+    "top_cagr": 12.79,
+    "equal_weight_cagr": 10.85,
+    "spy_cagr": 13.08,
+    "excess_pts": 1.94,
+    "t": 0.8
+   },
+   "within_sectors": {
+    "top_cagr": 12.72,
+    "excess_pts": -0.58,
+    "t": -0.6
+   },
+   "fifths_gross_cagr_best_first": [
+    14.1,
+    12.75,
+    11.54,
+    13.87,
+    13.62
+   ],
+   "avg_monthly_turnover": 0.09,
+   "label": "return on assets"
+  },
+  "Q2": {
+   "months": 179,
+   "avg_ranked": 312.0,
+   "avg_share_of_members": 0.749,
+   "top_cagr": 13.17,
+   "equal_weight_cagr": 13.35,
+   "bottom_cagr": 15.85,
+   "spy_cagr": 14.21,
+   "excess_pts": -0.18,
+   "t": -0.19,
+   "half1_excess_pts_ann": -0.76,
+   "half2_excess_pts_ann": 0.39,
+   "top_max_dd": -27.3,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": false,
+    "G3": false,
+    "G4": false,
+    "G5": false,
+    "G6": true
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.793,
+    "top_cagr": 11.71,
+    "equal_weight_cagr": 10.81,
+    "spy_cagr": 13.08,
+    "excess_pts": 0.9,
+    "t": 0.55
+   },
+   "within_sectors": {
+    "top_cagr": 13.36,
+    "excess_pts": 0.0,
+    "t": -0.07
+   },
+   "fifths_gross_cagr_best_first": [
+    13.27,
+    14.12,
+    12.5,
+    10.57,
+    15.81
+   ],
+   "avg_monthly_turnover": 0.07,
+   "label": "operating margin"
+  },
+  "T1": {
+   "months": 179,
+   "avg_ranked": 409.0,
+   "avg_share_of_members": 0.99,
+   "top_cagr": 13.53,
+   "equal_weight_cagr": 13.37,
+   "bottom_cagr": 9.96,
+   "spy_cagr": 14.21,
+   "excess_pts": 0.17,
+   "t": 0.06,
+   "half1_excess_pts_ann": 0.19,
+   "half2_excess_pts_ann": 0.07,
+   "top_max_dd": -19.5,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": true,
+    "G3": false,
+    "G4": true,
+    "G5": false,
+    "G6": true
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.996,
+    "top_cagr": 10.96,
+    "equal_weight_cagr": 10.94,
+    "spy_cagr": 13.08,
+    "excess_pts": 0.02,
+    "t": -0.01
+   },
+   "within_sectors": {
+    "top_cagr": 13.89,
+    "excess_pts": 0.52,
+    "t": 0.2
+   },
+   "fifths_gross_cagr_best_first": [
+    14.2,
+    12.83,
+    14.46,
+    13.58,
+    10.71
+   ],
+   "avg_monthly_turnover": 0.49,
+   "label": "12-month return, skipping the latest month"
+  },
+  "T2": {
+   "months": 179,
+   "avg_ranked": 409.0,
+   "avg_share_of_members": 0.99,
+   "top_cagr": 10.73,
+   "equal_weight_cagr": 13.37,
+   "bottom_cagr": 12.18,
+   "spy_cagr": 14.21,
+   "excess_pts": -2.64,
+   "t": -1.45,
+   "half1_excess_pts_ann": -2.04,
+   "half2_excess_pts_ann": -3.43,
+   "top_max_dd": -18.6,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": false,
+    "G3": false,
+    "G4": false,
+    "G5": false,
+    "G6": true
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.996,
+    "top_cagr": 8.43,
+    "equal_weight_cagr": 10.94,
+    "spy_cagr": 13.08,
+    "excess_pts": -2.51,
+    "t": -1.03
+   },
+   "within_sectors": {
+    "top_cagr": 12.74,
+    "excess_pts": -0.62,
+    "t": -0.56
+   },
+   "fifths_gross_cagr_best_first": [
+    12.13,
+    14.27,
+    13.23,
+    13.14,
+    12.86
+   ],
+   "avg_monthly_turnover": 1.06,
+   "label": "closeness to the 52-week high"
+  },
+  "T3": {
+   "months": 179,
+   "avg_ranked": 409.0,
+   "avg_share_of_members": 0.99,
+   "top_cagr": 11.73,
+   "equal_weight_cagr": 13.37,
+   "bottom_cagr": 14.8,
+   "spy_cagr": 14.21,
+   "excess_pts": -1.63,
+   "t": -0.8,
+   "half1_excess_pts_ann": 0.16,
+   "half2_excess_pts_ann": -3.93,
+   "top_max_dd": -20.6,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": false,
+    "G3": false,
+    "G4": false,
+    "G5": false,
+    "G6": true
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.996,
+    "top_cagr": 9.13,
+    "equal_weight_cagr": 10.94,
+    "spy_cagr": 13.08,
+    "excess_pts": -1.81,
+    "t": -0.69
+   },
+   "within_sectors": {
+    "top_cagr": 11.53,
+    "excess_pts": -1.83,
+    "t": -1.19
+   },
+   "fifths_gross_cagr_best_first": [
+    11.93,
+    11.82,
+    13.12,
+    13.47,
+    15.01
+   ],
+   "avg_monthly_turnover": 0.15,
+   "label": "low one-year volatility"
+  },
+  "C1": {
+   "months": 179,
+   "avg_ranked": 395.0,
+   "avg_share_of_members": 0.953,
+   "top_cagr": 13.38,
+   "equal_weight_cagr": 13.33,
+   "bottom_cagr": 12.36,
+   "spy_cagr": 14.21,
+   "excess_pts": 0.05,
+   "t": 0.02,
+   "half1_excess_pts_ann": -0.55,
+   "half2_excess_pts_ann": 0.59,
+   "top_max_dd": -22.5,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": true,
+    "G1": false,
+    "G2": false,
+    "G3": false,
+    "G4": true,
+    "G5": false,
+    "G6": true
+   },
+   "verdict": "FAIL",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.971,
+    "top_cagr": 11.05,
+    "equal_weight_cagr": 10.93,
+    "spy_cagr": 13.08,
+    "excess_pts": 0.12,
+    "t": 0.02
+   },
+   "within_sectors": {
+    "top_cagr": 13.21,
+    "excess_pts": -0.12,
+    "t": -0.17
+   },
+   "fifths_gross_cagr_best_first": [
+    13.89,
+    13.45,
+    12.84,
+    13.09,
+    13.01
+   ],
+   "avg_monthly_turnover": 0.38,
+   "label": "earnings yield + return on assets + 12-month return"
+  },
+  "C2": {
+   "months": 179,
+   "avg_ranked": 231.0,
+   "avg_share_of_members": 0.563,
+   "top_cagr": 13.71,
+   "equal_weight_cagr": 12.83,
+   "bottom_cagr": 10.52,
+   "spy_cagr": 14.21,
+   "excess_pts": 0.88,
+   "t": 0.61,
+   "half1_excess_pts_ann": 0.69,
+   "half2_excess_pts_ann": 1.44,
+   "top_max_dd": -27.0,
+   "spy_max_dd": -23.9,
+   "gates": {
+    "V0": false,
+    "G1": false,
+    "G2": true,
+    "G3": false,
+    "G4": true,
+    "G5": false,
+    "G6": true
+   },
+   "verdict": "UNDERPOWERED",
+   "from_2018": {
+    "months": 107,
+    "avg_share_of_members": 0.54,
+    "top_cagr": 10.41,
+    "equal_weight_cagr": 10.44,
+    "spy_cagr": 13.08,
+    "excess_pts": -0.02,
+    "t": 0.1
+   },
+   "within_sectors": {
+    "top_cagr": 12.7,
+    "excess_pts": -0.13,
+    "t": 0.09
+   },
+   "fifths_gross_cagr_best_first": [
+    14.54,
+    13.75,
+    13.07,
+    13.88,
+    11.14
+   ],
+   "avg_monthly_turnover": 0.61,
+   "label": "free cash flow yield, stocks above their 200-day average only"
+  }
+ }
+}

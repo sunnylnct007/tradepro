@@ -3351,6 +3351,57 @@ def get_symbol_analysis(
     return out
 
 
+def fundamentals_as_of(symbol: str, as_of: str = "") -> dict:
+    """Reported fundamentals as they were KNOWN on a day (FUNDAMENTALS_PIT_V1):
+    trailing-twelve-month sales, net income, operating income, operating cash
+    flow, capital spending and diluted EPS; latest equity, assets, cash, debt
+    and shares — each with the date it was filed; margins, return on equity,
+    free cash flow; and P/E, price to sales, price to book and free-cash-flow
+    yield at that day's close. Nothing filed after `as_of` (YYYY-MM-DD,
+    default today) is used. From the SEC's company facts; US filers only."""
+    from datetime import date as _date
+
+    from .. import fundamentals_pit as _f
+    sym = (symbol or "").strip().upper()
+    if not sym:
+        return _err("fundamentals_as_of", "symbol is required")
+    try:
+        day = _date.fromisoformat(as_of[:10]) if as_of else _date.today()
+    except ValueError:
+        return _err("fundamentals_as_of", f"as_of must be YYYY-MM-DD, got {as_of!r}")
+    if day > _date.today():
+        return _err("fundamentals_as_of", "as_of is in the future")
+    try:
+        facts, why = _f.fetch(sym)
+    except Exception as e:  # noqa: BLE001
+        return _err("fundamentals_as_of", f"the SEC could not be read: {str(e)[:200]}", symbol=sym)
+    if facts is None:
+        return _err("fundamentals_as_of", f"{sym}: {why}", symbol=sym)
+    snap = _f.as_of(facts, day)
+    price, price_day = None, None
+    try:
+        from ..daily_bars import load_daily
+        df = load_daily(sym, lookback_days=max(30, (_date.today() - day).days + 30), fetched_by="fundamentals-as-of")
+        if df is not None and len(df):
+            c = df["close"].dropna()
+            c = c[[str(x)[:10] <= day.isoformat() for x in c.index]]
+            if len(c) and (day - _date.fromisoformat(str(c.index[-1])[:10])).days <= 7:
+                price, price_day = float(c.iloc[-1]), str(c.index[-1])[:10]
+    except Exception as exc:  # noqa: BLE001
+        log.warning("no stored close for %s on %s (%s)", sym, day, str(exc)[:80])
+    val = _f.valuation(snap, price)
+    if val.get("available"):
+        val["price_day"] = price_day
+        val["price_source"] = ("the bar store's close; for a day in the past this close may be adjusted for later "
+                               "splits and dividends, while the share count and EPS are as filed")
+    head = (f"{snap.get('entity') or sym}: figures as known on {day.isoformat()}, latest period "
+            f"{snap.get('latest_period_end') or 'unknown'}"
+            + (" — STALE: no report within 200 days of that day" if snap["stale"] else "")
+            + (f"; not found: {', '.join(sorted(snap['missing']))}" if snap["missing"] else ""))
+    return {"headline": head, "_source": f"sec://companyfacts/{sym}", "fetched_at": _now_iso(), "ok": True, "symbol": sym,
+            **snap, "valuation": val, "placed_orders": 0}
+
+
 def get_long_term_fundamentals(symbol: str, years: int = 5) -> dict:
     """Multi-year fundamental analysis: revenue CAGR, margin trends,
     ROE, FCF conversion, D/E, quality verdict, peer comparison, and
