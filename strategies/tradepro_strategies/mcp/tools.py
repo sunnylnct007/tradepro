@@ -741,7 +741,7 @@ def levels_board(symbols: str = "") -> dict:
 
 def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> dict:
     """Record one OWNER input (the reviewing agent's route for the owner's
-    answers). Allowed: cash_available_usd, account_value_usd, fomc_hike_odds_pct, trade_fit_symbol,
+    answers). Allowed: cash_available_usd, account_value_usd, account_floor_gbp, fomc_hike_odds_pct, trade_fit_symbol,
     spread_rule, put_override, price_level.
     Display-only — nothing that places or sizes an order reads them. Requires
     a reason; dated; every change appended to settings-kv owner_inputs_log."""
@@ -846,6 +846,33 @@ def fomc_stress() -> dict:
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
     return {**_book_head(art), "_source": "api://today-setups/live-book-risk/latest#stress", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "stress": st, "placed_orders": 0}
+
+
+def book_risk() -> dict:
+    """Daily book risk check (BOOK_RISK_V1): each segment's typical one-day
+    move and share of daily risk; named falls and a rally against the owner's
+    floor with every option repriced at raised volatility; the fall that first
+    breaches the floor; the first trims that restore it, and the scenarios
+    again after those trims. Proposals only. From the latest live-risk
+    publish; computed now from that book when the publish predates this check."""
+    try:
+        d = _get("/api/today-setups/live-book-risk/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("book_risk", str(e))
+    art = d.get("artifact") or {}
+    br, src = art.get("book_risk"), "api://today-setups/live-book-risk/latest#book_risk"
+    if not br or br.get("error"):
+        try:
+            from .. import book_risk_run as _run
+            br, src = _run.run(art, _api_base(), _resolve_api_token()), "computed now from the latest live-risk publish"
+        except Exception as e:  # noqa: BLE001
+            return {**_book_head(art), **_err("book_risk", str(e)[:300], report_date=art.get("report_date"))}
+    if br.get("error"):
+        return {**_book_head(art), **_err("book_risk", br["error"], report_date=art.get("report_date"))}
+    head = _book_head(art)
+    head["headline"] = (head["headline"] + " " if head["stale"] else "") + str(br.get("headline") or "")
+    return {**head, "_source": src, "fetched_at": _now_iso(), "ok": True,
+            "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "book_risk": br, "placed_orders": 0}
 
 
 def put_book() -> dict:

@@ -648,7 +648,7 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("set_owner_input")
     def set_owner_input(field: str, value: Any, reason: str, contract: str | None = None) -> str:
-        """Record ONE owner input. field: cash_available_usd (US dollars) | account_value_usd (US dollars) |
+        """Record ONE owner input. field: cash_available_usd (US dollars) | account_value_usd (US dollars) | account_floor_gbp (pounds) |
         fomc_hike_odds_pct (0–100) | trade_fit_symbol (a ticker to score and
         harvest daily; prefix '-' to remove) | put_override (value ACCEPT, CLOSE, HOLD,
         ROLL or CLEAR; contract = the put-book row's contract) | spread_rule
@@ -713,6 +713,15 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         """Live book under base / hawkish / dovish scenarios vs the floor,
         next FOMC/CPI dates, index implied moves. Read-only."""
         return _json(t.fomc_stress())
+
+    @mcp.tool()
+    @instrumented("book_risk")
+    def book_risk() -> str:
+        """Daily book risk check on the live book: daily risk by segment,
+        named falls and a rally vs the floor (options repriced, volatility
+        raised), the fall that first breaches the floor, first trims and the
+        scenarios after them. Proposals only; places nothing. Read-only."""
+        return _json(t.book_risk())
 
     @mcp.tool()
     @instrumented("put_book")

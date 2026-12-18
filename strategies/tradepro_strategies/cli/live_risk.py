@@ -1137,6 +1137,13 @@ def main() -> int:
         art["artifact"]["stress"] = _stress_for(art["artifact"].get("exposure") or {}, base, token, nav_usd=a.nav_usd)
     except Exception as exc:  # noqa: BLE001
         art["artifact"]["stress"] = {"error": f"stress test not computed: {str(exc)[:160]}"}
+    # DAILY BOOK RISK CHECK (owner plan 18 Dec 2026): daily risk by segment,
+    # named scenarios against the floor, the breach point and the first trims.
+    try:
+        from ..book_risk_run import run as _book_risk_run
+        art["artifact"]["book_risk"] = _book_risk_run(art["artifact"], base, token, positions=positions)
+    except Exception as exc:  # noqa: BLE001
+        art["artifact"]["book_risk"] = {"error": f"book risk not computed: {str(exc)[:160]}"}
     # COVERED-CALL MANAGER (options review item 4): every share lot's cover,
     # roll flags on the short calls, and a ~0.30Δ proposal into strength.
     try:

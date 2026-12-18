@@ -61,10 +61,11 @@ def segment_pnl(seg: dict, move_pct: float) -> dict:
             "gamma_unknown_legs": int(seg.get("gamma_unknown_legs") or 0)}
 
 
-def leg_pnl(leg: dict, move_pct: float, today: date) -> tuple[float | None, str]:
+def leg_pnl(leg: dict, move_pct: float, today: date, iv_mult: float = 1.0) -> tuple[float | None, str]:
     """(P&L in dollars, method) for one exposure leg after `move_pct` in its
     underlying. Methods: "shares", "repriced", "delta_gamma" (the fallback),
-    or (None, "unpriced") when there is nothing to work from."""
+    or (None, "unpriced") when there is nothing to work from. `iv_mult`
+    scales the leg's volatility at the shocked price (1.3 = volatility up 30%)."""
     m = move_pct / 100.0
     qty, spot = float(leg.get("qty") or 0), leg.get("spot")
     kind = str(leg.get("kind") or "")
@@ -83,7 +84,7 @@ def leg_pnl(leg: dict, move_pct: float, today: date) -> tuple[float | None, str]
         if iv:
             from .quant_engine.options.black_scholes import BlackScholesPricer
             pr = BlackScholesPricer(risk_free_rate=0.04)
-            return qty * 100 * (pr.price(s1, k, t, float(iv), kind) - pr.price(s0, k, t, float(iv), kind)), "repriced"
+            return qty * 100 * (pr.price(s1, k, t, float(iv) * float(iv_mult), kind) - pr.price(s0, k, t, float(iv), kind)), "repriced"
     d, g = leg.get("delta_usd"), leg.get("gamma_usd_per_1pct")
     if d is None:
         return None, "unpriced"
@@ -95,6 +96,7 @@ def run_scenario(exposure: dict, scenario: dict, *, betas: dict | None = None,
     rows, total = [], 0.0
     moves = scenario.get("moves") or {}
     today = today or date.today()
+    iv_mult = float(scenario.get("iv_mult") or 1.0)
     legs_by_seg: dict[str, list[dict]] = {}
     for leg in exposure.get("legs") or []:
         legs_by_seg.setdefault(str(leg.get("segment")), []).append(leg)
@@ -117,7 +119,7 @@ def run_scenario(exposure: dict, scenario: dict, *, betas: dict | None = None,
         if can_reprice and legs_by_seg.get(name):
             pnl, approx = 0.0, 0
             for leg in legs_by_seg[name]:
-                v, how = leg_pnl(leg, mv, today)
+                v, how = leg_pnl(leg, mv, today, iv_mult)
                 pnl += v or 0.0
                 approx += how == "delta_gamma"
             # first_order_usd stays as the reference; gamma_usd is now everything beyond it
@@ -126,7 +128,7 @@ def run_scenario(exposure: dict, scenario: dict, *, betas: dict | None = None,
         rows.append(r)
         total += r["pnl_usd"]
     return {"label": scenario.get("label"), "index_move_pct": scenario.get("index_move_pct"),
-            "segments": rows, "pnl_usd": round(total, 0),
+            "iv_mult": iv_mult, "segments": rows, "pnl_usd": round(total, 0),
             "gamma_unknown_legs": sum(r["gamma_unknown_legs"] for r in rows),
             "legs_approximated": sum(r.get("legs_approximated") or 0 for r in rows),
             "method": "repriced" if can_reprice else "delta_gamma"}
