@@ -117,7 +117,7 @@ def swing_trades(data):
             if res is None:
                 j = min(n - 1, i + MAX_HOLD)
                 res = (100 * (c[j] / entry - 1), j - i)
-            out.append({"ret": res[0], "date": d[i], "sym": sym})
+            out.append({"ret": res[0], "date": d[i], "sym": sym, "hold": res[1], "i": i})
             i += max(1, res[1]) + 1
     return out
 

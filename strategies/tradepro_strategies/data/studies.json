@@ -1725,6 +1725,45 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "quality_shock_context_v1",
+   "date": "2026-12-18",
+   "title": "Hard falls read with the index, the sector and the catalyst together; swing regime table re-graded on excess",
+   "gatesFile": "strategies/QUALITY_SHOCK_RECOVERY_V1_AMENDMENT_1.md",
+   "gatesCommit": "90bd96be",
+   "resultFile": "strategies/QUALITY_SHOCK_RECOVERY_V1_AMENDMENT_1_RESULT.md",
+   "question": "Does a hard fall bounce better when it is specific to the stock, has no catalyst behind it, or comes in a trending market?",
+   "prediction": "H1 underpowered, H2 not testable, H3 fails; the swing regime lead shrinks by more than half on excess (wrong: it kept 76%).",
+   "headline": "All 1,145 shocks: +0.12% over the same stock's ordinary sessions at 10 sessions (t 0.26). Trend vs range: -1.08 points, the wrong way. The scouted 3% dip: stock-specific -0.42 points against sector-wide (-1.28 on point-in-time members). Swing in medium vol + trending keeps +1.18% excess (5,806 trades, t 3.95).",
+   "verdict": "H1 UNDERPOWERED, H2 NOT TESTABLE, H3 FAIL; swing regime lead HOLDS on excess (a lead, not a rule)",
+   "why": "An 8% fall almost never stays near its sector (7 events), the catalyst feed starts May 2026, and the regime split of shocks shows nothing. The swing regime cell survives the drift control but was found on the same data and on today's survivor list.",
+   "gates": [
+    {
+     "id": "H1",
+     "test": "stock-specific vs sector-wide NEWS shocks: 300 an arm, +1.0 point, t 2.5, both halves",
+     "result": "120 vs 7 events",
+     "pass": false
+    },
+    {
+     "id": "H2",
+     "test": "catalyst absent vs matched: 300 an arm",
+     "result": "97 vs 7 events; feed starts 15 May 2026",
+     "pass": false
+    },
+    {
+     "id": "H3",
+     "test": "trend vs range shocks on excess: +1.0 point, t 2.5, both halves",
+     "result": "-1.08 points, t 0.05; halves -1.95, -0.41",
+     "pass": false
+    },
+    {
+     "id": "D",
+     "test": "27 Sep regime gates read on excess over the matched control",
+     "result": "medium vol + trending +1.18% (t 3.95), worst cell -0.56%; ordering holds in both halves",
+     "pass": true
+    }
+   ]
   }
  ]
 }
