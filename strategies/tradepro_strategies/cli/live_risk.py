@@ -591,6 +591,42 @@ def _alert_text(art: dict) -> str:
     return "\n".join(lines)
 
 
+def failure_text(reason: str) -> tuple[str, str]:
+    """Subject and body for the mail sent when the live book could NOT be read.
+
+    Until 18 Dec 2026 a failed read returned an error code to a scheduler
+    nobody watches, and the desk went on serving the last good book: three
+    sessions old before anyone noticed. A missed statement is now mailed.
+    Carries the reason only — no holdings, no account figure.
+    """
+    r = (reason or "no reason given").strip()
+    if "1025" in r or "1012" in r:
+        fix = ("IBKR is refusing the statement token. Create a new Flex Web Service token in IBKR "
+               "(Performance & Reports → Flex Queries → Flex Web Service Configuration) and store it "
+               "in the tradepro/ibkr-flex secret in AWS. Nothing refreshes until that is done.")
+    else:
+        fix = "The next scheduled run tries again. If this mail repeats, the cause needs fixing by hand."
+    body = ("The live book was NOT refreshed.\n\n"
+            f"Reason: {r}\n\n{fix}\n\n"
+            "Every live-book tool (exposure, put book, covered calls, pre-trade check) is still "
+            "serving the last statement that did arrive, and says STALE in its first line. "
+            "Check holdings in IBKR before acting on them.")
+    return "live book NOT refreshed — statement could not be read", body
+
+
+def _mail_failure(reason: str) -> int:
+    try:
+        from ..email_digest import LIVE, labelled
+        from .email_digest import resolve_smtp_creds, send_email
+        subject, body = failure_text(reason)
+        send_email(labelled(LIVE, subject=subject, text_body=body), resolve_smtp_creds())
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAILURE MAIL NOT SENT — {exc}", file=sys.stderr)
+        return 1
+    print(f"failure mailed: [LIVE] {subject}")
+    return 0
+
+
 def _mail(art: dict) -> int:
     """Send the live alert, or say why it could not be sent.
 
@@ -1049,6 +1085,8 @@ def main() -> int:
         d = r.json() if r.status_code == 200 else {}
         if not d.get("enabled"):
             print("Flex is not enabled — cannot read the live book", file=sys.stderr)
+            if a.email:
+                _mail_failure(f"the API answered {r.status_code} and Flex is not enabled there")
             return 2
         if d.get("error"):
             # A stale read is worse than none: this decides whether to close a
@@ -1058,11 +1096,15 @@ def main() -> int:
                   f"reached IBKR with no User-Agent — check the API's "
                   f"Flex client (IBKRFlexClient.Prepare), not the network.",
                   file=sys.stderr)
+            if a.email:
+                _mail_failure(str(d["error"]))
             return 1
         positions = d.get("positions") or []
     if not positions:
         print("Flex returned no positions — refusing to publish an empty book, "
               "which would read as 'you hold nothing'", file=sys.stderr)
+        if a.email:
+            _mail_failure("the statement came back with no positions; an empty book is never published")
         return 1
 
     from ..events import window_for_contract

@@ -322,4 +322,57 @@ public class FlexSummaryRowsOnlyTest
         // And the failure that comes back is IBKR's real answer, not the 403.
         Assert.DoesNotContain("403", r.Error ?? "");
     }
+
+    // ── a refused token is not asked again ──────────────────────────────
+    // 16–18 Dec 2026: IBKR answered 1025 to every read and every read asked
+    // again, each one more failed attempt against the lockout.
+
+    private sealed class LockedOutHandler : HttpMessageHandler
+    {
+        public int Calls;
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    "<FlexStatementResponse><Status>Fail</Status><ErrorCode>1025</ErrorCode>"
+                    + "<ErrorMessage>Too many failed attempts. Please review your configuration.</ErrorMessage>"
+                    + "</FlexStatementResponse>"),
+            });
+        }
+    }
+
+    [Fact]
+    public async Task A_locked_out_token_is_asked_once_then_held()
+    {
+        var h = new LockedOutHandler();
+        var opts = Microsoft.Extensions.Options.Options.Create(new IBKRFlexOptions
+        {
+            Token = "0000", PositionsQueryId = "0000",
+            BaseUrl = "https://flex.invalid/FlexWebService",
+        });
+        var client = new IBKRFlexClient(new OneClientFactory(h), opts,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<IBKRFlexClient>.Instance);
+
+        var first = await client.GetPositionsAsync(CancellationToken.None, forceFresh: true);
+        var second = await client.GetPositionsAsync(CancellationToken.None, forceFresh: true);
+
+        Assert.Equal(1, h.Calls);
+        Assert.Contains("1025", first.Error);
+        Assert.Contains("new token", first.Error);
+        Assert.Contains("not asked again", second.Error);
+        Assert.Empty(second.Positions);
+    }
+
+    [Fact]
+    public void Only_token_refusals_are_held()
+    {
+        Assert.True(IBKRFlexClient.IsTokenRefusal("1012"));
+        Assert.True(IBKRFlexClient.IsTokenRefusal("1025"));
+        Assert.False(IBKRFlexClient.IsTokenRefusal("1018"));
+        Assert.False(IBKRFlexClient.IsTokenRefusal("1019"));
+        Assert.False(IBKRFlexClient.IsTokenRefusal(null));
+    }
 }
