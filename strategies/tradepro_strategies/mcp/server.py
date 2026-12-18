@@ -715,6 +715,15 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.fomc_stress())
 
     @mcp.tool()
+    @instrumented("book_risk")
+    def book_risk() -> str:
+        """Daily book risk check on the live book: daily risk by segment,
+        named falls and a rally vs the floor (options repriced, volatility
+        raised), the fall that first breaches the floor, first trims and the
+        scenarios after them. Proposals only; places nothing. Read-only."""
+        return _json(t.book_risk())
+
+    @mcp.tool()
     @instrumented("put_book")
     def put_book() -> str:
         """Live short puts classified by the owner's policy (close / repair /

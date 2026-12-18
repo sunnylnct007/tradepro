@@ -16,7 +16,7 @@ from tradepro_strategies import owner_inputs as OI
 REVIEW_TOOLS = {
     "live_book_exposure", "events_for_contract", "earnings_moves", "put_book", "income_scan",
     "fomc_stress", "covered_calls", "trade_fit", "owner_inputs", "set_owner_input", "daily_pack", "income_monitor",
-    "price_levels", "levels_board",
+    "price_levels", "levels_board", "book_risk",
 }
 
 
