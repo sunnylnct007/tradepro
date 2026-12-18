@@ -51,11 +51,13 @@ def follow_ups() -> int:
     """Lists that ride on this job's schedule (after the nightly capture). Each
     is guarded: a failure is NAMED, returns 1, and does not stop the next."""
     rc = 0
-    for name, module in (("put repair", "tradepro_strategies.cli.put_repair"),
-                         ("put floors", "tradepro_strategies.cli.put_floors")):
+    for name, module, extra in (("put repair", "tradepro_strategies.cli.put_repair", []),
+                                ("put floors", "tradepro_strategies.cli.put_floors", []),
+                                # last, and on a budget: it reads daily bars for the whole universe
+                                ("core candidates", "tradepro_strategies.cli.core_candidates", ["--budget-seconds", "240"])):
         try:
             import importlib
-            rc = max(rc, int(importlib.import_module(module).main(["--push"]) or 0))
+            rc = max(rc, int(importlib.import_module(module).main(["--push", *extra]) or 0))
         except Exception as exc:  # noqa: BLE001
             print(f"FOLLOW-UP FAILED — {name}: {type(exc).__name__}: {str(exc)[:200]}")
             rc = 1

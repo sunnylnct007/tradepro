@@ -114,10 +114,14 @@ def test_a_failing_follow_up_is_named_and_returns_1(monkeypatch, capsys):
     from tradepro_strategies.cli import put_repair as rep
     ran = []
     monkeypatch.setattr(rep, "main", lambda argv: ran.append(argv) or 0)
+    from tradepro_strategies.cli import core_candidates as core
+    core_ran = []
+    monkeypatch.setattr(core, "main", lambda argv: core_ran.append(argv) or 0)
     assert sc.follow_ups() == 1 and "FOLLOW-UP FAILED — put floors" in capsys.readouterr().out
     assert ran == [["--push"]]                                  # the other list still ran
     monkeypatch.setattr(cli, "main", lambda argv: 0)
     assert sc.follow_ups() == 0
+    assert core_ran[-1] == ["--push", "--budget-seconds", "240"]   # last, and on a time budget
 
 
 def test_the_tool_is_registered_and_the_job_exists():

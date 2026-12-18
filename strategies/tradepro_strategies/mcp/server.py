@@ -715,6 +715,15 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.fomc_stress())
 
     @mcp.tool()
+    @instrumented("core_candidates")
+    def core_candidates() -> str:
+        """Nightly core-building list: names in an uptrend (above 50- and
+        200-day, sector fund above its 50-day), outside any over-cap segment
+        of the live book, with dip and earnings flags and today's market
+        state. Says what is tested and what is context. Places nothing."""
+        return _json(t.core_candidates())
+
+    @mcp.tool()
     @instrumented("book_risk")
     def book_risk() -> str:
         """Daily book risk check on the live book: daily risk by segment,
