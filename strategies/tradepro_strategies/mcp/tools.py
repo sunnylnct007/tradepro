@@ -506,7 +506,7 @@ def put_repair() -> dict:
         if not isinstance(art, dict):
             return _err("put_repair", "no published list yet — it is built by the nightly `spread_candidates` job, after the option capture",
                         detail=(out or {}).get("error") if isinstance(out, dict) else None)
-        return {"_source": f"api://today-setups/{_r.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True, **art}
+        return {**_book_head({"report_date": art.get("live_book_as_of")}), "_source": f"api://today-setups/{_r.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True, **art}
     except Exception as e:  # noqa: BLE001
         return _err("put_repair", str(e)[:200])
 
@@ -526,7 +526,7 @@ def put_floors() -> dict:
         if not isinstance(art, dict):
             return _err("put_floors", "no published list yet — it is built by the nightly `spread_candidates` job, after the option capture",
                         detail=(out or {}).get("error") if isinstance(out, dict) else None)
-        return {"_source": f"api://today-setups/{_f.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True, **art}
+        return {**_book_head({"report_date": art.get("live_book_as_of")}), "_source": f"api://today-setups/{_f.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True, **art}
     except Exception as e:  # noqa: BLE001
         return _err("put_floors", str(e)[:200])
 
@@ -622,6 +622,15 @@ def _next_live_risk_publish(now=None) -> str:
     return "the next weekday run"
 
 
+def _book_head(art: dict) -> dict:
+    """First fields of every answer built from the live book: a headline that
+    says STALE when a statement was missed, and the age in sessions."""
+    from ..book_age import book_age
+    a = book_age(art.get("report_date"))
+    return {"headline": a["headline"], "stale": a["stale"], "age_sessions": a["age_sessions"],
+            "missed_statements": a["missed_statements"]}
+
+
 def covered_calls() -> dict:
     """Covered-call manager (review item 4): every share lot's cover, roll
     flags on the short calls (roll up/out at Δ≥0.5 or within 5% of the strike,
@@ -637,7 +646,7 @@ def covered_calls() -> dict:
     if not cc:
         return _err("covered_calls", "the latest live-risk artifact carries no covered_calls block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
-    return {"_source": "api://today-setups/live-book-risk/latest#covered_calls", "fetched_at": _now_iso(), "ok": True,
+    return {**_book_head(art), "_source": "api://today-setups/live-book-risk/latest#covered_calls", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "covered_calls": cc, "placed_orders": 0}
 def _kv_value(key: str):
     """settings-kv value, or None when the key does not exist (404)."""
@@ -835,7 +844,7 @@ def fomc_stress() -> dict:
     if not st:
         return _err("fomc_stress", "the latest live-risk artifact carries no stress block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
-    return {"_source": "api://today-setups/live-book-risk/latest#stress", "fetched_at": _now_iso(), "ok": True,
+    return {**_book_head(art), "_source": "api://today-setups/live-book-risk/latest#stress", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "stress": st, "placed_orders": 0}
 
 
@@ -854,7 +863,7 @@ def put_book() -> dict:
     if not pb:
         return _err("put_book", "the latest live-risk artifact carries no put_book block yet" + f" — it appears at the next live-risk publish ({_next_live_risk_publish()})",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
-    return {"_source": "api://today-setups/live-book-risk/latest#put_book", "fetched_at": _now_iso(), "ok": True,
+    return {**_book_head(art), "_source": "api://today-setups/live-book-risk/latest#put_book", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"), "put_book": pb,
             "placed_orders": 0}
 
@@ -888,7 +897,7 @@ def live_book_exposure() -> dict:
         return _err("live_book_exposure", "the latest live-risk artifact carries no exposure block yet "
                     "(published before 28 Nov 2026, or the lane has not run since)",
                     as_of_utc=art.get("as_of_utc"), report_date=art.get("report_date"))
-    return {"_source": "api://today-setups/live-book-risk/latest#exposure", "fetched_at": _now_iso(), "ok": True,
+    return {**_book_head(art), "_source": "api://today-setups/live-book-risk/latest#exposure", "fetched_at": _now_iso(), "ok": True,
             "as_of_utc": art.get("as_of_utc"), "report_date": art.get("report_date"),
             "statement_note": "positions at IBKR's close of report_date (end-of-day Flex statement)",
             "exposure": ex, "placed_orders": 0}

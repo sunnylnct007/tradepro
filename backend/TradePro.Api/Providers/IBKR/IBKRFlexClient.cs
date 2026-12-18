@@ -44,6 +44,19 @@ public sealed class IBKRFlexClient
     private const string ErrGenerationInProgress = "1019";
     private const string ErrTooManyRequests = "1018";
     private const string ErrInvalidToken = "1012";
+    private const string ErrLockedOut = "1025";
+
+    /// <summary>How long a refused token is NOT retried. On 16–18 Dec 2026
+    /// IBKR answered 1025 ("too many failed attempts") to every read; each
+    /// scheduled run and each on-demand read asked again, and every ask is
+    /// one more failed attempt against the lockout. A dead token does not
+    /// come back by asking: hold the refusal and say so.</summary>
+    public static readonly TimeSpan RefusalHold = TimeSpan.FromMinutes(30);
+
+    /// <remarks>Public for tests — pure.</remarks>
+    public static bool IsTokenRefusal(string? code) => code is ErrInvalidToken or ErrLockedOut;
+
+    private (DateTimeOffset at, string error)? _refused;
 
     private readonly IHttpClientFactory _http;
     private readonly IOptions<IBKRFlexOptions> _opts;
@@ -154,6 +167,13 @@ public sealed class IBKRFlexClient
                 return (hit.xml, null, true, hit.at);
             }
 
+            if (_refused is { } held && DateTimeOffset.UtcNow - held.at < RefusalHold)
+            {
+                return (null, held.error + $" (IBKR was last asked at {held.at:HH:mm} UTC; "
+                    + $"not asked again for {RefusalHold.TotalMinutes:0} minutes, because each "
+                    + "refused attempt counts against the lockout.)", true, held.at);
+            }
+
             var client = _http.CreateClient("ibkr-flex");
             client.Timeout = TimeSpan.FromSeconds(60);
             Prepare(client);
@@ -174,7 +194,12 @@ public sealed class IBKRFlexClient
 
             var (code, msg, reference) = ReadEnvelope(sendBody);
             if (code is not null)
-                return (null, DescribeError(code, msg), false, null);
+            {
+                var described = DescribeError(code, msg);
+                if (IsTokenRefusal(code)) _refused = (DateTimeOffset.UtcNow, described);
+                return (null, described, false, null);
+            }
+            _refused = null;
             if (string.IsNullOrWhiteSpace(reference))
             {
                 // SAY WHAT CAME BACK. Reaching here means IBKR answered with
@@ -271,8 +296,14 @@ public sealed class IBKRFlexClient
         }
     }
 
-    private static string DescribeError(string code, string? msg) => code switch
+    /// <remarks>Public for tests — pure.</remarks>
+    public static string DescribeError(string code, string? msg) => code switch
     {
+        ErrLockedOut =>
+            $"IBKR has locked Flex for this token after too many failed attempts ({code}). "
+            + "This usually follows an expired or replaced token. Create a new token in "
+            + "Performance & Reports → Flex Queries → Flex Web Service Configuration and "
+            + "update the tradepro/ibkr-flex secret. Retrying does not clear it.",
         ErrInvalidToken =>
             $"IBKR Flex token is invalid or expired ({code}). Regenerate it in "
             + "Account Management → Flex Web Service and update the "
