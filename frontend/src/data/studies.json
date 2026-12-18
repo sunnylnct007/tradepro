@@ -1770,7 +1770,7 @@
    "date": "2026-12-18",
    "title": "Ranking the S&P 500 monthly on reported figures and longer-horizon technicals: top fifth against the rest and the index",
    "gatesFile": "strategies/FUNDAMENTAL_RANKS_V1.md",
-   "gatesCommit": "b5a783bb",
+   "gatesCommit": "9b7a7f5d",
    "resultFile": "strategies/FUNDAMENTAL_RANKS_V1_RESULT.md",
    "question": "Ranked once a month on cheapness, quality, 12-month return, closeness to the high, low volatility or a combination, does the top fifth of the S&P 500 (as the list stood) beat the same stocks held equally, and beat SPY?",
    "prediction": "Cheapness and 12-month return fail; quality is the likeliest to pass; the index gate is the hardest; at most two of nine pass.",
