@@ -33,6 +33,8 @@ FIELDS: dict[str, dict] = {
                            "read_by": "put book ACCEPT test and the cash calendar"},
     "account_value_usd": {"key": "risk_guardrails", "path": "account_value_usd", "as_of": "account_value_as_of",
                           "read_by": "the live book's put limits, exposure and stress test (in place of the fixed figure on the job)"},
+    "account_floor_gbp": {"key": "risk_guardrails", "path": "account_floor_gbp", "as_of": "account_floor_as_of",
+                          "read_by": "the stress test and the daily book risk check: the level net liquidation is tested against"},
     "fomc_hike_odds_pct": {"key": "macro", "path": "fomc_hike_odds_pct", "as_of": "fomc_hike_odds_as_of",
                            "read_by": "the FOMC stress test (display)"},
     "trade_fit_symbol": {"key": "trade_fit", "path": "extra_symbols", "as_of": "extra_symbols_as_of",
@@ -82,6 +84,14 @@ def validate(field: str, value: Any, reason: str, contract: str | None) -> Any:
             raise OwnerInputError(f"{field} cannot be negative")
         if field == "account_value_usd" and v == 0:
             raise OwnerInputError("account_value_usd must be above zero")
+        return round(v, 2)
+    if field == "account_floor_gbp":
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            raise OwnerInputError(f"account_floor_gbp must be a number of pounds, got {value!r}") from None
+        if v <= 0:
+            raise OwnerInputError("account_floor_gbp must be above zero")
         return round(v, 2)
     if field == "fomc_hike_odds_pct":
         try:

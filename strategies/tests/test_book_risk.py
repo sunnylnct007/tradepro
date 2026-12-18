@@ -171,3 +171,16 @@ def test_the_tool_is_registered_and_computes_when_the_publish_has_no_block(monke
     assert out["ok"] is True and out["placed_orders"] == 0 and out["_source"].startswith("computed now")
     art["book_risk"] = {"headline": "published", "version": "BOOK_RISK_V1"}
     assert T.book_risk()["_source"].endswith("#book_risk")
+
+
+def test_the_floor_is_an_owner_input_dated_and_logged():
+    import pytest
+
+    from tradepro_strategies import owner_inputs as OI
+    store = {"risk_guardrails": {"account_floor_gbp": 1.0, "other": "kept"}}
+    out = OI.apply("account_floor_gbp", "1000", reason="owner said so", read=store.get,
+                   write=store.__setitem__, today=date(2026, 12, 18))
+    assert store["risk_guardrails"] == {"account_floor_gbp": 1000.0, "other": "kept", "account_floor_as_of": "2026-12-18"}
+    assert out["changed"]["old"] == 1.0 and store[OI.LOG_KEY]["entries"][-1]["field"] == "account_floor_gbp"
+    with pytest.raises(OI.OwnerInputError):
+        OI.validate("account_floor_gbp", 0, "x", None)
