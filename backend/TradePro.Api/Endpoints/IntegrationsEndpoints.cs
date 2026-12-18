@@ -884,6 +884,7 @@ public static class IntegrationsEndpoints
             string symbol, string? fields,
             TradePro.Api.Providers.IBKR.IBKRClient ibkr,
             TradePro.Api.Providers.IBKR.IBKRMarketDataLines lines,
+            TradePro.Api.Providers.YahooFinanceProvider yahoo,
             ILoggerFactory lf, CancellationToken ct) =>
         {
             var log = lf.CreateLogger("ibkr.quote");
@@ -1023,6 +1024,37 @@ public static class IntegrationsEndpoints
                         ibkr.LastAuthenticated, ibkr.LastAuthStatusAtUtc);
                 }
 
+                // IBKR first, Yahoo as a VISIBLE fallback (owner, 18 Dec 2026). Only
+                // when IBKR is dark: a closed market already carries IBKR's own
+                // previous close. It goes under its own key with its source and
+                // age, and never into `quote`, so no reader can take a Yahoo price
+                // for an IBKR one.
+                object? fallback = null;
+                if (state == "dark")
+                {
+                    try
+                    {
+                        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        cts.CancelAfter(TimeSpan.FromSeconds(6));
+                        var y = await yahoo.GetLastPriceAsync(symbol, cts.Token);
+                        fallback = y is null
+                            ? new { source = "yahoo", ok = false, error = "Yahoo has no price for this symbol" }
+                            : new
+                            {
+                                source = "yahoo", ok = true, last = y.Last,
+                                asOf = y.MarketTimeUtc.ToString("o"),
+                                ageSeconds = (long)Math.Max(0, (DateTime.UtcNow - y.MarketTimeUtc).TotalSeconds),
+                                open = y.Open, dayHigh = y.DayHigh, dayLow = y.DayLow, previousClose = y.PreviousClose,
+                                note = "Yahoo price, served because IBKR returned none. It can lag by up to "
+                                     + "15 minutes and has no bid or ask: use it to check a level, not to time an order.",
+                            };
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        fallback = new { source = "yahoo", ok = false, error = $"Yahoo could not be read: {ex.Message}" };
+                    }
+                }
+
                 return Results.Ok(new
                 {
                     symbol = symbol.ToUpperInvariant(), conid, fields = f,
@@ -1050,6 +1082,8 @@ public static class IntegrationsEndpoints
                     // consumer cannot render the provider's own "I don't have this"
                     // as if it were a number.
                     quote = live ? new { last, bid, ask } : null,
+                    // Null unless IBKR is dark. Never merged into `quote`.
+                    fallback,
                     // Pass the raw IBKR field map through — callers/LLM read the
                     // documented field ids; never fabricate a missing quote.
                     // UNCHANGED and always present: four consumers read this key

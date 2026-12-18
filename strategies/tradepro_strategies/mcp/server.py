@@ -1284,7 +1284,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     def get_ibkr_quote(symbol: str, fields: str | None = None) -> str:
         """Live L1 + rich IBKR snapshot for a symbol: last, bid/ask (+sizes),
         change, volume, day + 52w range, IV/IV-rank, dividend yield — the latest
-        quote/orderbook. Never a fabricated price (404/502 when unavailable)."""
+        quote/orderbook. Never a fabricated price (404/502 when unavailable).
+        When IBKR serves no price in session (`marketData.state` = dark),
+        `fallback` holds Yahoo's last price with its time and age: it can lag
+        15 minutes and has no bid/ask, so say it is Yahoo when you quote it."""
         return _json(t.get_ibkr_quote(symbol, fields))
 
     # ---- Strangle decision history --------------------------------------

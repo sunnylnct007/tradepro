@@ -395,6 +395,51 @@ public sealed class YahooFinanceProvider : IMarketDataProvider
             .UtcDateTime.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// The latest regular-session price Yahoo holds for a symbol, for use ONLY as a
+    /// labelled fallback when IBKR serves no price. Yahoo can lag by up to 15
+    /// minutes on some listings, so the caller must show the time and the source.
+    /// Null when Yahoo has no price; throws on a transport failure.
+    /// </summary>
+    public async Task<YahooLastPrice?> GetLastPriceAsync(string symbol, CancellationToken ct)
+    {
+        var url = $"https://query1.finance.yahoo.com/v8/finance/chart/{Uri.EscapeDataString(ToYahooSymbol(symbol))}"
+                + "?range=1d&interval=1m";
+        using var resp = await _http.GetAsync(url, ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        resp.EnsureSuccessStatusCode();
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+        return ParseLastPrice(doc.RootElement);
+    }
+
+    /// IBKR writes a share class with a space or a dot (BRK B, BRK.B); Yahoo uses a dash.
+    public static string ToYahooSymbol(string symbol)
+        => symbol.Trim().ToUpperInvariant().Replace(' ', '-').Replace('.', '-');
+
+    public static YahooLastPrice? ParseLastPrice(JsonElement root)
+    {
+        if (!root.TryGetProperty("chart", out var chart)
+            || !chart.TryGetProperty("result", out var result)
+            || result.ValueKind != JsonValueKind.Array || result.GetArrayLength() == 0
+            || !result[0].TryGetProperty("meta", out var meta))
+            return null;
+        static decimal? Num(JsonElement m, string k)
+            => m.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : null;
+        var last = Num(meta, "regularMarketPrice");
+        if (last is null || last <= 0
+            || !meta.TryGetProperty("regularMarketTime", out var t) || t.ValueKind != JsonValueKind.Number)
+            return null;                        // a price with no time cannot be labelled, so it is not served
+        decimal? open = null;
+        if (result[0].TryGetProperty("indicators", out var ind)
+            && ind.TryGetProperty("quote", out var q) && q.ValueKind == JsonValueKind.Array && q.GetArrayLength() > 0)
+            open = ReadNullableDecimals(q[0], "open").FirstOrDefault(x => x is not null);
+        return new YahooLastPrice(
+            last.Value, DateTimeOffset.FromUnixTimeSeconds(t.GetInt64()).UtcDateTime,
+            Num(meta, "chartPreviousClose") ?? Num(meta, "previousClose"), open,
+            Num(meta, "regularMarketDayHigh"), Num(meta, "regularMarketDayLow"));
+    }
+
     private static string MapInterval(string interval) => interval.ToLowerInvariant() switch
     {
         "1m" or "2m" or "5m" or "15m" or "30m" or "60m" or "90m" or "1h" => interval,
@@ -423,3 +468,6 @@ public sealed class YahooFinanceProvider : IMarketDataProvider
             .ToArray();
     }
 }
+
+public sealed record YahooLastPrice(
+    decimal Last, DateTime MarketTimeUtc, decimal? PreviousClose, decimal? Open, decimal? DayHigh, decimal? DayLow);
