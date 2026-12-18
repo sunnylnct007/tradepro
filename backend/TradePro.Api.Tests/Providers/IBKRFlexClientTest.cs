@@ -363,7 +363,7 @@ public class FlexSummaryRowsOnlyTest
         Assert.Contains("1025", first.Error);
         Assert.Contains("new token", first.Error);
         Assert.Contains("not asked again", second.Error);
-        Assert.Empty(second.Positions);
+        Assert.Empty(second.Rows);
     }
 
     [Fact]
