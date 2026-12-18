@@ -184,3 +184,13 @@ def test_the_floor_is_an_owner_input_dated_and_logged():
     assert out["changed"]["old"] == 1.0 and store[OI.LOG_KEY]["entries"][-1]["field"] == "account_floor_gbp"
     with pytest.raises(OI.OwnerInputError):
         OI.validate("account_floor_gbp", 0, "x", None)
+
+
+def test_a_newer_owner_recorded_account_value_replaces_the_published_one():
+    from tradepro_strategies import book_risk_run as R
+    art = {"nav_usd": 100.0, "as_of_utc": "2026-12-16T13:30:00+00:00", "nav_source": "published"}
+    assert R.account_value(art, {"account_value_usd": 250.0, "account_value_as_of": "2026-12-18"})[0] == 250.0
+    assert "newer than the published book" in R.account_value(art, {"account_value_usd": 250.0, "account_value_as_of": "2026-12-18"})[1]
+    assert R.account_value(art, {"account_value_usd": 250.0, "account_value_as_of": "2026-12-09"}) == (100.0, "published")
+    assert R.account_value(art, {}) == (100.0, "published")
+    assert R.account_value({}, {})[0] is None
