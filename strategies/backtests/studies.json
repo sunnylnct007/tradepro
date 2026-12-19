@@ -2154,6 +2154,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "deep_pullback_v1",
+   "date": "2026-12-19",
+   "title": "A member 8% or more below its 50-day average, held 20 sessions",
+   "gatesFile": "strategies/DEEP_PULLBACK_V1.md",
+   "gatesCommit": "423970ea",
+   "resultFile": "strategies/DEEP_PULLBACK_V1_RESULT.md",
+   "question": "Is a deep fall below the 50-day average a better day to buy a name, and a better name to buy that day?",
+   "prediction": "The 15-name table suggested yes; survivorship flagged before the run.",
+   "headline": "15,144 entries 2008-2026: +0.52 pts vs the name's own average (t 3.14), +0.12 pts vs all members the same day (t 1.01)",
+   "verdict": "FAIL",
+   "why": "The day matters, the fallen name does not: the gain over the name's own average is matched by the average member bought the same day. 2021 carries 44% of the excess.",
+   "gates": [
+    {
+     "id": "D1",
+     "test": "at least 1,000 entries",
+     "result": "15144 entries",
+     "pass": true
+    },
+    {
+     "id": "D2",
+     "test": "excess over the same-day all-member average above 0, t at least 2.0",
+     "result": "0.12 pts, t 1.01",
+     "pass": false
+    },
+    {
+     "id": "D3",
+     "test": "excess over the name's own average above 0, t at least 2.0",
+     "result": "0.52 pts, t 3.14",
+     "pass": true
+    },
+    {
+     "id": "D4",
+     "test": "D2's mean above 0 in both halves",
+     "result": "0.01 / 0.18 pts",
+     "pass": true
+    },
+    {
+     "id": "D5",
+     "test": "no calendar year above 40% of the summed D2 excess",
+     "result": "largest year 2021: 44.4%",
+     "pass": false
+    }
+   ]
   }
  ]
 }
