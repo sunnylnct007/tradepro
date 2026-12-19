@@ -537,11 +537,21 @@ def desk_verdicts(symbols: str = "") -> dict:
             note = "some names could not be judged on demand"
     rows.sort(key=lambda r: (_d.ORDER.get(r.get("verdict"), 9), str(r.get("symbol"))))
     head = art.get("headline") if not want else ", ".join(f"{r['symbol']} {r['verdict']}" for r in rows) + f". Judgement rules, {_d.LABEL}."
+    # The paper account's orders for the BUY rows (amendment 3). Named when unread, never an empty book.
+    try:
+        ob = _get("/api/today-setups/desk-verdict-orders/latest")
+        paper_orders = ({**_freshness(ob), **ob["artifact"]} if (ob or {}).get("artifact")
+                        else {"error": "never published — this is NOT an empty book"})
+    except Exception as e:  # noqa: BLE001
+        paper_orders = {"error": f"not readable: {str(e)[:120]}"}
     return {"headline": head, "_source": f"api://today-setups/{_d.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True,
             "label": _d.LABEL, "status": "judgement rules, not a tested edge. A signal list: the owner's live book is NOT read, and whether to trade a row in the live account is his decision",
             "rule": "Do not give a BUY that this list shows as WAIT or NO without saying why.",
             "bars_as_of": art.get("bars_as_of"), "published_utc": art.get("as_of_utc"), "rows": rows, "note": note,
-            "book": art.get("book"), "forward_record": art.get("forward_record"), "spec": _d.SPEC, "placed_orders": 0}
+            "book": art.get("book"), "forward_record": art.get("forward_record"), "spec": _d.SPEC,
+            "paper_book": art.get("paper_lane"), "paper_orders": paper_orders,
+            "paper_note": "BUY rows are bought in the IBKR PAPER account at the next open (desk_verdict_ibkr). Nothing is placed or prepared for the live account.",
+            "placed_orders": 0}
 
 
 def core_candidates() -> dict:

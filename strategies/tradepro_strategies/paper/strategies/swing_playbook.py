@@ -109,6 +109,10 @@ class SwingPlaybookStrategy(RelativeDropStrategy):
     #: been held this many sessions (the rule's own limit is 5 after the entry).
     BACKSTOP_SESSIONS: int | None = 8
     HOW_IT_SELLS = "market order at the open after the log closes the trade (stop, target, day 5, a switch off)"
+    FEED = FEED                   # the publish the lane reads its list from
+    WARNING = "Execution practice on a rule that FAILED its daily-close backtest; not a trade recommendation."
+    DIFFERS = ("the whole position is held until the log closes the trade; "
+               "the log's half-sale at +4% is not copied")
 
     def __init__(self, *a, **kw) -> None:
         super().__init__(*a, **kw)
@@ -122,7 +126,7 @@ class SwingPlaybookStrategy(RelativeDropStrategy):
 
                 from ...cli.push_to_api import load_credentials
                 base, token = load_credentials()
-                r = requests.get(f"{base.rstrip('/')}/api/today-setups/{FEED}/latest",
+                r = requests.get(f"{base.rstrip('/')}/api/today-setups/{self.FEED}/latest",
                                  headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30)
                 r.raise_for_status()
                 self._list = todays_list(r.json().get("artifact") or {}, self._now().date(), self.LANE)
@@ -275,9 +279,8 @@ class SwingPlaybookStrategy(RelativeDropStrategy):
                 "rules": {"usd_per_trade": self.TRADE_USD, "max_open": self.MAX_CONCURRENT,
                           "max_per_sector": self.MAX_PER_SECTOR, "buy": "market order, open to 11:00 New York",
                           "sell": self.HOW_IT_SELLS,
-                          "differs_from_the_log": "the whole position is held until the log closes the trade; "
-                                                  "the log's half-sale at +4% is not copied"},
-                "warning": "Execution practice on a rule that FAILED its daily-close backtest; not a trade recommendation."}
+                          "differs_from_the_log": self.DIFFERS},
+                "warning": self.WARNING}
 
     def publish(self) -> None:
         import os
@@ -302,3 +305,23 @@ class SwingPlaybookTrendStrategy(SwingPlaybookStrategy):
     #: unreadable it holds.
     BACKSTOP_SESSIONS = None
     HOW_IT_SELLS = "market order at the open after the log closes the trade (+9%, or a close back below the 50-day)"
+
+
+@register_strategy("desk_verdict")
+class DeskVerdictStrategy(SwingPlaybookStrategy):
+    """BUY verdicts of the nightly desk list, booked in the paper account
+    (DESK_VERDICT_V1 amendment 3; owner, 19 Dec 2026: "you book in paper
+    trading"). The list keeps the book (`paper_lane`); this lane trades it one
+    open later, exactly as the playbook lanes trade their log."""
+    RULE_LABEL = "desk verdicts"
+    LANE = "paper_lane"
+    FEED = "desk_verdicts"
+    BOARD = "desk-verdict-orders"
+    MAX_CONCURRENT = 5
+    MAX_PER_SECTOR = None
+    TRADE_USD = 2_000.0
+    BACKSTOP_SESSIONS = 25
+    HOW_IT_SELLS = "market order at the open after the book closes the trade (stop, first target, session 20)"
+    WARNING = ("Execution practice on judgement rules that FAILED their backtest (2 of 5); paper account only, "
+               "not a trade recommendation.")
+    DIFFERS = "none: the book and the lane both hold the whole position to the stop, the first target or session 20"

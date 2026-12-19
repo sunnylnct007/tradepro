@@ -190,4 +190,4 @@ def test_both_lanes_run_as_the_swing_family_and_the_tick_names_registered_strate
     for name, sid, *_ in C.LANES:
         assert name in paper_session._SWING_FAMILY and name in S.available()
         assert S.build(name, strategy_id=sid, params={"broker": "ibkr"}).strategy_id == sid
-    assert len({sid for _, sid, *_ in C.LANES}) == 2
+    assert len({sid for _, sid, *_ in C.LANES}) == len(C.LANES) == 3

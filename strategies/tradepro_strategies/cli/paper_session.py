@@ -104,6 +104,7 @@ _SWING_FAMILY = {
     "relative_drop",
     "swing_playbook",
     "swing_playbook_trend",
+    "desk_verdict",
 }
 
 

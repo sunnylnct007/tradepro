@@ -286,3 +286,26 @@ def test_semis_switch_needs_the_name_and_the_fund_both_rising():
 def test_semis_switch_without_the_fund_cannot_tell():
     assert D.semis_switch("Up", None)["on"] is None
     assert D.semis_switch("Not enough swing points", bars(wave(260, 100, 0.5, amp=14.0)))["on"] is None
+
+
+# ── amendment 4: a swing point already broken counts before it is confirmed ──
+
+def test_a_low_under_the_last_swing_low_is_the_latest_swing_low_without_later_bars():
+    lows = [10, 9, 8, 7, 8, 9, 10, 9.5, 6.5, 6.8]                # swing low 7 at index 3; 6.5 two bars from the end
+    conf = D.swings(lows, 3, high=False)
+    assert conf == [(3, 7)]
+    assert D.with_break(conf, lows, high=False) == [(3, 7), (8, 6.5)]
+
+
+def test_an_unconfirmed_extreme_that_broke_nothing_is_not_a_swing_point():
+    lows = [10, 9, 8, 7, 8, 9, 10, 9.5, 7.5, 7.8]
+    conf = D.swings(lows, 3, high=False)
+    assert D.with_break(conf, lows, high=False) == conf
+    highs = [1, 2, 3, 4, 3, 2, 1, 2, 3.9, 3]
+    assert D.with_break(D.swings(highs, 3, high=True), highs, high=True) == [(3, 4)]
+
+
+def test_a_high_over_the_last_swing_high_is_the_latest_swing_high():
+    highs = [1, 2, 3, 4, 3, 2, 1, 2, 5, 4.5]
+    assert D.with_break(D.swings(highs, 3, high=True), highs, high=True) == [(3, 4), (8, 5)]
+    assert D.with_break([], highs, high=True) == []
