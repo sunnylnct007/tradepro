@@ -1896,6 +1896,99 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "sector_washout_v1",
+   "date": "2026-12-19",
+   "title": "Sector washout: 2,520 trigger and instrument combinations found on 2008-2018 and confirmed on 2019 on",
+   "gatesFile": "strategies/SECTOR_WASHOUT_V1.md",
+   "gatesCommit": "612d789a",
+   "resultFile": "strategies/SECTOR_WASHOUT_V1_RESULT.md",
+   "question": "After a sector falls and many of its members dip together, does buying the sector fund, buying the dipped members, or selling a put or put spread on the fund beat doing the same on any day, in a period the selection never saw?",
+   "prediction": "Owner hypothesis: the edge is a sector-wide washout and is better traded through the sector fund than through single names.",
+   "headline": "None of the 13 carried combinations passes. Closest: buying the dipped members after a 5% sector fall, +1.57 points a trade in the hold-out (t 2.61, 108 trades), 4 of 6 gates. The fund itself: about +1.0 points, t at or below 1.4. Modelled options: discovery t of 10 to 16 fell to between -0.9 and +1.6.",
+   "verdict": "NO PASS (0 of 13)",
+   "why": "The dip-together effect kept its sign and most of its size out of sample when traded through the members, but not strongly enough for a grid this large, and 2021 holds over 40% of the profit. A fall in the fund without breadth among its members was negative in the hold-out. The option results in discovery came from a profit-take exit that hides the tail until a large loss arrives; February 2020 supplied it.",
+   "gates": [
+    {
+     "id": "I1/e1/a2.b0.c2.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "2 of 6; hold-out +1.04 pts, t 1.0, 72 trades; discovery +1.04 pts, t 3.64",
+     "pass": false
+    },
+    {
+     "id": "I1/e1/a2.b1.c2.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "2 of 6; hold-out +1.06 pts, t 0.89, 66 trades; discovery +1.24 pts, t 3.57",
+     "pass": false
+    },
+    {
+     "id": "I1/e3/a2.b1.c0.d1",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "2 of 6; hold-out +1.07 pts, t 1.4, 165 trades; discovery +1.90 pts, t 3.46",
+     "pass": false
+    },
+    {
+     "id": "I2/sw/a1.b2.c3.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "4 of 6; hold-out +1.57 pts, t 2.61, 108 trades; discovery +2.21 pts, t 3.2",
+     "pass": false
+    },
+    {
+     "id": "I2/sw/a0.b2.c3.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "4 of 6; hold-out +1.51 pts, t 2.14, 109 trades; discovery +2.27 pts, t 3.1",
+     "pass": false
+    },
+    {
+     "id": "I2/sw/a2.b0.c2.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "3 of 6; hold-out +1.79 pts, t 1.55, 71 trades; discovery +1.17 pts, t 2.84",
+     "pass": false
+    },
+    {
+     "id": "I3/x2/a2.b2.c0.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "1 of 6; hold-out +0.24 pts, t 1.58, 120 trades; discovery +0.61 pts, t 15.58",
+     "pass": false
+    },
+    {
+     "id": "I3/x2/a2.b1.c1.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "0 of 6; hold-out -0.42 pts, t -0.61, 109 trades; discovery +0.46 pts, t 13.04",
+     "pass": false
+    },
+    {
+     "id": "I3/x2/a2.b1.c2.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "1 of 6; hold-out +0.07 pts, t -0.29, 55 trades; discovery +0.46 pts, t 10.0",
+     "pass": false
+    },
+    {
+     "id": "I4/x2/a2.b1.c1.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "1 of 6; hold-out -3.67 pts, t -0.88, 105 trades; discovery +9.00 pts, t 16.41",
+     "pass": false
+    },
+    {
+     "id": "I4/x2/a2.b1.c2.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "1 of 6; hold-out +1.99 pts, t -0.33, 55 trades; discovery +8.64 pts, t 13.41",
+     "pass": false
+    },
+    {
+     "id": "I4/x2/a0.b2.c1.d3",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "1 of 6; hold-out +3.01 pts, t 0.62, 82 trades; discovery +9.48 pts, t 9.93",
+     "pass": false
+    },
+    {
+     "id": "I1/e1/a1.b0.c1.d0",
+     "test": "W1 to W6 on the hold-out, all six",
+     "result": "2 of 6; hold-out +0.74 pts, t 0.92, 251 trades; discovery +0.32 pts, t 0.85",
+     "pass": false
+    }
+   ]
   }
  ]
 }

@@ -1,0 +1,2437 @@
+{
+ "gates": "strategies/SECTOR_WASHOUT_V1.md",
+ "git_sha": "d742b74bcbf8f18217ddbe80b1ed6b2591fd1ca8",
+ "period": [
+  "2019-01-01",
+  "2026-12-02"
+ ],
+ "sessions_in_period": 1991,
+ "live_swing_constants": {
+  "SIGMA": 2.25,
+  "BB_WINDOW": 20,
+  "TREND_WINDOW": 200,
+  "STOP_PCT": 0.08,
+  "MAX_HOLD": 20
+ },
+ "cost_per_side": 0.0005,
+ "membership_pin": "a2430f2af0c79ddf0748e91de11bdeb1616ab5a7",
+ "members": {
+  "names": 589,
+  "signals_in_period": 9699
+ },
+ "fund_first_session_able_to_trigger": {
+  "XLK": "2006-10-31",
+  "XLF": "2006-10-31",
+  "XLE": "2006-10-31",
+  "XLV": "2006-10-31",
+  "XLI": "2006-10-31",
+  "XLY": "2006-10-31",
+  "XLP": "2006-10-31",
+  "XLU": "2006-10-31",
+  "XLB": "2006-10-31",
+  "XLRE": "2016-08-08",
+  "XLC": "2019-04-18",
+  "SMH": "2006-10-31"
+ },
+ "real_option_chains_held": [
+  "DIA",
+  "QQQ",
+  "SPY",
+  "XLK"
+ ],
+ "null_pnl_pct_of_capital": {
+  "XLK": {
+   "I3/x1": 0.38,
+   "I3/x2": 0.256,
+   "I3/x3": 0.27,
+   "I4/x1": 3.476,
+   "I4/x2": 0.835,
+   "I4/x3": -0.859
+  },
+  "XLF": {
+   "I3/x1": 0.11,
+   "I3/x2": 0.072,
+   "I3/x3": 0.117,
+   "I4/x1": 1.723,
+   "I4/x2": -0.022,
+   "I4/x3": -2.069
+  },
+  "XLE": {
+   "I3/x1": 0.06,
+   "I3/x2": -0.071,
+   "I3/x3": 0.237,
+   "I4/x1": -0.408,
+   "I4/x2": -1.523,
+   "I4/x3": -1.772
+  },
+  "XLV": {
+   "I3/x1": 0.114,
+   "I3/x2": 0.097,
+   "I3/x3": 0.067,
+   "I4/x1": -0.911,
+   "I4/x2": -1.633,
+   "I4/x3": -2.534
+  },
+  "XLI": {
+   "I3/x1": 0.051,
+   "I3/x2": 0.055,
+   "I3/x3": 0.09,
+   "I4/x1": -0.077,
+   "I4/x2": -1.353,
+   "I4/x3": -2.51
+  },
+  "XLY": {
+   "I3/x1": 0.03,
+   "I3/x2": 0.103,
+   "I3/x3": 0.147,
+   "I4/x1": -0.071,
+   "I4/x2": -2.093,
+   "I4/x3": -2.856
+  },
+  "XLP": {
+   "I3/x1": 0.118,
+   "I3/x2": 0.073,
+   "I3/x3": 0.097,
+   "I4/x1": 0.553,
+   "I4/x2": -1.207,
+   "I4/x3": -2.623
+  },
+  "XLU": {
+   "I3/x1": 0.118,
+   "I3/x2": 0.198,
+   "I3/x3": 0.16,
+   "I4/x1": 1.149,
+   "I4/x2": 0.256,
+   "I4/x3": -2.079
+  },
+  "XLB": {
+   "I3/x1": 0.058,
+   "I3/x2": 0.172,
+   "I3/x3": -0.027,
+   "I4/x1": -1.578,
+   "I4/x2": -0.287,
+   "I4/x3": -5.088
+  },
+  "XLRE": {
+   "I3/x1": -0.064,
+   "I3/x2": 0.086,
+   "I3/x3": 0.096,
+   "I4/x1": -1.125,
+   "I4/x2": -1.858,
+   "I4/x3": -2.829
+  },
+  "XLC": {
+   "I3/x1": 0.268,
+   "I3/x2": 0.199,
+   "I3/x3": 0.253,
+   "I4/x1": 2.033,
+   "I4/x2": -0.368,
+   "I4/x3": -0.46
+  },
+  "SMH": {
+   "I3/x1": 0.921,
+   "I3/x2": 0.564,
+   "I3/x3": 0.7,
+   "I4/x1": 7.626,
+   "I4/x2": 3.909,
+   "I4/x3": 2.658
+  }
+ },
+ "stage": "hold-out",
+ "carried_sha256": "71a0ffd372ba3255d43ef952985a63dc37df741846484290f0cd83360c16e0f6",
+ "discovery_git_sha": "612d789ace6cab01f43a06e41e9b0f9722ddffc6",
+ "unpriced_member_pct_by_year": {
+  "2008": 38.3,
+  "2009": 36.5,
+  "2010": 34.3,
+  "2011": 32.7,
+  "2012": 30.5,
+  "2013": 28.9,
+  "2014": 28.1,
+  "2015": 26.0,
+  "2016": 22.9,
+  "2017": 20.3,
+  "2018": 18.8,
+  "2019": 16.5,
+  "2020": 13.3,
+  "2021": 11.3,
+  "2022": 8.7,
+  "2023": 6.5,
+  "2024": 5.2,
+  "2025": 3.8,
+  "2026": 2.4
+ },
+ "any_pass": false,
+ "graded": [
+  {
+   "id": "I1/e1/a2.b0.c2.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 2,
+   "discovery": {
+    "id": "I1/e1/a2.b0.c2.d3",
+    "family": "I1",
+    "n": 101,
+    "mean_pct": 1.36,
+    "excess_pct": 1.039,
+    "t": 3.64,
+    "win_pct": 76.2,
+    "worst_pct": -9.2,
+    "largest_year_share_pct": 26.4
+   },
+   "hold_out": {
+    "n": 72,
+    "mean_pct": 1.578,
+    "excess_pct": 1.037,
+    "t": 1.0,
+    "win_pct": 83.3,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 79.4
+   },
+   "from_2021": {
+    "n": 47,
+    "mean_pct": 1.824,
+    "excess_pct": 1.329,
+    "t": 1.14,
+    "win_pct": 85.1,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 94.9
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 1.037,
+     "t": 1.0,
+     "n": 72
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 1.329,
+     "t": 1.14,
+     "n": 47
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 1.039,
+     "hold_out_pts": 1.037,
+     "ratio": 1.0
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 30.8,
+      "2020": -14.5,
+      "2021": 79.4,
+      "2022": -12.0,
+      "2023": 11.3,
+      "2024": -3.7,
+      "2025": 9.3,
+      "2026": -0.6
+     },
+     "best_sector": "XLE",
+     "mean_pts_without_it": 0.825
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -17.2,
+     "limit_pct": -20,
+     "note": "lowest trade return"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.159,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 0,
+   "by_sector": {
+    "SMH": {
+     "n": 16,
+     "mean_pts": 0.081,
+     "sum_pts": 1.3
+    },
+    "XLB": {
+     "n": 5,
+     "mean_pts": 1.407,
+     "sum_pts": 7.0
+    },
+    "XLC": {
+     "n": 2,
+     "mean_pts": 2.528,
+     "sum_pts": 5.1
+    },
+    "XLE": {
+     "n": 8,
+     "mean_pts": 2.732,
+     "sum_pts": 21.9
+    },
+    "XLF": {
+     "n": 8,
+     "mean_pts": 0.532,
+     "sum_pts": 4.3
+    },
+    "XLI": {
+     "n": 5,
+     "mean_pts": 2.054,
+     "sum_pts": 10.3
+    },
+    "XLK": {
+     "n": 8,
+     "mean_pts": 1.171,
+     "sum_pts": 9.4
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 1.524,
+     "sum_pts": 3.0
+    },
+    "XLRE": {
+     "n": 6,
+     "mean_pts": 2.184,
+     "sum_pts": 13.1
+    },
+    "XLU": {
+     "n": 4,
+     "mean_pts": -0.019,
+     "sum_pts": -0.1
+    },
+    "XLV": {
+     "n": 4,
+     "mean_pts": -1.876,
+     "sum_pts": -7.5
+    },
+    "XLY": {
+     "n": 4,
+     "mean_pts": 1.736,
+     "sum_pts": 6.9
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 33.3
+  },
+  {
+   "id": "I1/e1/a2.b1.c2.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 2,
+   "discovery": {
+    "id": "I1/e1/a2.b1.c2.d3",
+    "family": "I1",
+    "n": 81,
+    "mean_pct": 1.566,
+    "excess_pct": 1.242,
+    "t": 3.57,
+    "win_pct": 77.8,
+    "worst_pct": -9.2,
+    "largest_year_share_pct": 25.3
+   },
+   "hold_out": {
+    "n": 66,
+    "mean_pct": 1.622,
+    "excess_pct": 1.06,
+    "t": 0.89,
+    "win_pct": 83.3,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 83.5
+   },
+   "from_2021": {
+    "n": 43,
+    "mean_pct": 1.9,
+    "excess_pct": 1.376,
+    "t": 0.97,
+    "win_pct": 86.0,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 98.8
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 1.06,
+     "t": 0.89,
+     "n": 66
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 1.376,
+     "t": 0.97,
+     "n": 43
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 1.242,
+     "hold_out_pts": 1.06,
+     "ratio": 0.85
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 32.6,
+      "2020": -17.2,
+      "2021": 83.5,
+      "2022": -12.8,
+      "2023": 12.0,
+      "2024": -7.5,
+      "2025": 9.9,
+      "2026": -0.6
+     },
+     "best_sector": "XLE",
+     "mean_pts_without_it": 0.858
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -17.2,
+     "limit_pct": -20,
+     "note": "lowest trade return"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.187,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 0,
+   "by_sector": {
+    "SMH": {
+     "n": 16,
+     "mean_pts": 0.081,
+     "sum_pts": 1.3
+    },
+    "XLB": {
+     "n": 4,
+     "mean_pts": 2.018,
+     "sum_pts": 8.1
+    },
+    "XLC": {
+     "n": 1,
+     "mean_pts": 3.892,
+     "sum_pts": 3.9
+    },
+    "XLE": {
+     "n": 7,
+     "mean_pts": 2.768,
+     "sum_pts": 19.4
+    },
+    "XLF": {
+     "n": 8,
+     "mean_pts": 0.532,
+     "sum_pts": 4.3
+    },
+    "XLI": {
+     "n": 5,
+     "mean_pts": 2.054,
+     "sum_pts": 10.3
+    },
+    "XLK": {
+     "n": 8,
+     "mean_pts": 1.171,
+     "sum_pts": 9.4
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 2.43,
+     "sum_pts": 4.9
+    },
+    "XLRE": {
+     "n": 5,
+     "mean_pts": 1.892,
+     "sum_pts": 9.5
+    },
+    "XLU": {
+     "n": 3,
+     "mean_pts": 0.064,
+     "sum_pts": 0.2
+    },
+    "XLV": {
+     "n": 4,
+     "mean_pts": -1.876,
+     "sum_pts": -7.5
+    },
+    "XLY": {
+     "n": 3,
+     "mean_pts": 2.15,
+     "sum_pts": 6.5
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 36.4
+  },
+  {
+   "id": "I1/e3/a2.b1.c0.d1",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 2,
+   "discovery": {
+    "id": "I1/e3/a2.b1.c0.d1",
+    "family": "I1",
+    "n": 152,
+    "mean_pct": 2.606,
+    "excess_pct": 1.899,
+    "t": 3.46,
+    "win_pct": 73.0,
+    "worst_pct": -12.1,
+    "largest_year_share_pct": 28.0
+   },
+   "hold_out": {
+    "n": 165,
+    "mean_pct": 1.923,
+    "excess_pct": 1.071,
+    "t": 1.4,
+    "win_pct": 69.7,
+    "worst_pct": -15.5,
+    "largest_year_share_pct": 83.4
+   },
+   "from_2021": {
+    "n": 115,
+    "mean_pct": 2.208,
+    "excess_pct": 1.32,
+    "t": 1.4,
+    "win_pct": 68.7,
+    "worst_pct": -14.6,
+    "largest_year_share_pct": 97.1
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 1.071,
+     "t": 1.4,
+     "n": 165
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 1.32,
+     "t": 1.4,
+     "n": 115
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 1.899,
+     "hold_out_pts": 1.071,
+     "ratio": 0.56
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 21.2,
+      "2020": -7.1,
+      "2021": 83.4,
+      "2022": -32.7,
+      "2023": -4.5,
+      "2024": 40.7,
+      "2025": 2.6,
+      "2026": -3.5
+     },
+     "best_sector": "XLB",
+     "mean_pts_without_it": 0.856
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -15.5,
+     "limit_pct": -20,
+     "note": "lowest trade return"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.0808,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 2,
+   "by_sector": {
+    "SMH": {
+     "n": 20,
+     "mean_pts": -0.395,
+     "sum_pts": -7.9
+    },
+    "XLB": {
+     "n": 16,
+     "mean_pts": 3.075,
+     "sum_pts": 49.2
+    },
+    "XLC": {
+     "n": 18,
+     "mean_pts": 1.861,
+     "sum_pts": 33.5
+    },
+    "XLE": {
+     "n": 10,
+     "mean_pts": 4.384,
+     "sum_pts": 43.8
+    },
+    "XLF": {
+     "n": 12,
+     "mean_pts": 1.918,
+     "sum_pts": 23.0
+    },
+    "XLI": {
+     "n": 13,
+     "mean_pts": 3.56,
+     "sum_pts": 46.3
+    },
+    "XLK": {
+     "n": 19,
+     "mean_pts": 0.027,
+     "sum_pts": 0.5
+    },
+    "XLP": {
+     "n": 9,
+     "mean_pts": -0.939,
+     "sum_pts": -8.4
+    },
+    "XLRE": {
+     "n": 10,
+     "mean_pts": 1.084,
+     "sum_pts": 10.8
+    },
+    "XLU": {
+     "n": 12,
+     "mean_pts": -0.985,
+     "sum_pts": -11.8
+    },
+    "XLV": {
+     "n": 11,
+     "mean_pts": 0.599,
+     "sum_pts": 6.6
+    },
+    "XLY": {
+     "n": 15,
+     "mean_pts": -0.595,
+     "sum_pts": -8.9
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 23.6
+  },
+  {
+   "id": "I2/sw/a1.b2.c3.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 4,
+   "discovery": {
+    "id": "I2/sw/a1.b2.c3.d3",
+    "family": "I2",
+    "n": 79,
+    "mean_pct": 2.658,
+    "excess_pct": 2.215,
+    "t": 3.2,
+    "win_pct": 74.7,
+    "worst_pct": -7.9,
+    "largest_year_share_pct": 30.1
+   },
+   "hold_out": {
+    "n": 108,
+    "mean_pct": 2.129,
+    "excess_pct": 1.57,
+    "t": 2.61,
+    "win_pct": 73.1,
+    "worst_pct": -11.5,
+    "largest_year_share_pct": 45.8
+   },
+   "from_2021": {
+    "n": 77,
+    "mean_pct": 2.161,
+    "excess_pct": 1.532,
+    "t": 2.01,
+    "win_pct": 71.4,
+    "worst_pct": -11.5,
+    "largest_year_share_pct": 65.8
+   },
+   "gates": {
+    "W1": {
+     "pass": true,
+     "mean_pts": 1.57,
+     "t": 2.61,
+     "n": 108
+    },
+    "W2": {
+     "pass": true,
+     "mean_pts": 1.532,
+     "t": 2.01,
+     "n": 77
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 2.215,
+     "hold_out_pts": 1.57,
+     "ratio": 0.71
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 19.2,
+      "2020": 11.2,
+      "2021": 45.8,
+      "2022": -7.3,
+      "2023": 7.6,
+      "2024": 29.4,
+      "2025": 0.3,
+      "2026": -6.1
+     },
+     "best_sector": "SMH",
+     "mean_pts_without_it": 1.306
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -15.3,
+     "limit_pct": -25,
+     "note": "lowest single member return"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.00453,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 0,
+   "by_sector": {
+    "SMH": {
+     "n": 17,
+     "mean_pts": 2.979,
+     "sum_pts": 50.6
+    },
+    "XLB": {
+     "n": 9,
+     "mean_pts": 2.238,
+     "sum_pts": 20.1
+    },
+    "XLC": {
+     "n": 3,
+     "mean_pts": 1.324,
+     "sum_pts": 4.0
+    },
+    "XLE": {
+     "n": 9,
+     "mean_pts": -0.744,
+     "sum_pts": -6.7
+    },
+    "XLF": {
+     "n": 11,
+     "mean_pts": 1.137,
+     "sum_pts": 12.5
+    },
+    "XLI": {
+     "n": 10,
+     "mean_pts": 1.326,
+     "sum_pts": 13.3
+    },
+    "XLK": {
+     "n": 19,
+     "mean_pts": 0.932,
+     "sum_pts": 17.7
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 2.736,
+     "sum_pts": 5.5
+    },
+    "XLRE": {
+     "n": 6,
+     "mean_pts": 1.785,
+     "sum_pts": 10.7
+    },
+    "XLU": {
+     "n": 5,
+     "mean_pts": 2.827,
+     "sum_pts": 14.1
+    },
+    "XLV": {
+     "n": 7,
+     "mean_pts": 2.93,
+     "sum_pts": 20.5
+    },
+    "XLY": {
+     "n": 10,
+     "mean_pts": 0.716,
+     "sum_pts": 7.2
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 33.3
+  },
+  {
+   "id": "I2/sw/a0.b2.c3.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 4,
+   "discovery": {
+    "id": "I2/sw/a0.b2.c3.d3",
+    "family": "I2",
+    "n": 81,
+    "mean_pct": 2.709,
+    "excess_pct": 2.272,
+    "t": 3.1,
+    "win_pct": 75.3,
+    "worst_pct": -7.9,
+    "largest_year_share_pct": 28.7
+   },
+   "hold_out": {
+    "n": 109,
+    "mean_pct": 2.073,
+    "excess_pct": 1.511,
+    "t": 2.14,
+    "win_pct": 72.5,
+    "worst_pct": -11.5,
+    "largest_year_share_pct": 47.1
+   },
+   "from_2021": {
+    "n": 77,
+    "mean_pct": 2.18,
+    "excess_pct": 1.55,
+    "t": 1.7,
+    "win_pct": 71.4,
+    "worst_pct": -11.5,
+    "largest_year_share_pct": 65.0
+   },
+   "gates": {
+    "W1": {
+     "pass": true,
+     "mean_pts": 1.511,
+     "t": 2.14,
+     "n": 109
+    },
+    "W2": {
+     "pass": true,
+     "mean_pts": 1.55,
+     "t": 1.7,
+     "n": 77
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 2.272,
+     "hold_out_pts": 1.511,
+     "ratio": 0.67
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 13.2,
+      "2020": 14.4,
+      "2021": 47.1,
+      "2022": -7.6,
+      "2023": 7.8,
+      "2024": 31.1,
+      "2025": 0.3,
+      "2026": -6.3
+     },
+     "best_sector": "SMH",
+     "mean_pts_without_it": 1.344
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -15.3,
+     "limit_pct": -25,
+     "note": "lowest single member return"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.0162,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 0,
+   "by_sector": {
+    "SMH": {
+     "n": 17,
+     "mean_pts": 2.417,
+     "sum_pts": 41.1
+    },
+    "XLB": {
+     "n": 9,
+     "mean_pts": 2.238,
+     "sum_pts": 20.1
+    },
+    "XLC": {
+     "n": 3,
+     "mean_pts": 1.324,
+     "sum_pts": 4.0
+    },
+    "XLE": {
+     "n": 9,
+     "mean_pts": -0.744,
+     "sum_pts": -6.7
+    },
+    "XLF": {
+     "n": 11,
+     "mean_pts": 1.137,
+     "sum_pts": 12.5
+    },
+    "XLI": {
+     "n": 10,
+     "mean_pts": 1.326,
+     "sum_pts": 13.3
+    },
+    "XLK": {
+     "n": 20,
+     "mean_pts": 1.122,
+     "sum_pts": 22.4
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 2.736,
+     "sum_pts": 5.5
+    },
+    "XLRE": {
+     "n": 6,
+     "mean_pts": 1.785,
+     "sum_pts": 10.7
+    },
+    "XLU": {
+     "n": 5,
+     "mean_pts": 2.827,
+     "sum_pts": 14.1
+    },
+    "XLV": {
+     "n": 7,
+     "mean_pts": 2.93,
+     "sum_pts": 20.5
+    },
+    "XLY": {
+     "n": 10,
+     "mean_pts": 0.716,
+     "sum_pts": 7.2
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 33.9
+  },
+  {
+   "id": "I2/sw/a2.b0.c2.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 3,
+   "discovery": {
+    "id": "I2/sw/a2.b0.c2.d3",
+    "family": "I2",
+    "n": 100,
+    "mean_pct": 1.59,
+    "excess_pct": 1.173,
+    "t": 2.84,
+    "win_pct": 72.0,
+    "worst_pct": -9.4,
+    "largest_year_share_pct": 29.6
+   },
+   "hold_out": {
+    "n": 71,
+    "mean_pct": 2.361,
+    "excess_pct": 1.794,
+    "t": 1.55,
+    "win_pct": 71.8,
+    "worst_pct": -12.4,
+    "largest_year_share_pct": 58.6
+   },
+   "from_2021": {
+    "n": 46,
+    "mean_pct": 2.54,
+    "excess_pct": 1.905,
+    "t": 1.53,
+    "win_pct": 69.6,
+    "worst_pct": -11.0,
+    "largest_year_share_pct": 85.1
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 1.794,
+     "t": 1.55,
+     "n": 71
+    },
+    "W2": {
+     "pass": true,
+     "mean_pts": 1.905,
+     "t": 1.53,
+     "n": 46
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 1.173,
+     "hold_out_pts": 1.794,
+     "ratio": 1.53
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 28.3,
+      "2020": 2.9,
+      "2021": 58.6,
+      "2022": -4.9,
+      "2023": 5.7,
+      "2024": -6.2,
+      "2025": 3.5,
+      "2026": 12.1
+     },
+     "best_sector": "SMH",
+     "mean_pts_without_it": 1.387
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -18.6,
+     "limit_pct": -25,
+     "note": "lowest single member return"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.0606,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 1,
+   "by_sector": {
+    "SMH": {
+     "n": 16,
+     "mean_pts": 3.191,
+     "sum_pts": 51.1
+    },
+    "XLB": {
+     "n": 5,
+     "mean_pts": 1.381,
+     "sum_pts": 6.9
+    },
+    "XLC": {
+     "n": 2,
+     "mean_pts": 3.711,
+     "sum_pts": 7.4
+    },
+    "XLE": {
+     "n": 7,
+     "mean_pts": 0.591,
+     "sum_pts": 4.1
+    },
+    "XLF": {
+     "n": 8,
+     "mean_pts": 0.323,
+     "sum_pts": 2.6
+    },
+    "XLI": {
+     "n": 5,
+     "mean_pts": 3.75,
+     "sum_pts": 18.8
+    },
+    "XLK": {
+     "n": 8,
+     "mean_pts": 1.333,
+     "sum_pts": 10.7
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 1.15,
+     "sum_pts": 2.3
+    },
+    "XLRE": {
+     "n": 6,
+     "mean_pts": 2.531,
+     "sum_pts": 15.2
+    },
+    "XLU": {
+     "n": 4,
+     "mean_pts": 0.626,
+     "sum_pts": 2.5
+    },
+    "XLV": {
+     "n": 4,
+     "mean_pts": -0.495,
+     "sum_pts": -2.0
+    },
+    "XLY": {
+     "n": 4,
+     "mean_pts": 1.955,
+     "sum_pts": 7.8
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 33.8
+  },
+  {
+   "id": "I3/x2/a2.b2.c0.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 1,
+   "discovery": {
+    "id": "I3/x2/a2.b2.c0.d3",
+    "family": "I3",
+    "n": 87,
+    "mean_pct": 0.733,
+    "excess_pct": 0.614,
+    "t": 15.58,
+    "win_pct": 98.9,
+    "worst_pct": -1.0,
+    "largest_year_share_pct": 25.9
+   },
+   "hold_out": {
+    "n": 120,
+    "mean_pct": 0.474,
+    "excess_pct": 0.243,
+    "t": 1.58,
+    "win_pct": 94.2,
+    "worst_pct": -22.6,
+    "largest_year_share_pct": 48.3
+   },
+   "from_2021": {
+    "n": 85,
+    "mean_pct": 0.35,
+    "excess_pct": 0.113,
+    "t": 1.06,
+    "win_pct": 94.1,
+    "worst_pct": -22.6,
+    "largest_year_share_pct": 145.9
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 0.243,
+     "t": 1.58,
+     "n": 120
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 0.113,
+     "t": 1.06,
+     "n": 85
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 0.614,
+     "hold_out_pts": 0.243,
+     "ratio": 0.4
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 22.2,
+      "2020": 44.7,
+      "2021": 48.3,
+      "2022": -15.8,
+      "2023": 13.8,
+      "2024": 29.8,
+      "2025": -5.3,
+      "2026": -37.6
+     },
+     "best_sector": "XLK",
+     "mean_pts_without_it": 0.163
+    },
+    "W5": {
+     "pass": false,
+     "worst_pct": -22.6,
+     "limit_pct": -10,
+     "note": "P&L as % of strike; -10% of strike = 1.5% of the account at 15% notional"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.0571,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 2,
+   "by_sector": {
+    "SMH": {
+     "n": 28,
+     "mean_pts": -0.279,
+     "sum_pts": -7.8
+    },
+    "XLB": {
+     "n": 9,
+     "mean_pts": 0.442,
+     "sum_pts": 4.0
+    },
+    "XLC": {
+     "n": 5,
+     "mean_pts": 0.291,
+     "sum_pts": 1.5
+    },
+    "XLE": {
+     "n": 9,
+     "mean_pts": 0.95,
+     "sum_pts": 8.5
+    },
+    "XLF": {
+     "n": 7,
+     "mean_pts": 0.594,
+     "sum_pts": 4.2
+    },
+    "XLI": {
+     "n": 9,
+     "mean_pts": 0.302,
+     "sum_pts": 2.7
+    },
+    "XLK": {
+     "n": 22,
+     "mean_pts": 0.595,
+     "sum_pts": 13.1
+    },
+    "XLP": {
+     "n": 3,
+     "mean_pts": 0.678,
+     "sum_pts": 2.0
+    },
+    "XLRE": {
+     "n": 4,
+     "mean_pts": -1.358,
+     "sum_pts": -5.4
+    },
+    "XLU": {
+     "n": 5,
+     "mean_pts": 0.409,
+     "sum_pts": 2.0
+    },
+    "XLV": {
+     "n": 7,
+     "mean_pts": 0.564,
+     "sum_pts": 4.0
+    },
+    "XLY": {
+     "n": 12,
+     "mean_pts": 0.033,
+     "sum_pts": 0.4
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 41.7,
+   "modelled": true,
+   "real_chain_XLK": {
+    "fund": "XLK",
+    "trigger_entries_in_hold_out": 22,
+    "priced_on_the_real_chain": 7,
+    "any_snapshot_day": {
+     "n": 450,
+     "mean_pnl_pct": 0.072
+    },
+    "trigger": {
+     "mean_pnl_pct": 1.128,
+     "win_pct": 100.0,
+     "worst_pct": 0.5,
+     "vs_any_snapshot_day_pts": 1.056,
+     "held_to_expiry_at_full_bid_ask_mean_pct": 1.155,
+     "modelled_same_entries_mean_pct": 0.821
+    }
+   }
+  },
+  {
+   "id": "I3/x2/a2.b1.c1.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 0,
+   "discovery": {
+    "id": "I3/x2/a2.b1.c1.d3",
+    "family": "I3",
+    "n": 123,
+    "mean_pct": 0.582,
+    "excess_pct": 0.464,
+    "t": 13.04,
+    "win_pct": 98.4,
+    "worst_pct": -1.0,
+    "largest_year_share_pct": 21.3
+   },
+   "hold_out": {
+    "n": 109,
+    "mean_pct": -0.225,
+    "excess_pct": -0.423,
+    "t": -0.61,
+    "win_pct": 92.7,
+    "worst_pct": -33.4,
+    "largest_year_share_pct": null
+   },
+   "from_2021": {
+    "n": 79,
+    "mean_pct": 0.415,
+    "excess_pct": 0.22,
+    "t": 0.7,
+    "win_pct": 93.7,
+    "worst_pct": -6.1,
+    "largest_year_share_pct": 72.7
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": -0.423,
+     "t": -0.61,
+     "n": 109
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 0.22,
+     "t": 0.7,
+     "n": 79
+    },
+    "W3": {
+     "pass": false,
+     "discovery_pts": 0.464,
+     "hold_out_pts": -0.423,
+     "ratio": -0.91
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": null,
+     "best_sector": "XLE",
+     "mean_pts_without_it": -0.526
+    },
+    "W5": {
+     "pass": false,
+     "worst_pct": -33.4,
+     "limit_pct": -10,
+     "note": "P&L as % of strike; -10% of strike = 1.5% of the account at 15% notional"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.729,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 1,
+   "by_sector": {
+    "SMH": {
+     "n": 19,
+     "mean_pts": -0.808,
+     "sum_pts": -15.4
+    },
+    "XLB": {
+     "n": 9,
+     "mean_pts": 0.028,
+     "sum_pts": 0.3
+    },
+    "XLC": {
+     "n": 9,
+     "mean_pts": -0.334,
+     "sum_pts": -3.0
+    },
+    "XLE": {
+     "n": 8,
+     "mean_pts": 0.868,
+     "sum_pts": 6.9
+    },
+    "XLF": {
+     "n": 13,
+     "mean_pts": -2.161,
+     "sum_pts": -28.1
+    },
+    "XLI": {
+     "n": 11,
+     "mean_pts": 0.419,
+     "sum_pts": 4.6
+    },
+    "XLK": {
+     "n": 14,
+     "mean_pts": -1.068,
+     "sum_pts": -14.9
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 0.273,
+     "sum_pts": 0.5
+    },
+    "XLRE": {
+     "n": 4,
+     "mean_pts": 0.378,
+     "sum_pts": 1.5
+    },
+    "XLU": {
+     "n": 5,
+     "mean_pts": 0.265,
+     "sum_pts": 1.3
+    },
+    "XLV": {
+     "n": 4,
+     "mean_pts": 0.312,
+     "sum_pts": 1.2
+    },
+    "XLY": {
+     "n": 11,
+     "mean_pts": -0.107,
+     "sum_pts": -1.2
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 30.3,
+   "modelled": true,
+   "real_chain_XLK": {
+    "fund": "XLK",
+    "trigger_entries_in_hold_out": 14,
+    "priced_on_the_real_chain": 4,
+    "any_snapshot_day": {
+     "n": 450,
+     "mean_pnl_pct": 0.072
+    },
+    "trigger": {
+     "mean_pnl_pct": -3.959,
+     "win_pct": 75.0,
+     "worst_pct": -18.8,
+     "vs_any_snapshot_day_pts": -4.031,
+     "held_to_expiry_at_full_bid_ask_mean_pct": -4.133,
+     "modelled_same_entries_mean_pct": -4.65
+    }
+   }
+  },
+  {
+   "id": "I3/x2/a2.b1.c2.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 1,
+   "discovery": {
+    "id": "I3/x2/a2.b1.c2.d3",
+    "family": "I3",
+    "n": 71,
+    "mean_pct": 0.585,
+    "excess_pct": 0.458,
+    "t": 10.0,
+    "win_pct": 97.2,
+    "worst_pct": -1.0,
+    "largest_year_share_pct": 27.2
+   },
+   "hold_out": {
+    "n": 55,
+    "mean_pct": 0.294,
+    "excess_pct": 0.075,
+    "t": -0.29,
+    "win_pct": 98.2,
+    "worst_pct": -20.5,
+    "largest_year_share_pct": 244.8
+   },
+   "from_2021": {
+    "n": 38,
+    "mean_pct": 0.702,
+    "excess_pct": 0.501,
+    "t": 9.09,
+    "win_pct": 100.0,
+    "worst_pct": 0.3,
+    "largest_year_share_pct": 53.1
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 0.075,
+     "t": -0.29,
+     "n": 55
+    },
+    "W2": {
+     "pass": true,
+     "mean_pts": 0.501,
+     "t": 9.09,
+     "n": 38
+    },
+    "W3": {
+     "pass": false,
+     "discovery_pts": 0.458,
+     "hold_out_pts": 0.075,
+     "ratio": 0.16
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 116.2,
+      "2020": -477.1,
+      "2021": 244.8,
+      "2022": 23.9,
+      "2023": 26.7,
+      "2024": 81.1,
+      "2025": 28.8,
+      "2026": 55.5
+     },
+     "best_sector": "XLE",
+     "mean_pts_without_it": -0.024
+    },
+    "W5": {
+     "pass": false,
+     "worst_pct": -20.5,
+     "limit_pct": -10,
+     "note": "P&L as % of strike; -10% of strike = 1.5% of the account at 15% notional"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.614,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 1,
+   "by_sector": {
+    "SMH": {
+     "n": 14,
+     "mean_pts": -0.978,
+     "sum_pts": -13.7
+    },
+    "XLB": {
+     "n": 3,
+     "mean_pts": 0.203,
+     "sum_pts": 0.6
+    },
+    "XLC": {
+     "n": 1,
+     "mean_pts": 0.215,
+     "sum_pts": 0.2
+    },
+    "XLE": {
+     "n": 6,
+     "mean_pts": 0.886,
+     "sum_pts": 5.3
+    },
+    "XLF": {
+     "n": 6,
+     "mean_pts": 0.485,
+     "sum_pts": 2.9
+    },
+    "XLI": {
+     "n": 4,
+     "mean_pts": 0.401,
+     "sum_pts": 1.6
+    },
+    "XLK": {
+     "n": 6,
+     "mean_pts": 0.343,
+     "sum_pts": 2.1
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 0.273,
+     "sum_pts": 0.5
+    },
+    "XLRE": {
+     "n": 4,
+     "mean_pts": 0.362,
+     "sum_pts": 1.4
+    },
+    "XLU": {
+     "n": 3,
+     "mean_pts": 0.235,
+     "sum_pts": 0.7
+    },
+    "XLV": {
+     "n": 3,
+     "mean_pts": 0.326,
+     "sum_pts": 1.0
+    },
+    "XLY": {
+     "n": 3,
+     "mean_pts": 0.476,
+     "sum_pts": 1.4
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 36.4,
+   "modelled": true,
+   "real_chain_XLK": {
+    "fund": "XLK",
+    "trigger_entries_in_hold_out": 6,
+    "priced_on_the_real_chain": 1,
+    "any_snapshot_day": {
+     "n": 450,
+     "mean_pnl_pct": 0.072
+    },
+    "trigger": {
+     "mean_pnl_pct": 1.187,
+     "win_pct": 100.0,
+     "worst_pct": 1.2,
+     "vs_any_snapshot_day_pts": 1.115,
+     "held_to_expiry_at_full_bid_ask_mean_pct": 1.034,
+     "modelled_same_entries_mean_pct": 0.392
+    }
+   }
+  },
+  {
+   "id": "I4/x2/a2.b1.c1.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 1,
+   "discovery": {
+    "id": "I4/x2/a2.b1.c1.d3",
+    "family": "I4",
+    "n": 122,
+    "mean_pct": 7.052,
+    "excess_pct": 9.004,
+    "t": 16.41,
+    "win_pct": 95.9,
+    "worst_pct": -36.4,
+    "largest_year_share_pct": 17.4
+   },
+   "hold_out": {
+    "n": 105,
+    "mean_pct": -3.529,
+    "excess_pct": -3.67,
+    "t": -0.88,
+    "win_pct": 85.7,
+    "worst_pct": -100.0,
+    "largest_year_share_pct": null
+   },
+   "from_2021": {
+    "n": 76,
+    "mean_pct": -2.247,
+    "excess_pct": -2.406,
+    "t": -0.62,
+    "win_pct": 85.5,
+    "worst_pct": -100.0,
+    "largest_year_share_pct": null
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": -3.67,
+     "t": -0.88,
+     "n": 105
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": -2.406,
+     "t": -0.62,
+     "n": 76
+    },
+    "W3": {
+     "pass": false,
+     "discovery_pts": 9.004,
+     "hold_out_pts": -3.67,
+     "ratio": -0.41
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": null,
+     "best_sector": "XLU",
+     "mean_pts_without_it": -4.201
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -100.0,
+     "limit_pct": null,
+     "note": "passes by construction: a spread's maximum loss is sized at 1.25% of the account"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.811,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 1,
+   "by_sector": {
+    "SMH": {
+     "n": 19,
+     "mean_pts": -8.151,
+     "sum_pts": -154.9
+    },
+    "XLB": {
+     "n": 9,
+     "mean_pts": -0.263,
+     "sum_pts": -2.4
+    },
+    "XLC": {
+     "n": 8,
+     "mean_pts": -5.544,
+     "sum_pts": -44.4
+    },
+    "XLE": {
+     "n": 7,
+     "mean_pts": -3.702,
+     "sum_pts": -25.9
+    },
+    "XLF": {
+     "n": 13,
+     "mean_pts": -4.773,
+     "sum_pts": -62.1
+    },
+    "XLI": {
+     "n": 11,
+     "mean_pts": -2.523,
+     "sum_pts": -27.7
+    },
+    "XLK": {
+     "n": 12,
+     "mean_pts": -10.364,
+     "sum_pts": -124.4
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 6.732,
+     "sum_pts": 13.5
+    },
+    "XLRE": {
+     "n": 4,
+     "mean_pts": -4.717,
+     "sum_pts": -18.9
+    },
+    "XLU": {
+     "n": 5,
+     "mean_pts": 6.949,
+     "sum_pts": 34.7
+    },
+    "XLV": {
+     "n": 4,
+     "mean_pts": 7.358,
+     "sum_pts": 29.4
+    },
+    "XLY": {
+     "n": 11,
+     "mean_pts": -0.219,
+     "sum_pts": -2.4
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 29.5,
+   "modelled": true,
+   "real_chain_XLK": {
+    "fund": "XLK",
+    "trigger_entries_in_hold_out": 12,
+    "priced_on_the_real_chain": 2,
+    "any_snapshot_day": {
+     "n": 388,
+     "mean_pnl_pct": -3.073
+    },
+    "trigger": {
+     "mean_pnl_pct": 5.79,
+     "win_pct": 100.0,
+     "worst_pct": 4.8,
+     "vs_any_snapshot_day_pts": 8.862,
+     "held_to_expiry_at_full_bid_ask_mean_pct": 1.81,
+     "modelled_same_entries_mean_pct": 8.276
+    }
+   }
+  },
+  {
+   "id": "I4/x2/a2.b1.c2.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 1,
+   "discovery": {
+    "id": "I4/x2/a2.b1.c2.d3",
+    "family": "I4",
+    "n": 71,
+    "mean_pct": 6.884,
+    "excess_pct": 8.645,
+    "t": 13.41,
+    "win_pct": 95.8,
+    "worst_pct": -36.4,
+    "largest_year_share_pct": 21.7
+   },
+   "hold_out": {
+    "n": 55,
+    "mean_pct": 2.416,
+    "excess_pct": 1.988,
+    "t": -0.33,
+    "win_pct": 90.9,
+    "worst_pct": -100.0,
+    "largest_year_share_pct": 135.7
+   },
+   "from_2021": {
+    "n": 38,
+    "mean_pct": 2.766,
+    "excess_pct": 2.382,
+    "t": -0.01,
+    "win_pct": 89.5,
+    "worst_pct": -100.0,
+    "largest_year_share_pct": 163.9
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 1.988,
+     "t": -0.33,
+     "n": 55
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 2.382,
+     "t": -0.01,
+     "n": 38
+    },
+    "W3": {
+     "pass": false,
+     "discovery_pts": 8.645,
+     "hold_out_pts": 1.988,
+     "ratio": 0.23
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 90.4,
+      "2020": -73.2,
+      "2021": 135.7,
+      "2022": -15.0,
+      "2023": 16.0,
+      "2024": 50.0,
+      "2025": -26.7,
+      "2026": -77.2
+     },
+     "best_sector": "XLE",
+     "mean_pts_without_it": 0.856
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -100.0,
+     "limit_pct": null,
+     "note": "passes by construction: a spread's maximum loss is sized at 1.25% of the account"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.629,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 1,
+   "by_sector": {
+    "SMH": {
+     "n": 14,
+     "mean_pts": -7.908,
+     "sum_pts": -110.7
+    },
+    "XLB": {
+     "n": 3,
+     "mean_pts": -0.977,
+     "sum_pts": -2.9
+    },
+    "XLC": {
+     "n": 1,
+     "mean_pts": 6.172,
+     "sum_pts": 6.2
+    },
+    "XLE": {
+     "n": 6,
+     "mean_pts": 11.227,
+     "sum_pts": 67.4
+    },
+    "XLF": {
+     "n": 6,
+     "mean_pts": -1.2,
+     "sum_pts": -7.2
+    },
+    "XLI": {
+     "n": 4,
+     "mean_pts": 7.321,
+     "sum_pts": 29.3
+    },
+    "XLK": {
+     "n": 6,
+     "mean_pts": 7.287,
+     "sum_pts": 43.7
+    },
+    "XLP": {
+     "n": 2,
+     "mean_pts": 6.732,
+     "sum_pts": 13.5
+    },
+    "XLRE": {
+     "n": 4,
+     "mean_pts": -0.395,
+     "sum_pts": -1.6
+    },
+    "XLU": {
+     "n": 3,
+     "mean_pts": 6.947,
+     "sum_pts": 20.8
+    },
+    "XLV": {
+     "n": 3,
+     "mean_pts": 7.567,
+     "sum_pts": 22.7
+    },
+    "XLY": {
+     "n": 3,
+     "mean_pts": 9.401,
+     "sum_pts": 28.2
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 36.4,
+   "modelled": true,
+   "real_chain_XLK": {
+    "fund": "XLK",
+    "trigger_entries_in_hold_out": 6,
+    "priced_on_the_real_chain": 1,
+    "any_snapshot_day": {
+     "n": 388,
+     "mean_pnl_pct": -3.073
+    },
+    "trigger": {
+     "mean_pnl_pct": 6.73,
+     "win_pct": 100.0,
+     "worst_pct": 6.7,
+     "vs_any_snapshot_day_pts": 9.803,
+     "held_to_expiry_at_full_bid_ask_mean_pct": 1.81,
+     "modelled_same_entries_mean_pct": 6.642
+    }
+   }
+  },
+  {
+   "id": "I4/x2/a0.b2.c1.d3",
+   "prior_P_star": false,
+   "verdict": "FAIL",
+   "gates_passed": 1,
+   "discovery": {
+    "id": "I4/x2/a0.b2.c1.d3",
+    "family": "I4",
+    "n": 74,
+    "mean_pct": 7.509,
+    "excess_pct": 9.476,
+    "t": 9.93,
+    "win_pct": 97.3,
+    "worst_pct": -43.6,
+    "largest_year_share_pct": 24.4
+   },
+   "hold_out": {
+    "n": 82,
+    "mean_pct": 3.142,
+    "excess_pct": 3.01,
+    "t": 0.62,
+    "win_pct": 92.7,
+    "worst_pct": -100.0,
+    "largest_year_share_pct": 74.4
+   },
+   "from_2021": {
+    "n": 61,
+    "mean_pct": 1.328,
+    "excess_pct": 1.058,
+    "t": 0.16,
+    "win_pct": 90.2,
+    "worst_pct": -100.0,
+    "largest_year_share_pct": 284.5
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 3.01,
+     "t": 0.62,
+     "n": 82
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 1.058,
+     "t": 0.16,
+     "n": 61
+    },
+    "W3": {
+     "pass": false,
+     "discovery_pts": 9.476,
+     "hold_out_pts": 3.01,
+     "ratio": 0.32
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 50.2,
+      "2020": 23.6,
+      "2021": 74.4,
+      "2022": -34.4,
+      "2023": 19.2,
+      "2024": 57.2,
+      "2025": -30.3,
+      "2026": -60.0
+     },
+     "best_sector": "XLE",
+     "mean_pts_without_it": 1.199
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -100.0,
+     "limit_pct": null,
+     "note": "passes by construction: a spread's maximum loss is sized at 1.25% of the account"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.268,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 1,
+   "by_sector": {
+    "SMH": {
+     "n": 17,
+     "mean_pts": -3.562,
+     "sum_pts": -60.5
+    },
+    "XLB": {
+     "n": 6,
+     "mean_pts": 7.638,
+     "sum_pts": 45.8
+    },
+    "XLC": {
+     "n": 2,
+     "mean_pts": 8.88,
+     "sum_pts": 17.8
+    },
+    "XLE": {
+     "n": 16,
+     "mean_pts": 10.48,
+     "sum_pts": 167.7
+    },
+    "XLF": {
+     "n": 4,
+     "mean_pts": 7.369,
+     "sum_pts": 29.5
+    },
+    "XLI": {
+     "n": 7,
+     "mean_pts": 6.948,
+     "sum_pts": 48.6
+    },
+    "XLK": {
+     "n": 10,
+     "mean_pts": -2.25,
+     "sum_pts": -22.5
+    },
+    "XLRE": {
+     "n": 5,
+     "mean_pts": -1.013,
+     "sum_pts": -5.1
+    },
+    "XLU": {
+     "n": 5,
+     "mean_pts": 7.474,
+     "sum_pts": 37.4
+    },
+    "XLV": {
+     "n": 3,
+     "mean_pts": 7.557,
+     "sum_pts": 22.7
+    },
+    "XLY": {
+     "n": 7,
+     "mean_pts": -4.931,
+     "sum_pts": -34.5
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 32.9,
+   "modelled": true,
+   "real_chain_XLK": {
+    "fund": "XLK",
+    "trigger_entries_in_hold_out": 10,
+    "priced_on_the_real_chain": 2,
+    "any_snapshot_day": {
+     "n": 388,
+     "mean_pnl_pct": -3.073
+    },
+    "trigger": {
+     "mean_pnl_pct": 7.919,
+     "win_pct": 100.0,
+     "worst_pct": 4.8,
+     "vs_any_snapshot_day_pts": 10.991,
+     "held_to_expiry_at_full_bid_ask_mean_pct": 7.527,
+     "modelled_same_entries_mean_pct": 8.458
+    }
+   }
+  },
+  {
+   "id": "I1/e1/a1.b0.c1.d0",
+   "prior_P_star": true,
+   "verdict": "FAIL",
+   "gates_passed": 2,
+   "discovery": {
+    "id": "I1/e1/a1.b0.c1.d0",
+    "family": "I1",
+    "n": 307,
+    "mean_pct": 0.576,
+    "excess_pct": 0.323,
+    "t": 0.85,
+    "win_pct": 74.9,
+    "worst_pct": -13.4,
+    "largest_year_share_pct": 56.8
+   },
+   "hold_out": {
+    "n": 251,
+    "mean_pct": 1.262,
+    "excess_pct": 0.742,
+    "t": 0.92,
+    "win_pct": 76.5,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 42.5
+   },
+   "from_2021": {
+    "n": 184,
+    "mean_pct": 1.397,
+    "excess_pct": 0.874,
+    "t": 1.02,
+    "win_pct": 76.1,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 49.1
+   },
+   "gates": {
+    "W1": {
+     "pass": false,
+     "mean_pts": 0.742,
+     "t": 0.92,
+     "n": 251
+    },
+    "W2": {
+     "pass": false,
+     "mean_pts": 0.874,
+     "t": 1.02,
+     "n": 184
+    },
+    "W3": {
+     "pass": true,
+     "discovery_pts": 0.323,
+     "hold_out_pts": 0.742,
+     "ratio": 2.3
+    },
+    "W4": {
+     "pass": false,
+     "year_share_pct": {
+      "2019": 18.8,
+      "2020": -5.2,
+      "2021": 42.5,
+      "2022": -10.3,
+      "2023": 2.5,
+      "2024": 24.9,
+      "2025": 25.5,
+      "2026": 1.3
+     },
+     "best_sector": "XLE",
+     "mean_pts_without_it": 0.656
+    },
+    "W5": {
+     "pass": true,
+     "worst_pct": -17.2,
+     "limit_pct": -20,
+     "note": "lowest trade return"
+    },
+    "W6": {
+     "pass": false,
+     "p_one_sided": 0.179,
+     "bar": 0.00385
+    }
+   },
+   "unfinished_at_last_bar": 0,
+   "by_sector": {
+    "SMH": {
+     "n": 26,
+     "mean_pts": 1.202,
+     "sum_pts": 31.3
+    },
+    "XLB": {
+     "n": 18,
+     "mean_pts": 0.92,
+     "sum_pts": 16.6
+    },
+    "XLC": {
+     "n": 28,
+     "mean_pts": 0.998,
+     "sum_pts": 28.0
+    },
+    "XLE": {
+     "n": 29,
+     "mean_pts": 1.401,
+     "sum_pts": 40.6
+    },
+    "XLF": {
+     "n": 23,
+     "mean_pts": 0.753,
+     "sum_pts": 17.3
+    },
+    "XLI": {
+     "n": 20,
+     "mean_pts": 0.218,
+     "sum_pts": 4.4
+    },
+    "XLK": {
+     "n": 16,
+     "mean_pts": 0.688,
+     "sum_pts": 11.0
+    },
+    "XLP": {
+     "n": 14,
+     "mean_pts": 1.236,
+     "sum_pts": 17.3
+    },
+    "XLRE": {
+     "n": 18,
+     "mean_pts": -0.803,
+     "sum_pts": -14.5
+    },
+    "XLU": {
+     "n": 29,
+     "mean_pts": 0.504,
+     "sum_pts": 14.6
+    },
+    "XLV": {
+     "n": 13,
+     "mean_pts": 0.852,
+     "sum_pts": 11.1
+    },
+    "XLY": {
+     "n": 17,
+     "mean_pts": 0.508,
+     "sum_pts": 8.6
+    }
+   },
+   "share_of_triggers_in_SMH_or_XLK_pct": 16.7
+  }
+ ],
+ "heat_maps_I1_e1": {
+  "A_x_B (c0, d0)": {
+   "a0.b1": {
+    "n": 664,
+    "mean_pct": 0.059,
+    "excess_pct": -0.46,
+    "t": -0.38,
+    "win_pct": 67.8,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a0.b2": {
+    "n": 418,
+    "mean_pct": 0.365,
+    "excess_pct": -0.202,
+    "t": 0.58,
+    "win_pct": 70.1,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a0.b3": {
+    "n": 190,
+    "mean_pct": 0.117,
+    "excess_pct": -0.509,
+    "t": -0.09,
+    "win_pct": 64.2,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a1.b0": {
+    "n": 1744,
+    "mean_pct": 0.132,
+    "excess_pct": -0.116,
+    "t": 0.33,
+    "win_pct": 62.7,
+    "worst_pct": -16.1,
+    "largest_year_share_pct": null
+   },
+   "a1.b1": {
+    "n": 577,
+    "mean_pct": 0.142,
+    "excess_pct": -0.383,
+    "t": 0.19,
+    "win_pct": 69.2,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a1.b2": {
+    "n": 391,
+    "mean_pct": 0.492,
+    "excess_pct": -0.074,
+    "t": 1.31,
+    "win_pct": 70.3,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a1.b3": {
+    "n": 183,
+    "mean_pct": 0.167,
+    "excess_pct": -0.463,
+    "t": -0.15,
+    "win_pct": 63.9,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a2.b0": {
+    "n": 908,
+    "mean_pct": 0.271,
+    "excess_pct": 0.08,
+    "t": 0.81,
+    "win_pct": 65.6,
+    "worst_pct": -16.0,
+    "largest_year_share_pct": 146.3
+   },
+   "a2.b1": {
+    "n": 302,
+    "mean_pct": 0.665,
+    "excess_pct": 0.266,
+    "t": 0.28,
+    "win_pct": 73.2,
+    "worst_pct": -16.0,
+    "largest_year_share_pct": 103.4
+   },
+   "a2.b2": {
+    "n": 155,
+    "mean_pct": 0.997,
+    "excess_pct": 0.474,
+    "t": 1.64,
+    "win_pct": 74.2,
+    "worst_pct": -14.1,
+    "largest_year_share_pct": 83.5
+   },
+   "a2.b3": {
+    "n": 43,
+    "mean_pct": 0.054,
+    "excess_pct": -0.732,
+    "t": -1.01,
+    "win_pct": 65.1,
+    "worst_pct": -13.9,
+    "largest_year_share_pct": null
+   },
+   "a3.b0": {
+    "n": 1745,
+    "mean_pct": 0.068,
+    "excess_pct": -0.254,
+    "t": -2.1,
+    "win_pct": 57.8,
+    "worst_pct": -16.1,
+    "largest_year_share_pct": null
+   },
+   "a3.b1": {
+    "n": 378,
+    "mean_pct": -0.142,
+    "excess_pct": -0.989,
+    "t": -1.57,
+    "win_pct": 66.4,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a3.b2": {
+    "n": 278,
+    "mean_pct": 0.248,
+    "excess_pct": -0.599,
+    "t": -0.4,
+    "win_pct": 67.6,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   },
+   "a3.b3": {
+    "n": 154,
+    "mean_pct": 0.161,
+    "excess_pct": -0.663,
+    "t": -0.32,
+    "win_pct": 63.6,
+    "worst_pct": -25.1,
+    "largest_year_share_pct": null
+   }
+  },
+  "A_x_C (b0, d0)": {
+   "a0.c1": {
+    "n": 350,
+    "mean_pct": 0.882,
+    "excess_pct": 0.421,
+    "t": 0.66,
+    "win_pct": 74.3,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 67.8
+   },
+   "a0.c2": {
+    "n": 111,
+    "mean_pct": 1.358,
+    "excess_pct": 0.805,
+    "t": 1.02,
+    "win_pct": 82.0,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 78.3
+   },
+   "a0.c3": {
+    "n": 492,
+    "mean_pct": 0.48,
+    "excess_pct": 0.088,
+    "t": 0.27,
+    "win_pct": 70.1,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 192.3
+   },
+   "a1.c0": {
+    "n": 1744,
+    "mean_pct": 0.132,
+    "excess_pct": -0.116,
+    "t": 0.33,
+    "win_pct": 62.7,
+    "worst_pct": -16.1,
+    "largest_year_share_pct": null
+   },
+   "a1.c1": {
+    "n": 251,
+    "mean_pct": 1.262,
+    "excess_pct": 0.742,
+    "t": 0.92,
+    "win_pct": 76.5,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 42.5
+   },
+   "a1.c2": {
+    "n": 95,
+    "mean_pct": 1.745,
+    "excess_pct": 1.136,
+    "t": 1.45,
+    "win_pct": 85.3,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 55.4
+   },
+   "a1.c3": {
+    "n": 304,
+    "mean_pct": 0.82,
+    "excess_pct": 0.304,
+    "t": 0.48,
+    "win_pct": 74.3,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 79.8
+   },
+   "a2.c0": {
+    "n": 908,
+    "mean_pct": 0.271,
+    "excess_pct": 0.08,
+    "t": 0.81,
+    "win_pct": 65.6,
+    "worst_pct": -16.0,
+    "largest_year_share_pct": 146.3
+   },
+   "a2.c1": {
+    "n": 191,
+    "mean_pct": 1.316,
+    "excess_pct": 0.914,
+    "t": 1.58,
+    "win_pct": 78.5,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 45.9
+   },
+   "a2.c2": {
+    "n": 83,
+    "mean_pct": 1.631,
+    "excess_pct": 1.126,
+    "t": 1.39,
+    "win_pct": 84.3,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 63.4
+   },
+   "a2.c3": {
+    "n": 229,
+    "mean_pct": 0.947,
+    "excess_pct": 0.584,
+    "t": 1.32,
+    "win_pct": 77.7,
+    "worst_pct": -17.2,
+    "largest_year_share_pct": 51.8
+   },
+   "a3.c0": {
+    "n": 1745,
+    "mean_pct": 0.068,
+    "excess_pct": -0.254,
+    "t": -2.1,
+    "win_pct": 57.8,
+    "worst_pct": -16.1,
+    "largest_year_share_pct": null
+   },
+   "a3.c1": {
+    "n": 87,
+    "mean_pct": 0.992,
+    "excess_pct": 0.144,
+    "t": 0.35,
+    "win_pct": 70.1,
+    "worst_pct": -15.7,
+    "largest_year_share_pct": 241.7
+   },
+   "a3.c2": {
+    "n": 16,
+    "mean_pct": 1.85,
+    "excess_pct": 0.853,
+    "t": 1.29,
+    "win_pct": 87.5,
+    "worst_pct": -16.6,
+    "largest_year_share_pct": 43.1
+   },
+   "a3.c3": {
+    "n": 110,
+    "mean_pct": 0.826,
+    "excess_pct": -0.157,
+    "t": -0.49,
+    "win_pct": 67.3,
+    "worst_pct": -15.7,
+    "largest_year_share_pct": null
+   }
+  }
+ },
+ "option_model_calibration": {
+  "XLK": {
+   "snapshot_days": 450,
+   "real_mid_premium_pct_of_strike": 1.522,
+   "model_premium_pct_of_strike": 1.471,
+   "model_over_real": 0.97,
+   "real_implied_vol_at_short_strike": 0.303,
+   "model_vol_at_short_strike": 0.276,
+   "real_bid_ask_pct_of_mid": 32.4,
+   "real_strike_over_spot": 0.945,
+   "model_strike_over_spot": 0.952
+  },
+  "SPY": {
+   "snapshot_days": 286,
+   "real_mid_premium_pct_of_strike": 1.031,
+   "model_premium_pct_of_strike": 0.923,
+   "model_over_real": 0.89,
+   "real_implied_vol_at_short_strike": 0.204,
+   "model_vol_at_short_strike": 0.179,
+   "real_bid_ask_pct_of_mid": 0.6,
+   "real_strike_over_spot": 0.961,
+   "model_strike_over_spot": 0.969
+  }
+ }
+}
