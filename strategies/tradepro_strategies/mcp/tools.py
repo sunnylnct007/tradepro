@@ -4807,6 +4807,7 @@ def get_strategy_rules(strategy: str | None = None) -> dict:
     from ..momentum_rotation import Params as _RotParams
     from .. import relative_drop as _rd
     from ..signals import sector_washout as _sw
+    from ..signals import swing_playbook as _pb
     from ..paper.strategies import momentum_rotation as prot
     from ..paper.strategies.relative_drop import RelativeDropStrategy as _rdp
     rot = _RotParams()
@@ -4914,6 +4915,31 @@ def get_strategy_rules(strategy: str | None = None) -> dict:
             "not_in_the_rule": ["NO STOP and NO TARGET, as studied"],
             "gates_file": "RELATIVE_DROP_BOOK_V1.md",
             "paper": "relative_drop_ibkr on IBKR paper, every 15 minutes in the US session; record: get_relative_drop_orders",
+        },
+        "swing_playbook": {
+            "also_known_as": "Owner's sector-momentum swing playbook (SWING_PLAYBOOK_V1) — paper forward test",
+            "direction": "long only; IBKR PAPER orders, two lanes",
+            "switches": ["market: SPY above its 200-day average and the prior session's trend label not 'trend down'",
+                         "sector: the name's sector fund above its 50-day average with a positive 20-session return",
+                         "news: the owner's judgement, not evaluated"],
+            "fast_lane": {
+                "entry": ["a sector leader (above its 20- and 50-day averages, 20-session return ahead of its fund, traded value over the bar)",
+                          "1 to 3 lower closes in a row ending today, within reach of its 10- or 20-day average (setup A at the close)",
+                          "no earnings inside 5 sessions; both switches on"],
+                "exit": [f"close <= entry x {_pb.STOP}", f"half at a close >= entry x {_pb.HALF}, the rest at the 10-day average or entry x {_pb.FULL}",
+                         f"the close of session {_pb.DAYS}", "the next close after a switch turns off while below entry"],
+            },
+            "trend_lane": {
+                "entry": [f"one of the {_pb.TL_TOP} most traded S&P names with 250-session beta <= {_pb.TL_BETA}, not a chip or memory name",
+                          "RSI(14) under 50 and a close at or below its 50-day average (never more than 2% above it)"],
+                "exit": [f"close >= entry x {_pb.TL_TARGET}", "a close back below the 50-day once it has closed above it", "NO stop, as written"],
+            },
+            "paper_orders": {"fast_lane": "swing_playbook_ibkr: $5,000 a trade, 3 open at most, 2 in one sector",
+                             "trend_lane": "swing_playbook_trend_ibkr: $2,000 a trade, 5 open at most",
+                             "how": "buys at the open after the log lists a name; sells at the open after the log closes the trade; "
+                                    "the whole position (the log's half-sale is not copied)"},
+            "backtest": "BOTH LANES FAILED on daily closes (SWING_PLAYBOOK_V1_RESULT.md): fast lane -0.02% a trade over 12,161 trades; trend lane no better than holding",
+            "gates_file": "SWING_PLAYBOOK_V1.md", "record": "get_swing_playbook",
         },
         "sector_washout": {
             "also_known_as": "Sector washout — paper forward test (I2/sw/a1.b2.c3.d3 of SECTOR_WASHOUT_V1, frozen)",
@@ -6287,6 +6313,33 @@ def get_sector_washout_candidates() -> dict:
         return _err("get_sector_washout_candidates", "never published — this is NOT 'no triggers'")
     return {"_source": "api://today-setups/sector_washout/latest", "fetched_at": _now_iso(), "ok": True,
             **_freshness(d), **art}
+
+
+def get_swing_playbook() -> dict:
+    """The owner's swing playbook on PAPER (SWING_PLAYBOOK_V1): the nightly log
+    (the three switches, fast-lane setup-A names and trend-lane names on the
+    last settled close, open and closed log trades, the record against the
+    review bars) and, under `paper_orders`, what the two IBKR PAPER order lanes
+    did with it: buys at the next open, holdings, round trips, and each round
+    trip beside the same trade as the log booked it (`book_vs_orders`). Both
+    lanes FAILED their daily-close backtest; this is a forward test."""
+    try:
+        d = _get("/api/today-setups/swing_playbook/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_swing_playbook", str(e))
+    art = d.get("artifact") or {}
+    if not art:
+        return _err("get_swing_playbook", "never published — this is NOT 'no candidates'")
+    orders = {}
+    for lane, board in (("fast_lane", "swing-playbook-orders"), ("trend_lane", "swing-playbook-trend-orders")):
+        try:
+            b = _get(f"/api/today-setups/{board}/latest")
+            orders[lane] = ({**_freshness(b), **b["artifact"]} if b.get("artifact")
+                            else {"error": "never published — this is NOT an empty book"})
+        except Exception as e:  # noqa: BLE001 — named, never an empty book
+            orders[lane] = {"error": f"not readable: {str(e)[:120]}"}
+    return {"_source": "api://today-setups/swing_playbook/latest", "fetched_at": _now_iso(), "ok": True,
+            **_freshness(d), **art, "paper_orders": orders}
 
 
 def get_market_movers(limit: int = 25) -> dict:

@@ -52,6 +52,9 @@ FOLLOW_UPS = (
     # The sector-washout paper feed (19 Dec 2026): before the evaluation, whose
     # mail carries its line. It rebuilds the S&P member bars file it reads.
     ("tradepro-sector-washout", "tradepro_strategies.cli.sector_washout", ["--push"]),
+    # The swing playbook's nightly log (19 Dec 2026): the paper order lanes buy
+    # and sell from it at the next open, so it too runs before the evaluation.
+    ("tradepro-swing-playbook", "tradepro_strategies.cli.swing_playbook", ["--push"]),
     ("tradepro-daily-evaluation", "tradepro_strategies.cli.daily_evaluation", ["--push", "--email"]),
     ("tradepro-shadow-books", "tradepro_strategies.cli.shadow_books", ["--push"]),
     ("tradepro-sector-stress", "tradepro_strategies.cli.sector_stress", ["--push"]),
@@ -154,6 +157,15 @@ def main(argv: list[str] | None = None) -> int:
     bad = {k: v for k, v in results.items() if v}
     print(f"harvest_daily: {len(syms)} symbols harvested · "
           + (f"FAILED steps {bad}" if bad else "all steps ok"))
+    # ON THE RECORD, not only in the task log. Shadow books crashed on 17 and
+    # 18 Dec 2026 and the only trace was this process's stdout: the order lane
+    # that reads its record bought nothing and nobody was told why.
+    try:
+        from ..run_log import log_run
+        log_run("harvest-daily", "follow-ups", "fail" if bad else "ok",
+                summary=(f"FAILED: {', '.join(sorted(bad))}" if bad else f"all {len(results)} steps ok"))
+    except Exception:  # noqa: BLE001 — the log is extra; the exit code still says it
+        pass
     return 1 if bad else 0
 
 

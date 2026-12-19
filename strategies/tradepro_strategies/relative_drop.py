@@ -79,7 +79,7 @@ def run(frames: dict[str, pd.DataFrame], spy: pd.Series, start: str = START) -> 
             same = float((c.iloc[x] / o.iloc[e] - 1).mean())
             pct = float(end / px - 1) - COST
             row = {**base, "entry_date": str(cal[e].date()), "entry": round(float(px), 2),
-                   "sessions_held": x - e + 1, "pct": round(100 * pct, 3), "excess_pct": round(100 * (pct - same), 3)}
+                   "sessions_held": int(x - e + 1), "pct": round(100 * pct, 3), "excess_pct": round(100 * (pct - same), 3)}
             if i + HOLD <= n - 1:
                 closed.append({**row, "exit_date": str(cal[x].date()), "exit": round(float(end), 2)})
             else:

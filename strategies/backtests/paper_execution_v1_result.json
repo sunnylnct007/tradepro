@@ -1,0 +1,199 @@
+{
+ "orders": 595,
+ "by_state": {
+  "FILLED": 336,
+  "REJECTED": 3,
+  "CANCELLED": 255,
+  "SUBMITTED": 1
+ },
+ "fills_broker_confirmed": 261,
+ "fills_written_by_a_reconciler_excluded": 75,
+ "fills_with_a_stored_bar_for_the_session": 236,
+ "first_order": "2026-07-10",
+ "last_order": "2026-12-17",
+ "not_filled_by_reason": {
+  "superseded by newer order": 225,
+  "stale_pending_auto_clean": 24,
+  "cancelled at broker": 5,
+  "no reason recorded": 4,
+  "{\"error\":\"Service Unavailable\",\"statusCo": 1
+ },
+ "market_orders_at_the_open_vs_official_open": {
+  "buys": {
+   "n": 31,
+   "mean_bp": 9.2,
+   "median_bp": 5.9,
+   "p10_bp": -63.0,
+   "p90_bp": 89.0,
+   "median_abs_bp": 49.7
+  },
+  "sells": {
+   "n": 58,
+   "mean_bp": -3.5,
+   "median_bp": 0.9,
+   "p10_bp": -49.8,
+   "p90_bp": 54.7,
+   "median_abs_bp": 22.9
+  }
+ },
+ "limit_buys_late_in_the_session_vs_official_close": {
+  "n": 14,
+  "mean_bp": 1.5,
+  "median_bp": 1.0,
+  "p10_bp": -11.5,
+  "p90_bp": 11.5,
+  "median_abs_bp": 4.1
+ },
+ "fills_outside_the_days_range": 5,
+ "buy_signals_overnight": {
+  "mean_reversion_swing_ibkr": {
+   "signal_close_to_fill_session_open": {
+    "n": 31,
+    "mean_bp": -14.3,
+    "median_bp": -25.3,
+    "p10_bp": -105.6,
+    "p90_bp": 110.1,
+    "median_abs_bp": 82.1
+   },
+   "signal_close_to_fill": {
+    "n": 31,
+    "mean_bp": -98.8,
+    "median_bp": -73.8,
+    "p10_bp": -292.8,
+    "p90_bp": 102.5,
+    "median_abs_bp": 102.5
+   }
+  },
+  "momentum_pullback_ibkr": {
+   "signal_close_to_fill_session_open": {
+    "n": 26,
+    "mean_bp": -30.1,
+    "median_bp": -20.1,
+    "p10_bp": -147.7,
+    "p90_bp": 99.3,
+    "median_abs_bp": 53.8
+   },
+   "signal_close_to_fill": {
+    "n": 26,
+    "mean_bp": -61.1,
+    "median_bp": -13.8,
+    "p10_bp": -263.3,
+    "p90_bp": 58.3,
+    "median_abs_bp": 61.5
+   }
+  },
+  "momentum_pullback_t212": {
+   "signal_close_to_fill_session_open": {
+    "n": 32,
+    "mean_bp": -121.3,
+    "median_bp": -100.8,
+    "p10_bp": -251.5,
+    "p90_bp": -1.7,
+    "median_abs_bp": 105.0
+   },
+   "signal_close_to_fill": {
+    "n": 32,
+    "mean_bp": -26.8,
+    "median_bp": -6.5,
+    "p10_bp": -215.0,
+    "p90_bp": 169.6,
+    "median_abs_bp": 98.7
+   }
+  },
+  "momentum_rotation_ibkr": {
+   "signal_close_to_fill_session_open": {
+    "n": 10,
+    "mean_bp": -226.9,
+    "median_bp": -133.9,
+    "p10_bp": -573.2,
+    "p90_bp": 8.7,
+    "median_abs_bp": 133.9
+   },
+   "signal_close_to_fill": {
+    "n": 10,
+    "mean_bp": -284.2,
+    "median_bp": -216.5,
+    "p10_bp": -738.4,
+    "p90_bp": -77.8,
+    "median_abs_bp": 216.5
+   }
+  },
+  "relative_drop_ibkr": {
+   "signal_close_to_fill_session_open": {
+    "n": 4,
+    "mean_bp": 185.4,
+    "median_bp": 169.8,
+    "p10_bp": -37.7,
+    "p90_bp": 341.9,
+    "median_abs_bp": 189.8
+   },
+   "signal_close_to_fill": {
+    "n": 4,
+    "mean_bp": 225.5,
+    "median_bp": 217.0,
+    "p10_bp": -64.5,
+    "p90_bp": 405.5,
+    "median_abs_bp": 235.0
+   }
+  }
+ },
+ "round_trips_by_lane": {
+  "ichimoku_equity": {
+   "round_trips": 1,
+   "mean_pct": -7.37,
+   "median_pct": -7.37,
+   "won_pct": 0,
+   "median_days_held": 11,
+   "usd": -29,
+   "minus_same_trade_at_closes_pts": 2.4,
+   "minus_same_trade_at_opens_pts": 2.1
+  },
+  "mean_reversion_swing_ibkr": {
+   "round_trips": 14,
+   "mean_pct": -0.64,
+   "median_pct": 2.25,
+   "won_pct": 64,
+   "median_days_held": 13.5,
+   "usd": -669,
+   "minus_same_trade_at_closes_pts": -0.26,
+   "minus_same_trade_at_opens_pts": 0.37
+  },
+  "momentum_pullback_ibkr": {
+   "round_trips": 11,
+   "mean_pct": -4.75,
+   "median_pct": -6.24,
+   "won_pct": 27,
+   "median_days_held": 21,
+   "usd": -1313,
+   "minus_same_trade_at_closes_pts": -0.79,
+   "minus_same_trade_at_opens_pts": -0.1
+  },
+  "momentum_pullback_t212": {
+   "round_trips": 30,
+   "mean_pct": -8.06,
+   "median_pct": -4.77,
+   "won_pct": 37,
+   "median_days_held": 29.0,
+   "usd": -2164,
+   "minus_same_trade_at_closes_pts": -0.02,
+   "minus_same_trade_at_opens_pts": -0.93
+  },
+  "momentum_rotation_ibkr": {
+   "round_trips": 10,
+   "mean_pct": -7.12,
+   "median_pct": -8.4,
+   "won_pct": 20,
+   "median_days_held": 30.0,
+   "usd": -2639,
+   "minus_same_trade_at_closes_pts": -1.81,
+   "minus_same_trade_at_opens_pts": 0.61
+  }
+ },
+ "what_the_record_cannot_answer": {
+  "sell_fills": 111,
+  "sell_fills_carrying_the_price_the_exit_was_decided_on": 0,
+  "note": "exit cost against the deciding close could not be measured for any lane before 19 Dec 2026"
+ },
+ "sign": "cost in basis points; positive = worse for us (paid more on a buy, received less on a sell)",
+ "as_of_utc": "2026-12-19T11:28:02+00:00"
+}

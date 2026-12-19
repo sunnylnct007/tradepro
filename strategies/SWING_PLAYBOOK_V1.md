@@ -234,3 +234,26 @@ feed and its MCP tool `get_swing_playbook()`.
    the name's daily return on SPY's. The 30-session table uses the same
    universe days, one observation per name per day.
 6. Clustered t = the t statistic of the per-entry-date mean excess.
+
+## 11. Paper order lanes (added 19 Dec 2026, after the result; owner asked)
+
+The owner asked for the playbook to trade in the IBKR paper account. Two order
+lanes read the nightly log (§8) and never recompute it:
+
+| Lane | Strategy id | Size | Caps |
+|---|---|---|---|
+| Fast | `swing_playbook_ibkr` | $5,000 a trade | 3 open, 2 in one sector |
+| Trend | `swing_playbook_trend_ibkr` | $2,000 a trade | 5 open |
+
+- Buy: market order at the open after the log lists a name (to 11:00 New
+  York). Fast lane: the log's order (strongest 20-session return first), and
+  only names whose earnings date was checked. Trend lane: most traded first.
+- Sell: market order at the open after the log closes the trade. The whole
+  position; the log's half-sale at +4% is not copied. If the log cannot be
+  read, the fast lane sells after 8 sessions held; the trend lane holds.
+- Every order records the close it was decided on, sells included, so the
+  board sets each round trip beside the log's booking of the same trade.
+
+These lanes change no gate and no number above. The §8 log remains the test of
+the rule; the lanes measure what orders get against it. The rule failed §7 on
+daily closes, so this is execution practice, in the paper account only.

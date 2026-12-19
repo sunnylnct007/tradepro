@@ -17,6 +17,7 @@ do, and it is why these numbers sit a little under the studies' figures.
 """
 from __future__ import annotations
 
+import json
 import math
 from datetime import date, datetime, timezone
 
@@ -332,6 +333,20 @@ def relative_drop(symbols: list[str] | None = None) -> dict:
 # ── the scoreboard ─────────────────────────────────────────────────────
 
 
+def _plain(o):
+    """numpy scalars as plain numbers. A numpy int in the record made the
+    publish raise for two nights (17 and 18 Dec 2026): nothing was published,
+    and the relative-drop order lane, which reads this record, bought nothing."""
+    import numpy as np
+    if isinstance(o, np.integer):
+        return int(o)
+    if isinstance(o, np.floating):
+        return float(o)
+    if isinstance(o, np.bool_):
+        return bool(o)
+    raise TypeError(f"{type(o).__name__} cannot go in the published record")
+
+
 def build(symbols: list[str] | None = None) -> dict:
     out = {"as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "version": VERSION,
            "errors": {}, "placed_orders": 0,
@@ -339,7 +354,8 @@ def build(symbols: list[str] | None = None) -> dict:
     for key, fn in (("daily", lambda: daily_books(symbols)), ("rotation_defensive", rotation_defensive),
                     ("intraday_gate", intraday_gate), ("relative_drop", lambda: relative_drop(symbols))):
         try:
-            out[key] = fn()
+            # through JSON here, so a value that cannot be published fails THIS book by name
+            out[key] = json.loads(json.dumps(fn(), default=_plain))
         except Exception as exc:  # noqa: BLE001 — one book failing must not hide the others; it is NAMED
             out["errors"][key] = f"{type(exc).__name__}: {str(exc)[:300]}"
     out["scoreboard"] = scoreboard(out)
