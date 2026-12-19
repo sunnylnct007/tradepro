@@ -45,8 +45,10 @@ from tradepro_strategies.paper.registry import RETIRED
 #: swing_playbook       — paper orders for SWING_PLAYBOOK_V1's fast lane (19 Dec
 #:                        2026, owner asked): swing_playbook_ibkr.
 #: swing_playbook_trend — the same playbook's trend lane: swing_playbook_trend_ibkr.
+#: desk_verdict         — paper orders for the desk list's BUY verdicts (DESK_VERDICT_V1
+#:                        amendment 3, 19 Dec 2026, owner asked): desk_verdict_ibkr.
 EXPECTED = {"mean_reversion_swing", "momentum_pullback", "momentum_rotation", "relative_drop",
-            "swing_playbook", "swing_playbook_trend"}
+            "swing_playbook", "swing_playbook_trend", "desk_verdict"}
 
 # RETIRED is imported from the registry, NOT restated here. It is the list the
 # registry ENFORCES, so a test with its own copy would pass while the enforced

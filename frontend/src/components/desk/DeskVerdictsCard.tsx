@@ -49,7 +49,38 @@ type Art = {
   as_of_utc: string; bars_as_of: string | null; headline: string; label: string; rows: Row[];
   counts: Record<string, number>; not_reached?: string[];
   forward_record?: { starts: string; note?: string; buy?: Block; wait_with_trigger?: Block; review?: { note: string } };
+  paper_lane?: PaperBook;
 };
+type PaperTrade = { symbol: string; entry_date: string; entry_price: number; stop_close_at_or_below: number; target: number;
+  sessions_held?: number; last_close?: number; exit_date?: string; exit_price?: number; exit_reason?: string; ret_pct?: number };
+/** The paper book the nightly list keeps: BUY rows opened at the close, closed on the stop, the first target or session 20. */
+type PaperBook = { signal_bar: string; open: PaperTrade[]; closed: PaperTrade[]; not_booked?: Record<string, string>;
+  summary: { open: number; closed: number; mean_pct: number | null; up: number } };
+
+function PaperBookNote({ b }: { b: PaperBook }) {
+  const pctOf = (t: PaperTrade) => (t.last_close == null ? null : (t.last_close / t.entry_price - 1) * 100);
+  const last = b.closed.slice(-5).reverse();
+  return (
+    <div style={{ fontSize: 12, marginTop: 6, lineHeight: 1.55, border: "1px solid var(--border)", borderRadius: 6, padding: "6px 10px" }}>
+      <b>Paper account.</b> Each BUY is bought in the IBKR paper account at the next open, $2,000 a trade, 5 open at most, and sold on a close at or
+      below the stop, a close at or above the first target, or session 20. Nothing is placed in the live account.
+      <div>
+        Open ({b.open.length}): {b.open.length === 0 ? "none" : b.open.map((t) => {
+          const p = pctOf(t);
+          return `${t.symbol} from ${t.entry_price} on ${day(t.entry_date)}${p == null || !t.sessions_held ? "" : ` (${p >= 0 ? "+" : ""}${p.toFixed(1)}%, ${t.sessions_held} sessions)`}`;
+        }).join("; ")}.
+      </div>
+      <div>
+        Closed ({b.summary.closed}){b.summary.closed > 0 && b.summary.mean_pct != null ? `: ${b.summary.up} up, mean ${b.summary.mean_pct >= 0 ? "+" : ""}${b.summary.mean_pct}% at the close` : ""}
+        {last.length > 0 && <>. Latest: {last.map((t) => `${t.symbol} ${(t.ret_pct ?? 0) >= 0 ? "+" : ""}${t.ret_pct}% (${t.exit_reason})`).join("; ")}</>}.
+        {b.summary.closed < 20 && " Under 20 closed trades this is a count, not a result."}
+      </div>
+      {b.not_booked && Object.keys(b.not_booked).length > 0 && (
+        <div style={{ color: "var(--text-dim)" }}>Not booked: {Object.entries(b.not_booked).map(([k, v]) => `${k} (${v})`).join("; ")}.</div>
+      )}
+    </div>
+  );
+}
 
 const WARN = "#d29922", OK = "#3fb950", BAD = "#f85149";
 const TONE: Record<string, string> = { BUY: OK, WAIT: WARN, NO: BAD, "CANNOT TELL": "var(--text-dim)" };
@@ -325,6 +356,7 @@ export function DeskVerdictsCard() {
         sessions later. A missing input gives CANNOT TELL and names what is missing. The columns after Reason are facts for your own check and
         decide nothing. Your live book is not read: this is a signal list, and whether to trade it in the live account is your decision. Click a row for its evidence.
       </div>
+      {a.paper_lane && <PaperBookNote b={a.paper_lane} />}
       <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table style={{ borderCollapse: "collapse", width: "100%" }}>
           <thead>

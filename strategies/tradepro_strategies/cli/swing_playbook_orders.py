@@ -13,7 +13,9 @@ import logging
 
 #: (registry name, strategy id, paper-session capital, max open, max % of capital a position)
 LANES = (("swing_playbook", "swing_playbook_ibkr", "15000", "3", "34"),
-         ("swing_playbook_trend", "swing_playbook_trend_ibkr", "10000", "5", "25"))
+         ("swing_playbook_trend", "swing_playbook_trend_ibkr", "10000", "5", "25"),
+         # BUY verdicts of the nightly desk list (DESK_VERDICT_V1 amendment 3)
+         ("desk_verdict", "desk_verdict_ibkr", "10000", "5", "25"))
 
 
 def tick(name: str, sid: str, capital: str, max_open: str, pct: str, board_only: bool) -> int:

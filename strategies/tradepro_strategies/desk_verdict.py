@@ -410,6 +410,69 @@ def grade(record: list[dict], closes_of: dict[str, dict[str, float]], spy: dict[
 
 # ── gathering ───────────────────────────────────────────────────────────────
 
+# ── the paper book (amendment 3, 19 Dec 2026) ───────────────────────────────
+PAPER_HOLD = 20
+PAPER_KEEP = 300
+
+
+def paper_lane(prev: dict | None, rows: list[dict], bars_of: Callable[[str], list[dict] | None], as_of: str) -> dict:
+    """Tonight's paper book from last night's: BUY rows opened at the close,
+    open trades closed on a stop, the first target or session 20. Pure.
+
+    Shaped as a swing-playbook lane (candidates / open / closed) so the same
+    order chassis reads it. Safe to run twice on one close."""
+    prev = prev or {}
+    closed = list(prev.get("closed") or [])
+    open_: list[dict] = []
+    for t in prev.get("open") or []:
+        bars = bars_of(t["symbol"]) or []
+        after = [b for b in bars if t["entry_date"] < b["date"] <= as_of]
+        done = None
+        for n, b in enumerate(after, 1):
+            why = ("stop: closed at or below it" if b["close"] <= t["stop_close_at_or_below"] else
+                   "first target reached at the close" if b["close"] >= t["target"] else
+                   f"session {PAPER_HOLD}" if n >= PAPER_HOLD else None)
+            if why:
+                done = {k: t[k] for k in ("symbol", "fund", "entry_date", "entry_price", "stop_close_at_or_below", "target")}
+                done.update(exit_date=b["date"], exit_price=round(b["close"], 2), exit_reason=why, sessions=n,
+                            ret_pct=round((b["close"] / t["entry_price"] - 1) * 100, 2))
+                break
+        if done:
+            closed.append(done)
+        else:
+            open_.append({**t, "sessions_held": len(after), "last_close": round(after[-1]["close"], 2) if after else t["entry_price"],
+                          "note": None if bars else "its bars could not be read tonight; not checked"})
+    earlier = {t["symbol"] for t in open_ if t["entry_date"] < as_of}
+    tonight = {t["symbol"] for t in open_ if t["entry_date"] == as_of}
+    not_booked: dict[str, str] = {}
+    for r in rows:
+        if r.get("verdict") != BUY or r.get("as_of") != as_of:
+            continue
+        sym, close, stop = r["symbol"], r.get("close"), r.get("stop")
+        target = (r.get("targets") or [None])[0]
+        if sym in earlier:
+            not_booked[sym] = "already open in the paper book"
+        elif close is None or stop is None or target is None:
+            not_booked[sym] = "no stop or no first target on the row"
+        elif not stop < close < target:
+            not_booked[sym] = f"the close {close} is not between the stop {stop} and the first target {target}"
+        elif sym not in tonight:
+            open_.append({"symbol": sym, "fund": r.get("sector_fund"), "entry_date": as_of, "entry_price": close,
+                          "stop_close_at_or_below": stop, "target": target, "sessions_held": 0, "last_close": close, "note": None})
+            tonight.add(sym)
+    cands = [{"symbol": t["symbol"], "fund": t.get("fund"), "close": t["entry_price"],
+              "stop_close_at_or_below": t["stop_close_at_or_below"], "target": t["target"]}
+             for t in open_ if t["entry_date"] == as_of]
+    trips = [x["ret_pct"] for x in closed]
+    return {"signal_bar": as_of, "candidates": cands, "open": open_, "closed": closed[-PAPER_KEEP:], "not_booked": not_booked,
+            "summary": {"open": len(open_), "closed": len(closed), "mean_pct": round(sum(trips) / len(trips), 2) if trips else None,
+                        "up": sum(x > 0 for x in trips),
+                        "note": "the book trades the close; under 20 closed trades this is a count, not a result"},
+            "rules": {"open": "every BUY on the night's list not already open, at that close",
+                      "close": f"a close at or below the stop; a close at or above the first target; session {PAPER_HOLD}",
+                      "account": "IBKR PAPER only; strategy id desk_verdict_ibkr; orders at the next open"}}
+
+
 def thirty_minute(df5, as_of: str) -> list[dict]:
     """5-minute bars -> 30-minute highs for the last INTRADAY_SESSIONS regular
     sessions ending on `as_of`. Raises Missing when they are not all there."""
@@ -610,6 +673,18 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         except Exception as exc:  # noqa: BLE001
             record = {"note": f"the forward record could not be read ({str(exc)[:80]})"}
 
+    # The paper book (amendment 3): only on the nightly list, never for names asked on demand.
+    lane: dict | None = None
+    if not symbols and as_of:
+        try:
+            pr = requests.get(f"{root}/api/today-setups/{ARTIFACT_UNIVERSE}/latest", headers=hdr, timeout=30)
+            if pr.status_code not in (200, 404):
+                pr.raise_for_status()
+            prev = (((pr.json() or {}).get("artifact") or {}) if pr.status_code == 200 else {}).get("paper_lane")
+            lane = paper_lane(prev, rows, lambda s: daily(s, 120), as_of)
+        except Exception as exc:  # noqa: BLE001 — an unread book must not be replaced by an empty one
+            raise RuntimeError(f"last night's paper book could not be read ({str(exc)[:100]}); the list is not rebuilt over it") from exc
+
     n = {k: sum(v["verdict"] == k for v in rows) for k in ORDER}
     buys = [v["symbol"] for v in rows if v["verdict"] == BUY]
     head = (f"{n[BUY]} BUY ({', '.join(buys)}), " if buys else "no BUY, ") + \
@@ -617,6 +692,7 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
     return {"as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "strategy": STRATEGY,
             "version": VERSION, "spec": SPEC, "label": LABEL, "bars_as_of": as_of, "signal_bar": as_of,
             "headline": head, "counts": n, "rows": rows,
+            **({"paper_lane": lane} if lane is not None else {}),
             "candidates": [{"symbol": v["symbol"], "close": v["close"], "verdict": v["verdict"]} for v in rows if logged(v)],
             "source": source, "not_reached": not_reached, "news_since": news_since,
             "book": {"read": False, "note": BOOK_NOTE + ". The live book is not read by this list."},
