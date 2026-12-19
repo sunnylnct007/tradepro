@@ -144,6 +144,20 @@ def swings(values: list[float], k: int, *, high: bool) -> list[tuple[int, float]
     return out
 
 
+def with_break(points: list[tuple[int, float]], values: list[float], *, high: bool) -> list[tuple[int, float]]:
+    """Amendment 4: add the extreme after the last confirmed swing point when it
+    has already broken that point (a lower low, or a higher high). A break is
+    a fact on the day; it needs no later bars. Anything else stays unconfirmed."""
+    if not points:
+        return points
+    i0, p0 = points[-1]
+    tail = values[i0 + 1:]
+    if not tail:
+        return points
+    v = max(tail) if high else min(tail)
+    return points + [(i0 + 1 + tail.index(v), v)] if (v > p0 if high else v < p0) else points
+
+
 def _n(x: float) -> str:
     return f"{x:,.2f}"
 
@@ -244,15 +258,17 @@ def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
     closes = [float(b["close"]) for b in daily]
     win = daily[-WINDOW:]
     hs, ls = [float(b["high"]) for b in win], [float(b["low"]) for b in win]
-    sh, sl = swings(hs, DAILY_K, high=True), swings(ls, DAILY_K, high=False)
+    ch, cl = swings(hs, DAILY_K, high=True), swings(ls, DAILY_K, high=False)
+    sh, sl = with_break(ch, hs, high=True), with_break(cl, ls, high=False)      # amendment 4
+    mark = lambda pts, conf, i, p: {"on": day(i), "price": round(p, 2), **({} if (i, p) in conf else {"unconfirmed": True})}  # noqa: E731
     s50, s200 = sum(closes[-50:]) / 50, sum(closes[-200:]) / 200
     lo3, hi3 = min(ls), max(hs)
     v50 = (c / s50 - 1) * 100
     day = lambda i: str(win[i]["date"])[:10]  # noqa: E731
     ev: dict = {"close": round(c, 2), "sma50": round(s50, 2), "sma200": round(s200, 2), "pct_vs_50d": round(v50, 1),
                 "range_3m": {"low": round(lo3, 2), "high": round(hi3, 2)},
-                "daily_swing_highs": [{"on": day(i), "price": round(p, 2)} for i, p in sh[-3:]],
-                "daily_swing_lows": [{"on": day(i), "price": round(p, 2)} for i, p in sl[-3:]]}
+                "daily_swing_highs": [mark(sh, ch, i, p) for i, p in sh[-3:]],
+                "daily_swing_lows": [mark(sl, cl, i, p) for i, p in sl[-3:]]}
     kw = {"as_of": last, "close": c, "evidence": ev, "verify": technical_facts(closes, sh, sl, s50, s200)}
 
     # 1 — daily downtrend
