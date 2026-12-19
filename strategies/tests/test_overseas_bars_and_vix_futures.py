@@ -33,12 +33,12 @@ def test_an_fx_bad_tick_is_dropped_and_a_real_move_is_kept():
 
 def test_usd_return_divides_by_the_dollar_rate_and_the_basket_uses_who_traded():
     d = pd.to_datetime(["2020-01-02", "2020-01-03", "2020-01-06"])
-    fake = {"000660.KS": _raw(d, [100.0, 110.0, 110.0]), "KRW=X": _raw(d, [1000.0, 1100.0, 1100.0]),
+    fake = {"000660.KS": _raw(d, [100.0, 105.0, 105.0]), "KRW=X": _raw(d, [1000.0, 1050.0, 1050.0]),
             "8035.T": _raw(d[[0, 2]], [200.0, 220.0]), "JPY=X": _raw(d, [100.0, 100.0, 100.0])}
     df, meta = OB.build(fetch=lambda t: fake.get(t), now=datetime(2026, 12, 19, tzinfo=timezone.utc))
     assert "SAMSUNG" in meta["missing"] and meta["coverage"]["SKHYNIX"][2] == 3
     r = OB.usd_returns(df)
-    assert r.loc["2020-01-03", "SKHYNIX"] == pytest.approx(0.0)      # +10% in won, won −10%
+    assert r.loc["2020-01-03", "SKHYNIX"] == pytest.approx(0.0)      # +5% in won, the won 5% weaker
     b = OB.asia_basket(df)
     assert b.loc["2020-01-03"] == pytest.approx(0.0)                 # only Hynix traded
     assert b.loc["2020-01-06"] == pytest.approx((0.0 + 0.10) / 2)    # Hynix flat, Tokyo Electron +10%
