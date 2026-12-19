@@ -141,11 +141,14 @@ def test_step_7_neither_setup_is_wait_no_setup():
     assert v["step"] in ("7 no setup", "6 extended") and v["verdict"] == D.WAIT
 
 
-def test_only_buys_and_waits_with_a_trigger_are_logged_and_only_from_the_start_date():
+def test_buys_nos_and_waits_with_a_trigger_are_logged_and_only_from_the_start_date():
     buy = run(pullback())
     rows = D.log_rows([{**buy, "as_of": "2026-12-21"}, {**buy, "as_of": "2026-12-18"},
-                       {**buy, "as_of": "2026-12-21", "verdict": D.NO}])
-    assert len(rows) == 1 and rows[0]["strategy"] == "desk_verdict" and rows[0]["signalDate"] == "2026-12-21"
+                       {**buy, "as_of": "2026-12-21", "verdict": D.NO},                 # amendment 5: a NO is graded too
+                       {**buy, "as_of": "2026-12-21", "verdict": D.WAIT, "level": None},
+                       {**buy, "as_of": "2026-12-21", "verdict": D.UNKNOWN}])
+    assert [json.loads(r["detail"])["verdict"] for r in rows] == [D.BUY, D.NO]
+    assert rows[0]["strategy"] == "desk_verdict" and rows[0]["signalDate"] == "2026-12-21"
     assert json.loads(rows[0]["detail"])["verdict"] == D.BUY and rows[0]["spot"] == buy["close"]
 
 
@@ -309,3 +312,24 @@ def test_a_high_over_the_last_swing_high_is_the_latest_swing_high():
     highs = [1, 2, 3, 4, 3, 2, 1, 2, 5, 4.5]
     assert D.with_break(D.swings(highs, 3, high=True), highs, high=True) == [(3, 4), (8, 5)]
     assert D.with_break([], highs, high=True) == []
+
+
+# ── amendment 5: the NO side is graded; reward against risk is a fact ────────
+
+def test_a_no_is_logged_and_graded_and_the_downtrend_no_is_reported_on_its_own():
+    import json
+    rows = [{"symbol": "DWN", "verdict": D.NO, "step": "1 daily downtrend", "as_of": "2026-12-21", "close": 10.0, "level": None,
+             "level_kind": None, "stop": None, "targets": [], "reason": "daily downtrend"},
+            {"symbol": "ERN", "verdict": D.NO, "step": "3 earnings", "as_of": "2026-12-21", "close": 10.0, "level": None,
+             "level_kind": None, "stop": None, "targets": [], "reason": "earnings"},
+            {"symbol": "OLD", "verdict": D.NO, "step": "1 daily downtrend", "as_of": "2026-12-18", "close": 10.0, "level": None,
+             "level_kind": None, "stop": None, "targets": [], "reason": "before the record starts"}]
+    logged = D.log_rows(rows)
+    assert [r["symbol"] for r in logged] == ["DWN", "ERN"]
+    assert json.loads(logged[0]["detail"])["step"] == "1 daily downtrend"
+    days = [f"2026-12-{d:02d}" for d in range(21, 32)]
+    px = {d: 10.0 + i for i, d in enumerate(days)}
+    g = D.grade(logged, {"DWN": px, "ERN": px}, {d: 100.0 for d in days})
+    assert g["no"]["logged"] == 2 and g["no_daily_downtrend"]["logged"] == 1
+    assert g["no"]["sessions_5"]["graded"] == 2 and g["no"]["sessions_5"]["mean_vs_spy_pts"] == 50.0
+    assert g["buy"]["logged"] == 0 and "review" in g

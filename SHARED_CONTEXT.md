@@ -2928,3 +2928,12 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - Desk verdicts score only headlines since `news_since`, each sector fund once per run, six at a time.
 - **Effect once the key is in: step 5 of the desk verdicts starts deciding.** A headline the scorer marks material since the previous session gives WAIT "news-driven move". Expect more WAITs and fewer BUYs than today's list.
 - IBKR per-name news still answers 503 on the paper session (probed 19:03 UTC Sat); re-test in Monday's session before wiring it as a source. Portfolio headlines and the Briefing column do answer.
+
+## 2026-12-19 (Sat, night) — desk verdicts amendment 5, from two agent reviews of the 18 Dec list
+
+- **NO verdicts are logged and graded from 21 Dec** (5 and 20 sessions, vs SPY and the name's own average), as a whole and for "daily downtrend" on its own. The forward record now measures whether step 1 is right to refuse a name that would be an uptrend pullback at step 7.
+- **The paper book sells at the LAST target, not the first.** The first target is the 50-day just above an uptrend pullback: 1.4% above the entry against a stop 11% below on one 18 Dec BUY. Stop and session 20 unchanged.
+- Reward against risk for each target is a fact on every BUY row; the name's 5-session move against its sector fund is a verify column.
+- A second run on the same close rebuilds that night's paper entries from the rows; earlier nights are never rebuilt.
+- **Checked and not a fault:** "readiness says all 234 current while F, GM, KMI, SMCI stop on 9 Nov". Those names are on the owner's verdict lists stored on 19 Dec and were outside the harvest until #650 added the lists to its scope the same day. Friday's harvest predates that. First harvest that covers them: Monday 21 Dec night. EMB has never been stored. **Verify on Tuesday that all five have bars.**
+- Reviewers' points left for the owner: step 1 before step 7 (AAPL would be a BUY at step 7); a BUY the session after an earnings report (the check looks forward only); the rotation engine is in cash (SPY below its 200-day) while this list gives BUYs; the 3× credit spread exit from the 5 Dec exit study still awaits approval.
