@@ -371,6 +371,8 @@ public class FlexSummaryRowsOnlyTest
     {
         Assert.True(IBKRFlexClient.IsTokenRefusal("1012"));
         Assert.True(IBKRFlexClient.IsTokenRefusal("1025"));
+        Assert.True(IBKRFlexClient.IsTokenRefusal("1015"));
+        Assert.Contains("aws-restart-api", IBKRFlexClient.DescribeError("1015", "Token is invalid."));
         Assert.False(IBKRFlexClient.IsTokenRefusal("1018"));
         Assert.False(IBKRFlexClient.IsTokenRefusal("1019"));
         Assert.False(IBKRFlexClient.IsTokenRefusal(null));
