@@ -120,3 +120,23 @@ def test_the_module_has_no_broker_import_and_a_scoreboard_names_a_failed_book():
     assert not any(("paper" in m or "broker" in m or "oms" in m or "requests" in m) for m in names), names
     rows = B.scoreboard({"errors": {"daily": "RuntimeError: SPY has no daily bars"}})
     assert rows == [{"book": "daily", "name": "daily", "n": None, "verdict": "NOT COMPUTED — RuntimeError: SPY has no daily bars"}]
+
+
+def test_the_record_can_always_be_published_a_numpy_number_never_reaches_it(monkeypatch):
+    """17 and 18 Dec 2026: `sessions_held` was a numpy int, the publish raised,
+    and the order lane that reads this record bought nothing."""
+    import json
+
+    import numpy as np
+
+    from tradepro_strategies import shadow_books as B
+    monkeypatch.setattr(B, "daily_books", lambda s: {"n": np.int64(3), "avg": np.float64(1.5), "ok": np.bool_(True)})
+    monkeypatch.setattr(B, "rotation_defensive", lambda: {"x": object()})          # cannot be published at all
+    monkeypatch.setattr(B, "intraday_gate", lambda: {})
+    monkeypatch.setattr(B, "relative_drop", lambda s: {"open": [{"sessions_held": np.int64(2)}]})
+    monkeypatch.setattr(B, "scoreboard", lambda out: [])
+    art = B.build()
+    json.dumps(art, allow_nan=False)                                               # what the publish does
+    assert art["daily"] == {"n": 3, "avg": 1.5, "ok": True}
+    assert art["relative_drop"]["open"][0]["sessions_held"] == 2
+    assert "rotation_defensive" in art["errors"] and "rotation_defensive" not in art

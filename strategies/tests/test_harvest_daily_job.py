@@ -73,7 +73,23 @@ def _wire(monkeypatch, harvest_rc: int):
     monkeypatch.setattr(HD, "scope", lambda: ["SPY"])
     from tradepro_strategies.cli import push_to_api
     monkeypatch.setattr(push_to_api, "load_credentials", lambda: ("http://api.test", "t"))
+    from tradepro_strategies import run_log
+    LOGGED.clear()
+    monkeypatch.setattr(run_log, "log_run", lambda *a, **kw: LOGGED.append((a, kw)))
     return calls
+
+
+LOGGED: list = []
+
+
+def test_a_follow_up_that_fails_is_named_on_the_run_log(monkeypatch, capsys):
+    """17–18 Dec 2026: shadow books crashed two nights and only stdout knew."""
+    _wire(monkeypatch, harvest_rc=0)
+    from tradepro_strategies.cli import harvest_5m
+    monkeypatch.setattr(harvest_5m, "_run_cli", lambda name, module, argv: 1 if name == "tradepro-shadow-books" else 0)
+    assert HD.main(["--no-email"]) == 1
+    (args, kw), = LOGGED
+    assert args[:3] == ("harvest-daily", "follow-ups", "fail") and "tradepro-shadow-books" in kw["summary"]
 
 
 def test_a_failed_harvest_stops_the_chain(monkeypatch, capsys):
@@ -91,6 +107,7 @@ def test_a_good_harvest_runs_every_follow_up(monkeypatch, capsys):
                      "tradepro-trade-fit-scan", "tradepro-bar-cache-reconvention", "tradepro-bar-cache-seam-check",
                      "tradepro-harvest-overseas", "tradepro-panel-snapshot"]
     assert "all steps ok" in capsys.readouterr().out
+    assert LOGGED[0][0][:3] == ("harvest-daily", "follow-ups", "ok")
 
 
 def test_an_empty_scope_is_fatal(monkeypatch, capsys):

@@ -157,6 +157,15 @@ def main(argv: list[str] | None = None) -> int:
     bad = {k: v for k, v in results.items() if v}
     print(f"harvest_daily: {len(syms)} symbols harvested · "
           + (f"FAILED steps {bad}" if bad else "all steps ok"))
+    # ON THE RECORD, not only in the task log. Shadow books crashed on 17 and
+    # 18 Dec 2026 and the only trace was this process's stdout: the order lane
+    # that reads its record bought nothing and nobody was told why.
+    try:
+        from ..run_log import log_run
+        log_run("harvest-daily", "follow-ups", "fail" if bad else "ok",
+                summary=(f"FAILED: {', '.join(sorted(bad))}" if bad else f"all {len(results)} steps ok"))
+    except Exception:  # noqa: BLE001 — the log is extra; the exit code still says it
+        pass
     return 1 if bad else 0
 
 
