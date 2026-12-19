@@ -68,6 +68,32 @@ WEEKDAY_ONLY_BOARDS = {"momentum_rotation", "relative-drop-orders", "swing-playb
                        "desk-verdict-orders"}
 LANE_WINDOW_NY = ((9, 0), (16, 45))
 
+# When a board's lane was added. A board that has never been published is not
+# a fault until its lane has had a run window: on Saturday 19 Dec 2026 three
+# lanes added that day read "could not be read (HTTP 404)" two days before
+# their first tick. Once the lane's window has passed with nothing published,
+# the same 404 is BROKEN.
+BOARD_ADDED_UTC = {
+    "swing-playbook-orders": "2026-12-19T12:00:00Z",
+    "swing-playbook-trend-orders": "2026-12-19T12:00:00Z",
+    "desk-verdict-orders": "2026-12-19T12:00:00Z",
+}
+
+
+def _never_published(label: str, human: str, max_h: float, now=None) -> "Check | None":
+    """The row for a board that answers 404, when we know when its lane was added."""
+    added = BOARD_ADDED_UTC.get(label)
+    if not added:
+        return None
+    due = _lane_hours_since(added, now=now) if now is not None else _lane_hours_since(added)
+    day = dt.datetime.fromisoformat(added.replace("Z", "+00:00"))
+    if due is not None and due <= max_h:
+        return Check(f"Board · {human}", OK,
+                     f"nothing published yet — lane added {day:%d %b}, its first run is the next weekday open")
+    return Check(f"Board · {human}", BROKEN,
+                 f"never published — lane added {day:%d %b} and {due:.0f}h of its weekday run window have passed",
+                 "the order tick for this lane is not running")
+
 
 def _lane_hours_since(iso: str | None, now=None) -> float | None:
     """Hours of the lane's own run window (weekdays, New York) since `iso`."""
@@ -651,8 +677,9 @@ def check_boards(base: str, token: str | None) -> list[Check]:
         try:
             d = _get(base, token, f"/api/today-setups/{label}/latest")
         except Exception as exc:  # noqa: BLE001
-            out.append(Check(f"Board · {human}", UNKNOWN,
-                             f"could not be read ({str(exc)[:50]})"))
+            first = _never_published(label, human, max_h) if "404" in str(exc) else None
+            out.append(first or Check(f"Board · {human}", UNKNOWN,
+                                      f"could not be read ({str(exc)[:50]})"))
             continue
         age = _hours_since(d.get("asOfUtc"))
         if label in WEEKDAY_ONLY_BOARDS and age is not None:
