@@ -1,0 +1,421 @@
+{
+ "study": "MARKET_DIP_TIMING_V1",
+ "gates_file": "strategies/MARKET_DIP_TIMING_V1.md",
+ "verdict": "FAIL",
+ "passed": 1,
+ "of": 5,
+ "gates": [
+  {
+   "id": "M1",
+   "test": "at least 20 separate weak-market buy days",
+   "result": "52 buy days",
+   "pass": true
+  },
+  {
+   "id": "M2",
+   "test": "mean outcome per unit above 0, t at least 2.0",
+   "result": "-5.25%, t -0.21",
+   "pass": false
+  },
+  {
+   "id": "M3",
+   "test": "mean above 0 in both halves",
+   "result": "-4.54% / -5.97%",
+   "pass": false
+  },
+  {
+   "id": "M4",
+   "test": "no single buy day above 40% of the summed gain",
+   "result": "summed gain is not positive",
+   "pass": false
+  },
+  {
+   "id": "M5",
+   "test": "waiting ends with more than buying now",
+   "result": "-4.39% against buying now",
+   "pass": false
+  }
+ ],
+ "period": {
+  "from": "2007-01-01",
+  "to": "2026-12-18",
+  "years": 20.0
+ },
+ "basket": {
+  "names": [
+   "AAPL",
+   "XOM",
+   "PG",
+   "ACN",
+   "MSFT",
+   "JNJ",
+   "KO",
+   "WMT",
+   "COST",
+   "JPM",
+   "CVX",
+   "HD",
+   "V",
+   "MA",
+   "MRK"
+  ],
+  "total_return_pct_a_year": 16.3
+ },
+ "graded": {
+  "all": {
+   "units": 240,
+   "buy_days": 52,
+   "mean_gain_pct": -5.25,
+   "t_by_buy_day": -0.21,
+   "units_better_by_waiting_pct": 34,
+   "median_wait_sessions": 99.0,
+   "longest_wait_sessions": 490,
+   "never_bought_pct": 0.0,
+   "end_value_wait_vs_now_pct": -4.39
+  },
+  "first_half": {
+   "units": 120,
+   "buy_days": 29,
+   "mean_gain_pct": -4.54,
+   "t_by_buy_day": -0.23,
+   "units_better_by_waiting_pct": 41,
+   "median_wait_sessions": 86.0,
+   "longest_wait_sessions": 490,
+   "never_bought_pct": 0.0,
+   "end_value_wait_vs_now_pct": -3.99
+  },
+  "second_half": {
+   "units": 120,
+   "buy_days": 24,
+   "mean_gain_pct": -5.97,
+   "t_by_buy_day": -0.63,
+   "units_better_by_waiting_pct": 28,
+   "median_wait_sessions": 111.5,
+   "longest_wait_sessions": 435,
+   "never_bought_pct": 0.0,
+   "end_value_wait_vs_now_pct": -6.36
+  },
+  "buy_days": [
+   {
+    "day": "2007-08-03",
+    "units": 8,
+    "mean_gain_pct": -3.19
+   },
+   {
+    "day": "2007-11-12",
+    "units": 3,
+    "mean_gain_pct": 0.52
+   },
+   {
+    "day": "2008-01-08",
+    "units": 2,
+    "mean_gain_pct": 2.69
+   },
+   {
+    "day": "2008-02-05",
+    "units": 1,
+    "mean_gain_pct": 4.03
+   },
+   {
+    "day": "2008-03-07",
+    "units": 1,
+    "mean_gain_pct": 1.9
+   },
+   {
+    "day": "2008-06-24",
+    "units": 3,
+    "mean_gain_pct": 2.5
+   },
+   {
+    "day": "2008-07-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2008-09-15",
+    "units": 2,
+    "mean_gain_pct": 1.91
+   },
+   {
+    "day": "2008-10-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2008-11-03",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2008-12-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2009-01-20",
+    "units": 1,
+    "mean_gain_pct": 15.01
+   },
+   {
+    "day": "2009-02-17",
+    "units": 1,
+    "mean_gain_pct": 1.33
+   },
+   {
+    "day": "2009-03-02",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2010-05-07",
+    "units": 14,
+    "mean_gain_pct": -8.19
+   },
+   {
+    "day": "2010-06-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2010-07-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2011-08-04",
+    "units": 13,
+    "mean_gain_pct": -4.08
+   },
+   {
+    "day": "2011-09-02",
+    "units": 1,
+    "mean_gain_pct": 2.06
+   },
+   {
+    "day": "2011-10-03",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2012-05-17",
+    "units": 7,
+    "mean_gain_pct": -1.76
+   },
+   {
+    "day": "2012-06-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2012-11-14",
+    "units": 5,
+    "mean_gain_pct": 1.17
+   },
+   {
+    "day": "2014-10-15",
+    "units": 23,
+    "mean_gain_pct": -9.31
+   },
+   {
+    "day": "2015-08-21",
+    "units": 10,
+    "mean_gain_pct": 5.24
+   },
+   {
+    "day": "2015-09-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2016-01-07",
+    "units": 4,
+    "mean_gain_pct": 2.12
+   },
+   {
+    "day": "2016-02-02",
+    "units": 1,
+    "mean_gain_pct": 2.02
+   },
+   {
+    "day": "2018-02-08",
+    "units": 24,
+    "mean_gain_pct": -13.81
+   },
+   {
+    "day": "2018-03-23",
+    "units": 1,
+    "mean_gain_pct": 3.24
+   },
+   {
+    "day": "2018-04-02",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2018-10-11",
+    "units": 6,
+    "mean_gain_pct": -1.22
+   },
+   {
+    "day": "2018-11-20",
+    "units": 1,
+    "mean_gain_pct": 2.71
+   },
+   {
+    "day": "2018-12-17",
+    "units": 1,
+    "mean_gain_pct": 8.83
+   },
+   {
+    "day": "2019-01-02",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2020-02-27",
+    "units": 13,
+    "mean_gain_pct": -2.69
+   },
+   {
+    "day": "2020-03-02",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2020-04-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2022-01-21",
+    "units": 21,
+    "mean_gain_pct": -16.64
+   },
+   {
+    "day": "2022-02-18",
+    "units": 1,
+    "mean_gain_pct": 3.14
+   },
+   {
+    "day": "2022-03-01",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2022-04-26",
+    "units": 1,
+    "mean_gain_pct": 3.78
+   },
+   {
+    "day": "2022-05-02",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2022-06-10",
+    "units": 1,
+    "mean_gain_pct": 3.65
+   },
+   {
+    "day": "2022-09-21",
+    "units": 3,
+    "mean_gain_pct": 4.23
+   },
+   {
+    "day": "2022-10-03",
+    "units": 1,
+    "mean_gain_pct": 0.0
+   },
+   {
+    "day": "2023-10-26",
+    "units": 12,
+    "mean_gain_pct": -0.78
+   },
+   {
+    "day": "2025-03-10",
+    "units": 17,
+    "mean_gain_pct": -8.6
+   },
+   {
+    "day": "2025-04-03",
+    "units": 1,
+    "mean_gain_pct": 2.48
+   },
+   {
+    "day": "2026-03-20",
+    "units": 11,
+    "mean_gain_pct": -3.47
+   },
+   {
+    "day": "2026-11-19",
+    "units": 8,
+    "mean_gain_pct": -9.67
+   },
+   {
+    "day": "2026-12-10",
+    "units": 1,
+    "mean_gain_pct": 1.33
+   }
+  ]
+ },
+ "reported": {
+  "depth_3pct": {
+   "units": 240,
+   "buy_days": 81,
+   "mean_gain_pct": -2.28,
+   "t_by_buy_day": -0.15,
+   "units_better_by_waiting_pct": 39,
+   "median_wait_sessions": 44.5,
+   "longest_wait_sessions": 404,
+   "never_bought_pct": 0.0,
+   "end_value_wait_vs_now_pct": -1.29
+  },
+  "depth_8pct": {
+   "units": 240,
+   "buy_days": 25,
+   "mean_gain_pct": -9.47,
+   "t_by_buy_day": -0.71,
+   "units_better_by_waiting_pct": 30,
+   "median_wait_sessions": 211.5,
+   "longest_wait_sessions": 999,
+   "never_bought_pct": 0.4,
+   "end_value_wait_vs_now_pct": -7.99
+  },
+  "spy_below_200d": {
+   "units": 240,
+   "buy_days": 84,
+   "mean_gain_pct": -4.0,
+   "t_by_buy_day": -0.71,
+   "units_better_by_waiting_pct": 29,
+   "median_wait_sessions": 64.0,
+   "longest_wait_sessions": 467,
+   "never_bought_pct": 0.0,
+   "end_value_wait_vs_now_pct": -2.84
+  },
+  "wait_at_most_6_months": {
+   "units": 240,
+   "buy_days": 155,
+   "mean_gain_pct": -3.78,
+   "t_by_buy_day": -11.63,
+   "units_better_by_waiting_pct": 32,
+   "median_wait_sessions": 99.0,
+   "longest_wait_sessions": 129,
+   "never_bought_pct": 0.0,
+   "end_value_wait_vs_now_pct": -3.48
+  },
+  "half_now_half_on_weakness": {
+   "units": 240,
+   "buy_days": 52,
+   "mean_gain_pct": -2.63,
+   "t_by_buy_day": -0.21,
+   "units_better_by_waiting_pct": 34,
+   "median_wait_sessions": 99.0,
+   "longest_wait_sessions": 490,
+   "never_bought_pct": 0.0,
+   "end_value_wait_vs_now_pct": -2.2
+  },
+  "mean_wait_years": 0.52,
+  "cash_yield_pct_a_year_to_break_even": 10.0
+ },
+ "cash_while_waiting": "earns nothing"
+}

@@ -2874,3 +2874,13 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - Leads only: a fall of 15% or more (+2.6 pts vs all members, t 1.59, 497 entries); a deep fall in a name still above its 200-day (+0.6, t 1.27); SPY below its 200-day (+0.9 vs own, t 2.79).
 - Limit: 33% of 2008 member-days and 5% of 2024's have no price (dead names), which flatters a buy-the-fall rule.
 - **Reading for candidate finding (my interpretation, not a ruling):** stock-level entry rules have now failed in both directions (pullback signal, deep fall). What moved returns was the market's state on the day. A candidate list should pick names; a separate market-state read should say when.
+
+## 2026-12-19 (Sat, night) — MARKET_DIP_TIMING_V1: FAIL 1 of 5 — waiting for a weak market lost to buying now
+
+- Owner: "yes go on and we dont need to run it for whole universe of symbols but to names we are comfortable with". Gates d2280511, result `strategies/MARKET_DIP_TIMING_V1_RESULT.md`, harness `backtests/studies/market_dip_timing_v1.py`.
+- 15 trend-lane names, equal weight, dividends in, 240 monthly units of cash 2007–2026. "Wait" holds cash until SPY closes 5% or more below its 50-day.
+- **Waiting paid 5.25% more per unit; 34% of units bought cheaper; ends 4.39% behind buying now.** Median wait 99 sessions, longest 490. Both halves negative.
+- Every version was behind: 3% (−2.28%), 8% (−9.47%), SPY below its 200-day (−4.0%), 6-month cap (−3.78%), half now and half on weakness (−2.63%).
+- Fits with DEEP_PULLBACK_V1: a weak-market day is a better day than average, but not worth holding cash for.
+- Limit: today's 15 names returned 16.3% a year, which makes waiting look worse than it would on weaker names.
+- Owner's views to test next: good names come back after a fall; names with an abnormal run-up take longer. Owner named TSLA, AAPL, GOOGL as names he is comfortable with.

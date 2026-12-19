@@ -2199,6 +2199,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "market_dip_timing_v1",
+   "date": "2026-12-19",
+   "title": "Wait for market weakness or buy now, in the comfortable names",
+   "gatesFile": "strategies/MARKET_DIP_TIMING_V1.md",
+   "gatesCommit": "d2280511",
+   "resultFile": "strategies/MARKET_DIP_TIMING_V1_RESULT.md",
+   "question": "With cash to add each month to 15 comfortable names, does waiting for SPY to be 5% below its 50-day beat buying now?",
+   "prediction": "DEEP_PULLBACK_V1 showed weak-market days are better days to buy; the cost of waiting in cash was not yet counted.",
+   "headline": "240 monthly units 2007-2026: waiting paid 5.25% more per unit (t -0.21), 34% of units better by waiting, ends 4.39% behind buying now",
+   "verdict": "FAIL",
+   "why": "The median wait was 99 sessions and the basket rose more while cash waited than the dip gave back. 3%, 8%, SPY below its 200-day, a 6-month cap and half-and-half were all behind too.",
+   "gates": [
+    {
+     "id": "M1",
+     "test": "at least 20 separate weak-market buy days",
+     "result": "52 buy days",
+     "pass": true
+    },
+    {
+     "id": "M2",
+     "test": "mean outcome per unit above 0, t at least 2.0",
+     "result": "-5.25%, t -0.21",
+     "pass": false
+    },
+    {
+     "id": "M3",
+     "test": "mean above 0 in both halves",
+     "result": "-4.54% / -5.97%",
+     "pass": false
+    },
+    {
+     "id": "M4",
+     "test": "no single buy day above 40% of the summed gain",
+     "result": "summed gain is not positive",
+     "pass": false
+    },
+    {
+     "id": "M5",
+     "test": "waiting ends with more than buying now",
+     "result": "-4.39% against buying now",
+     "pass": false
+    }
+   ]
   }
  ]
 }
