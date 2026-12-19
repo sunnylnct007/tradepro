@@ -24,7 +24,14 @@ set -euo pipefail
 
 API_BASE="${TRADEPRO_API_BASE:-https://tradepro.showsoldprice.com}"
 AUTH_USER="${TRADEPRO_AUTH_USER:-admin}"
-AUTH_PASS="${TRADEPRO_AUTH_PASS:-letmein123}"
+AUTH_PASS="${TRADEPRO_AUTH_PASS:-}"
+# No password lives in this repo. Unset, it is read from AWS Secrets Manager
+# (tradepro/desk-login) with your own AWS login.
+if [[ -z "$AUTH_PASS" ]]; then
+  AUTH_PASS="$(aws secretsmanager get-secret-value --region eu-west-2 --secret-id tradepro/desk-login \
+    --query SecretString --output text | python3 -c 'import json,sys; print(json.load(sys.stdin)["password"])')" \
+    || { echo "FAIL: set TRADEPRO_AUTH_PASS, or log in to AWS so tradepro/desk-login can be read" >&2; exit 1; }
+fi
 BEARER="${TRADEPRO_BEARER:-}"
 
 # Token resolution — prefer explicit env, fall back to ~/.tradepro/credentials

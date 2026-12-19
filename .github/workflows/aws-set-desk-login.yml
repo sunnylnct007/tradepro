@@ -1,0 +1,90 @@
+# ============================================================
+# Apply the desk's browser login (nginx basic auth) from AWS Secrets
+# Manager secret `tradepro/desk-login` ({"username","password"}).
+#
+# To change the password: edit the secret in AWS, then run this workflow.
+# The host reads the secret itself and writes /opt/tradepro/.htpasswd, so
+# the password never passes through GitHub or this repo. Until 19 Dec 2026
+# the password sat in clear text in two files of this public repo.
+# ============================================================
+
+name: aws-set-desk-login
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-west-2
+  AWS_ROLE_ARN: arn:aws:iam::108703420282:role/ccit-dev-energycosmos-deploy
+  INSTANCE_NAME_PREFIX: ccit-dev-tradepro-host
+
+jobs:
+  set-login:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4.1.0
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Find instance
+        id: find
+        run: |
+          ID=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=${INSTANCE_NAME_PREFIX}*" \
+                      "Name=instance-state-name,Values=running" \
+            --query 'Reservations[0].Instances[0].InstanceId' \
+            --output text)
+          echo "instance_id=$ID" >> "$GITHUB_OUTPUT"
+
+      - name: Write .htpasswd on the host from the secret
+        run: |
+          cat > /tmp/x.sh <<'SCRIPT_EOF'
+          set -euo pipefail
+          J=$(aws secretsmanager get-secret-value --region eu-west-2 --secret-id tradepro/desk-login --query SecretString --output text)
+          U=$(printf %s "$J" | jq -r .username)
+          H=$(printf %s "$J" | jq -r .password | openssl passwd -apr1 -stdin)
+          [ -n "$U" ] && [ "$U" != null ] && [ -n "$H" ]
+          printf '%s:%s\n' "$U" "$H" > /opt/tradepro/.htpasswd.new
+          chmod 644 /opt/tradepro/.htpasswd.new
+          # written in place, not renamed: the file is bind-mounted into nginx by inode
+          cat /opt/tradepro/.htpasswd.new > /opt/tradepro/.htpasswd
+          rm -f /opt/tradepro/.htpasswd.new
+          echo "wrote .htpasswd for user $U"
+          docker restart tradepro-frontend
+          sleep 5
+          C=$(docker exec tradepro-frontend wget -qO /dev/null --server-response http://localhost/ 2>&1 | awk '/HTTP\//{print $2}' | tail -1)
+          echo "the desk without a login answers: $C"
+          [ "$C" = 401 ]
+          SCRIPT_EOF
+          jq -n --arg s "$(cat /tmp/x.sh)" '{commands: [$s]}' > /tmp/params.json
+          CMD=$(aws ssm send-command \
+            --instance-ids "${{ steps.find.outputs.instance_id }}" \
+            --document-name AWS-RunShellScript \
+            --parameters file:///tmp/params.json \
+            --output text --query 'Command.CommandId')
+          for i in $(seq 1 40); do
+            S=$(aws ssm get-command-invocation \
+              --command-id "$CMD" \
+              --instance-id "${{ steps.find.outputs.instance_id }}" \
+              --query 'Status' --output text 2>/dev/null || echo Pending)
+            if [ "$S" = "Success" ] || [ "$S" = "Failed" ]; then
+              echo "status=$S"; break
+            fi
+            sleep 3
+          done
+          for W in StandardOutputContent StandardErrorContent; do
+            echo "--- $W ---"
+            aws ssm get-command-invocation \
+              --command-id "$CMD" \
+              --instance-id "${{ steps.find.outputs.instance_id }}" \
+              --query "$W" --output text | head -50
+          done
+          if [ "${S:-}" != "Success" ]; then
+            echo "FAIL: the host command ended with status=${S:-unknown}; the login was NOT changed or NOT verified"
+            exit 1
+          fi
