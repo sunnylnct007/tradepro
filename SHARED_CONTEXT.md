@@ -2758,3 +2758,12 @@ same PR (`_live_session`: "today" only describes the live session).
 * The excess sits on days when many names dip together (dates with 10+ entries: +1.43 pts; dates with 1–2: +0.31). A 3-position book takes 331 of 2,176 signals. Seen after the run: a lead, not a rule.
 * **Momentum pullback: FAIL, 0 of 3.** Excess −0.29 pts in trend sessions, worst trade −39.5%. Raw +0.86% a trade on members on the day against +1.82% on today's list: the earlier +1.42% was the survivor list.
 * The point-in-time cache holds no highs or lows; SPY for regime labels comes from the golden bar store. The live swing entry is `close < band` (strict).
+
+## 2026-12-19 (Sat, later) — sector washout grid: no configuration passes
+
+* **SECTOR_WASHOUT_V1** (owner spec; gates 612d789a; discovery committed d742b74b before the hold-out was read; `strategies/SECTOR_WASHOUT_V1_RESULT.md`; register `sector_washout_v1`). 2,520 configurations on 2008–2018, 13 carried, graded on 2019 → 2 Dec 2026. **0 of 13 pass. Nothing is built.**
+* Closest: buying the members that dipped after a 5% sector fall in 10 days (≥ 3 members dipping, SPY above its 200-day): hold-out excess +1.57 pts a trade, t 2.61, 108 trades; 4 of 6 gates (2021 is 45.8% of the profit; p 0.0045 against 0.0038).
+* The sector fund itself: about +1.0 pts, t ≤ 1.4. A fall in the fund with no breadth test was negative in the hold-out. Fund below its 200-day: −0.25 pts (t −2.1).
+* Modelled puts and put spreads: discovery t of 10–16 came from the 50% profit-take hiding the tail; the hold-out gave −0.9 to +1.6 with losses of 20–33% of the strike.
+* **Data facts:** the bar store's copy of the sector funds on the Mac mixes dividend-adjusted and raw rows (XLU: false one-day moves up to 2.8% in 2025); the study took fund bars from Yahoo. The DoltHub QQQ file has no rows; real quotes are held for SPY and XLK only. XLK option bid/ask is a median 32% of the mid.
+* 2019–2026 is now a used hold-out for this idea. Only a forward record would be a clean test.
