@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+import numpy as np
 import pandas as pd
 
 log = logging.getLogger("tradepro.overseas_bars")
@@ -35,10 +36,11 @@ log = logging.getLogger("tradepro.overseas_bars")
 DIRNAME = "_snapshots"
 NAME = "overseas_daily"
 VERSION = 1
-SOURCE = "yahoo"
+SOURCE = "yfinance"
 START = "2006-01-01"
 
 #: name -> (yahoo ticker, group, currency, approximate close in UTC)
+#: The session date is the exchange's own local date (TZ below, by ticker suffix).
 SERIES: dict[str, tuple[str, str, str, str]] = {
     "SKHYNIX":   ("000660.KS", "asia_semi", "KRW", "06:30"),
     "SAMSUNG":   ("005930.KS", "asia_semi", "KRW", "06:30"),
@@ -60,6 +62,18 @@ SERIES: dict[str, tuple[str, str, str, str]] = {
     "VIX3M":     ("^VIX3M",    "vol_index", "USD", ""),
     "VIX9D":     ("^VIX9D",    "vol_index", "USD", ""),
 }
+TZ = {".KS": "Asia/Seoul", "^KS11": "Asia/Seoul", ".TW": "Asia/Taipei", "^TWII": "Asia/Taipei",
+      ".T": "Asia/Tokyo", "^N225": "Asia/Tokyo", ".AS": "Europe/Amsterdam", "^STOXX": "Europe/Berlin",
+      "=X": "UTC", "=F": "America/New_York", "^VIX": "America/New_York"}
+
+
+def tz_of(ticker: str) -> str:
+    for k, v in TZ.items():
+        if ticker == k or ticker.endswith(k) or ticker.startswith(k):
+            return v
+    return "UTC"
+
+
 ASIA_BASKET = ("SKHYNIX", "SAMSUNG", "TSMC_TW", "TOKYO_ELECTRON", "ADVANTEST")
 FX_OF = {"KRW": "USDKRW", "TWD": "USDTWD", "JPY": "USDJPY", "EUR": "EURUSD"}
 #: An FX print this far from the median of the five sessions around it is a
@@ -71,9 +85,19 @@ COLUMNS = ["session_date", "name", "ticker", "group", "currency", "open", "high"
 
 
 def _yahoo(ticker: str) -> Optional[pd.DataFrame]:
-    import yfinance as yf
-    df = yf.Ticker(ticker).history(start=START, interval="1d", auto_adjust=False, actions=False)
-    return None if df is None or df.empty else df
+    """Through the store's own Yahoo provider (rows labelled `yfinance`, raw
+    close, adj_factor = adjusted close / close) — the one place in the code
+    that talks to Yahoo for bars. Indexed by the exchange's local date."""
+    from datetime import timedelta
+    from .bar_cache.providers.yfinance_provider import YFinanceProvider
+    df, _ = YFinanceProvider().fetch(ticker, "index_us", "1d", datetime(int(START[:4]), 1, 1, tzinfo=timezone.utc),
+                                     datetime.now(timezone.utc) + timedelta(days=1))
+    if df is None or df.empty:
+        return None
+    df = df.copy()
+    idx = df.index.tz_convert(tz_of(ticker)) if df.index.tz is not None else df.index
+    df.index = pd.to_datetime([str(i)[:10] for i in idx])
+    return df
 
 
 def clean(raw: pd.DataFrame, name: str) -> pd.DataFrame:
@@ -83,21 +107,26 @@ def clean(raw: pd.DataFrame, name: str) -> pd.DataFrame:
     df = raw.copy()
     df.index = pd.to_datetime([str(i)[:10] for i in df.index])
     df = df[~df.index.duplicated(keep="last")].sort_index()
-    close = pd.to_numeric(df["Close"], errors="coerce")
+    df.columns = [str(c).lower() for c in df.columns]
+    close = pd.to_numeric(df["close"], errors="coerce")
     df = df[(close > 0) & close.notna()]
     if group == "fx":
-        c = pd.to_numeric(df["Close"], errors="coerce")
+        c = pd.to_numeric(df["close"], errors="coerce")
         med = c.rolling(5, center=True, min_periods=3).median()
         df = df[~((c / med - 1).abs() > FX_SPIKE)]
-    adj = pd.to_numeric(df["Adj Close"], errors="coerce") if "Adj Close" in df.columns else df["Close"]
+    c = pd.to_numeric(df["close"], errors="coerce").to_numpy(float)
+    if "adj close" in df.columns:
+        adj = pd.to_numeric(df["adj close"], errors="coerce").fillna(df["close"]).to_numpy(float)
+    else:
+        f = pd.to_numeric(df["adj_factor"], errors="coerce").fillna(1.0).to_numpy(float) if "adj_factor" in df.columns else 1.0
+        adj = c * f
     out = pd.DataFrame({
         "session_date": df.index, "name": name, "ticker": ticker, "group": group, "currency": ccy,
-        "open": pd.to_numeric(df["Open"], errors="coerce").to_numpy(float),
-        "high": pd.to_numeric(df["High"], errors="coerce").to_numpy(float),
-        "low": pd.to_numeric(df["Low"], errors="coerce").to_numpy(float),
-        "close": pd.to_numeric(df["Close"], errors="coerce").to_numpy(float),
-        "adj_close": adj.fillna(df["Close"]).to_numpy(float),
-        "volume": pd.to_numeric(df.get("Volume", 0), errors="coerce").to_numpy(float),
+        "open": pd.to_numeric(df["open"], errors="coerce").to_numpy(float),
+        "high": pd.to_numeric(df["high"], errors="coerce").to_numpy(float),
+        "low": pd.to_numeric(df["low"], errors="coerce").to_numpy(float),
+        "close": c, "adj_close": adj,
+        "volume": pd.to_numeric(df["volume"], errors="coerce").to_numpy(float) if "volume" in df.columns else np.nan,
         "source": SOURCE,
     })
     return out.reset_index(drop=True)[COLUMNS]

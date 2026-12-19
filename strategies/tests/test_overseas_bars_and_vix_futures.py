@@ -20,7 +20,7 @@ def _raw(dates, closes):
 def test_a_zero_close_row_is_dropped():
     out = OB.clean(_raw(["2025-12-17", "2025-12-18", "2025-12-19"], [100.0, 0.0, 102.0]), "SKHYNIX")
     assert list(out["session_date"].dt.strftime("%Y-%m-%d")) == ["2025-12-17", "2025-12-19"]
-    assert set(out["source"]) == {"yahoo"} and set(out["currency"]) == {"KRW"}
+    assert set(out["source"]) == {"yfinance"} and set(out["currency"]) == {"KRW"}
 
 
 def test_an_fx_bad_tick_is_dropped_and_a_real_move_is_kept():
@@ -51,7 +51,7 @@ def test_the_file_round_trips_beside_the_store(tmp_path: Path):
     out = OB.write(df, meta, store=store)
     assert out["shared_store"] is False and out["series"] == 1
     back, label = OB.read(store=store)
-    assert len(back) == 2 and label["source"] == "yahoo"
+    assert len(back) == 2 and label["source"] == "yfinance"
 
 
 def test_an_empty_harvest_refuses_to_write():

@@ -147,14 +147,17 @@ and review files `strategies/SECTOR_WASHOUT_FORWARD_V1_REVIEW_15.md` and
    run (`/api/universes/sp500`, refreshed from the public constituents list),
    mapped to funds by GICS sector; SMH = the fixed 19 names, counted only
    while they are members. A recorded basket's names are never re-chosen.
-6. **Prices.** Funds and SPY: the golden bar store. Members: only 123 of the
-   503 members are in the nightly harvest, so member closes and volumes come
-   from one labelled Yahoo file rebuilt each night beside the store
-   (`_snapshots/sp500_members_daily.parquet`, closes adjusted for splits
-   only — the convention of the cache the study ran on). Every artifact names
-   both sources and lists members it had no bars for. If the member file does
-   not reach the session being evaluated, nothing is published and the run
-   fails.
+6. **Prices** (revised 19 Dec 2026, before the first publish: the first
+   draft read members from a separate Yahoo file, which the one-golden-store
+   ruling in `docs/DATA_ARCHITECTURE.md` does not allow). Every price is read
+   from the golden bar store. Only 123 of the 503 members are in the main
+   nightly harvest, so before the rule is evaluated the store's own harvester
+   brings the others to the session in a members' tree (`us_equity`; IBKR
+   first, a labelled fallback after it; three years on first sight, ten days
+   after). Closes are adjusted for splits only — the convention of the cache
+   the study ran on. The artifact counts the providers used and lists members
+   with no bar for the session. If fewer than 90% of mapped members have a
+   bar for the session, nothing is published and the run fails.
 7. **A trigger is withheld** when the fund has a price join flagged in its
    last 10 sessions (`bar_cache_seam_check.recent_join_flag`): the artifact
    says so and the sector stays untriggered that day.

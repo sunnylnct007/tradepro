@@ -186,3 +186,39 @@ def test_the_thirty_basket_gates_use_the_fixed_bars():
     g = F.grade(closed)
     assert g["graded"] and set(g["gates"]) == {"F1", "F2", "F3", "F4", "F5"}
     assert g["gates"]["F5"]["interval_pts"] == [-1.45, 4.08] and g["gates"]["F2"]["pass"] and g["gates"]["F3"]["pass"]
+
+
+def test_members_are_brought_to_the_session_by_the_stores_harvester_and_nothing_else(monkeypatch):
+    monkeypatch.setattr(F, "SEED_MIN_BARS", 100)
+    session = str(CAL[T])[:10]
+    full = pd.DataFrame({"close": 1.0, "volume": 1.0, "source": "ibkr_web"}, index=CAL[:T + 1])
+    tree = {("us_etf", "HARV"): full,                              # in the main harvest, current
+            ("us_equity", "STALE"): full.iloc[:-1],                # held, one session behind
+            }                                                      # "NEW" is nowhere yet
+    calls = []
+
+    def loader(sym, asset_class="us_etf", fetched_by=""):
+        return tree.get((asset_class, sym))
+
+    def harvest(argv):
+        calls.append(argv)
+        for s in argv[argv.index("--symbols") + 1].split(","):
+            tree[("us_equity", s)] = full
+        return 0
+
+    got = F.ensure_member_bars(["HARV", "STALE", "NEW"], session, loader=loader, harvest=harvest)
+    assert got["note"]["seeded"] == 1 and got["note"]["refreshed"] == 1
+    seed, refresh = calls
+    assert seed[seed.index("--symbols") + 1] == "NEW" and refresh[refresh.index("--symbols") + 1] == "STALE"
+    assert all(a[a.index("--asset") + 1] == "us_equity" and "--allow-partial" in a for a in calls)
+    assert all(str(d.index[-1])[:10] == session for d in got["frames"].values())
+    mb, sources = F.member_frame(got["frames"])
+    assert set(mb["symbol"]) == {"HARV", "STALE", "NEW"} and sources == {"ibkr_web": 3}
+
+
+def test_a_member_the_harvest_could_not_bring_to_the_session_is_named_not_hidden():
+    spy, funds, mb = _world()
+    cut = CAL[T]
+    mb = mb[(mb["date"] <= cut) & ~((mb["symbol"] == "K6") & (mb["date"] == cut))]
+    eng, info = F.make_engine(spy[spy.index <= cut], {f: d[d.index <= cut] for f, d in funds.items()}, mb, MEMBERS)
+    assert info["members_without_a_bar_for_the_session"] == ["K6"]

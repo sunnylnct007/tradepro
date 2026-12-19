@@ -6,10 +6,11 @@ already on the published record, and say what is open, what closed and how the
 record stands against the spec's fixed bars. It publishes a list. It places
 no order and nothing here can reach a broker.
 
-The record is the candidate log; this module never rewrites it. Prices:
-funds and SPY from the golden bar store, members from one labelled Yahoo file
-(only about a quarter of the S&P 500 is in the nightly harvest) — see §8 of
-the spec.
+The record is the candidate log; this module never rewrites it. Every price
+is read from the golden bar store. Only about a quarter of the S&P 500 is in
+the main nightly harvest, so the rest are brought to the session by the
+store's own harvester into a members' tree (`us_equity`) before the rule is
+evaluated — see §8 of the spec. Nothing here fetches a price itself.
 """
 from __future__ import annotations
 
@@ -32,8 +33,7 @@ SPEC = "SECTOR_WASHOUT_FORWARD_V1.md"
 FORWARD_START = "2026-12-21"
 HISTORY_YEARS = 3
 CAL_SESSIONS = 760
-DIRNAME, NAME = "_snapshots", "sp500_members_daily"
-MEMBER_SOURCE = "yahoo (closes adjusted for splits only)"
+MEMBER_SOURCE = "golden bar store (members' tree; each row carries its provider)"
 F5_INTERVAL = (-1.45, 4.08)     # hold-out 90% interval, spec §8 note 3
 REVIEWS = (15, 30)
 REVIEW_DEADLINE = "2027-12-31"
@@ -50,55 +50,69 @@ def funds_for(sym: str, sector: str | None) -> tuple[str, ...]:
     return tuple(([fund] if fund in W.FUNDS else []) + (["SMH"] if sym in W.SMH_NAMES else []))
 
 
-def _yahoo_members(symbols: list[str]) -> pd.DataFrame:
-    import yfinance as yf
-    frames = []
-    for k in range(0, len(symbols), 100):
-        chunk = symbols[k:k + 100]
-        d = yf.download([s.replace(".", "-") for s in chunk], period=f"{HISTORY_YEARS}y", interval="1d",
-                        auto_adjust=False, progress=False, group_by="ticker", threads=True)
-        for s in chunk:
-            try:
-                x = d[s.replace(".", "-")].dropna(subset=["Close"])
-            except KeyError:
+MEMBER_ASSET = "us_equity"
+SEED_DAYS = 365 * HISTORY_YEARS + 30
+SEED_MIN_BARS = 500
+REFRESH_DAYS = 10
+HARVEST_MAX_SECONDS = 2400
+
+
+def _load_member(sym: str, session: str, loader: Callable) -> Optional[pd.DataFrame]:
+    """The name's daily bars from the golden store: the main harvested tree if
+    it reaches the session, else the members' own tree."""
+    best = None
+    for asset in ("us_etf", MEMBER_ASSET):
+        try:
+            df = loader(sym, asset_class=asset, fetched_by="sector_washout")
+        except Exception:  # noqa: BLE001 — an unreadable series is no series
+            df = None
+        if df is None or df.empty:
+            continue
+        if str(df.index[-1])[:10] >= session:
+            return df
+        if best is None or df.index[-1] > best.index[-1]:
+            best = df
+    return best
+
+
+def ensure_member_bars(symbols: list[str], session: str, *, loader: Callable, harvest: Callable | None) -> dict:
+    """Bring every member to the session THROUGH THE STORE'S OWN HARVESTER
+    (IBKR first, a labelled fallback after it), in the members' tree so the
+    main nightly scope is not widened. Returns {symbol: frame} and a note of
+    what the harvest did. Nothing here fetches a price itself."""
+    from datetime import date, timedelta
+    have = {s: _load_member(s, session, loader) for s in symbols}
+    seed = [s for s, d in have.items() if d is None or len(d) < SEED_MIN_BARS]
+    stale = [s for s, d in have.items() if s not in seed and str(d.index[-1])[:10] < session]
+    note = {"seeded": len(seed), "refreshed": len(stale), "harvest_exit": {}}
+    if harvest is not None:
+        today = date.today()
+        for label, names, days in (("seed", seed, SEED_DAYS), ("refresh", stale, REFRESH_DAYS)):
+            if not names:
                 continue
-            if len(x):
-                frames.append(pd.DataFrame({"date": pd.to_datetime([str(i)[:10] for i in x.index]), "symbol": s,
-                                            "close": x["Close"].to_numpy(float),
-                                            "volume": x["Volume"].to_numpy(float)}))
-    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["date", "symbol", "close", "volume"])
+            note["harvest_exit"][label] = harvest(
+                ["--resolution", "1d", "--asset", MEMBER_ASSET, "--allow-partial",
+                 "--max-seconds", str(HARVEST_MAX_SECONDS),
+                 "--from", (today - timedelta(days=days)).isoformat(), "--to", today.isoformat(),
+                 "--symbols", ",".join(names)])
+        for s in seed + stale:
+            have[s] = _load_member(s, session, loader)
+    return {"frames": have, "note": note}
 
 
-def member_paths(base_dir: Path) -> tuple[Path, Path]:
-    d = Path(base_dir) / DIRNAME
-    return d / f"{NAME}.parquet", d / f"{NAME}.json"
-
-
-def write_member_bars(df: pd.DataFrame, store) -> dict:
-    pq, mj = member_paths(store.base_dir)
-    pq.parent.mkdir(parents=True, exist_ok=True)
-    tmp = pq.with_suffix(".parquet.part")
-    df.to_parquet(tmp, index=False)
-    tmp.replace(pq)
-    meta = {"source": MEMBER_SOURCE, "built_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "symbols": int(df["symbol"].nunique()), "rows": int(len(df)),
-            "last_date": str(df["date"].max())[:10] if len(df) else None}
-    mj.write_text(json.dumps(meta))
-    mirror = getattr(store, "_s3", None)
-    meta["pushed_to_shared_store"] = bool(mirror is not None and mirror.upload(pq) and mirror.upload(mj))
-    return meta
-
-
-def read_member_bars(store) -> Optional[pd.DataFrame]:
-    pq, _ = member_paths(store.base_dir)
-    mirror = getattr(store, "_s3", None)
-    try:
-        if mirror is not None:
-            mirror.refresh_if_newer(pq) if pq.exists() else mirror.download(pq)
-        return pd.read_parquet(pq) if pq.exists() else None
-    except Exception as e:  # noqa: BLE001 — the caller says there is no file
-        log.warning("member bars: read failed: %s", e)
-        return None
+def member_frame(frames: dict[str, Optional[pd.DataFrame]]) -> tuple[pd.DataFrame, dict]:
+    rows, sources = [], {}
+    for s, df in frames.items():
+        if df is None or df.empty:
+            continue
+        d = _dated(df)
+        rows.append(pd.DataFrame({"date": d.index, "symbol": s, "close": d["close"].astype(float).to_numpy(),
+                                  "volume": d["volume"].astype(float).to_numpy() if "volume" in d.columns else np.nan}))
+        if "source" in d.columns:
+            src = str(d["source"].iloc[-1])
+            sources[src] = sources.get(src, 0) + 1
+    mb = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(columns=["date", "symbol", "close", "volume"])
+    return mb, sources
 
 
 # ── the engine from frames ───────────────────────────────────────────────────
@@ -145,9 +159,13 @@ def make_engine(spy: pd.DataFrame, funds: dict[str, pd.DataFrame], member_bars: 
     t = len(cal) - 1
     eng.withheld = {f: {t} for f in flagged}
     last_member = str(member_bars["date"].max())[:10] if len(member_bars) else None
+    if len(member_bars):
+        last_by = member_bars.groupby("symbol")["date"].max()
+        no_bars += [s for s in members if s in last_by.index and str(last_by[s])[:10] < str(cal[-1])[:10]
+                    and funds_for(s, members[s])]
     info = {"session": str(cal[-1])[:10], "member_bars_last_date": last_member,
             "members": len(members), "members_mapped_to_a_fund": sum(bool(funds_for(s, x)) for s, x in members.items()),
-            "members_without_bars": sorted(no_bars), "funds_without_bars": missing_funds,
+            "members_without_a_bar_for_the_session": sorted(set(no_bars)), "funds_without_bars": missing_funds,
             "flagged_price_joins": flagged,
             "sources": {"funds_and_spy": "golden bar store", "members": MEMBER_SOURCE}}
     return eng, info
@@ -411,28 +429,38 @@ def read_book(base: str, token: str | None) -> dict:
         return {"read": False, "over_cap": {}, "note": f"live book not read ({str(e)[:80]})"}
 
 
-def build(base: str, token: str | None, *, store=None, loader: Callable | None = None,
-          refresh_members: bool = True, yahoo: Callable | None = None) -> tuple[dict, list[dict]]:
-    if store is None:
-        from .ibkr_bars import bar_store
-        store = bar_store()
+def _harvest(argv: list[str]) -> int:
+    from .cli.harvest_5m import _run_cli
+    return _run_cli("tradepro-bar-cache-harvest", "tradepro_strategies.cli.bar_cache_harvest", argv)
+
+
+def build(base: str, token: str | None, *, loader: Callable | None = None,
+          harvest: Callable | None = _harvest) -> tuple[dict, list[dict]]:
     if loader is None:
-        from .daily_bars import load_daily as loader
+        from .daily_bars import load_bars
+        loader = lambda sym, asset_class="us_etf", fetched_by="sector_washout": load_bars(  # noqa: E731
+            sym, "1d", asset_class=asset_class, fetched_by=fetched_by)
     members = read_members(base, token)
     record = read_record(base, token)
     on_record = tuple(sorted({s for bs in record.values() for b in bs for s in b["symbols"]} - set(W.FUNDS)))
-    if refresh_members:
-        want = sorted(set(members) | set(on_record))
-        write_member_bars((yahoo or _yahoo_members)(want), store)
-    mb = read_member_bars(store)
-    if mb is None or mb.empty:
-        raise RuntimeError("no member bars file: nothing evaluated")
-    spy = loader("SPY", fetched_by="sector_washout")
-    funds = {f: loader(f, fetched_by="sector_washout") for f in W.FUNDS}
+    spy = loader("SPY")
+    if spy is None or spy.empty:
+        raise RuntimeError("no SPY bars in the store: nothing evaluated")
+    session = str(spy.index[-1])[:10]
+    got = ensure_member_bars(sorted(set(members) | set(on_record)), session, loader=loader, harvest=harvest)
+    mb, sources = member_frame(got["frames"])
+    if mb.empty:
+        raise RuntimeError("no member bars in the store: nothing evaluated")
+    funds = {f: loader(f) for f in W.FUNDS}
     eng, info = make_engine(spy, funds, mb, members, on_record)
-    if info["member_bars_last_date"] != info["session"]:
-        raise RuntimeError(f"member bars end {info['member_bars_last_date']} but the session to evaluate is "
-                           f"{info['session']}: nothing published")
+    current = int((mb.groupby("symbol")["date"].max().astype(str).str[:10] >= session).sum())
+    info["members_with_a_bar_for_the_session"] = current
+    info["member_bar_providers"] = sources
+    info["member_harvest"] = got["note"]
+    mapped = info["members_mapped_to_a_fund"]
+    if current < 0.9 * mapped:
+        raise RuntimeError(f"only {current} of {mapped} members have a bar for {session}: breadth cannot be "
+                           f"measured, nothing published")
     return evaluate(eng, info, record, read_last_published(base, token), read_book(base, token))
 
 
@@ -449,8 +477,9 @@ def text(art: dict) -> str:
         lines.append(f"  open {b['sector']} from {b['trigger_date']}: "
                      + ", ".join(f"{x['symbol']} {x.get('mark_pct', x.get('ret_pct'))}%" for x in b["names"]))
     d = art["data"]
-    if d["members_without_bars"]:
-        lines.append(f"  no bars for {len(d['members_without_bars'])} member(s): {', '.join(d['members_without_bars'][:12])}")
+    miss = d["members_without_a_bar_for_the_session"]
+    if miss:
+        lines.append(f"  no bar for the session for {len(miss)} member(s): {', '.join(miss[:12])}")
     for f, flag in (d.get("flagged_price_joins") or {}).items():
         lines.append(f"  {f}: trigger withheld, price join flagged on {flag['session']}")
     return "\n".join(lines)
