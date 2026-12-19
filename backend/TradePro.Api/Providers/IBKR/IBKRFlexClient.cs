@@ -45,6 +45,11 @@ public sealed class IBKRFlexClient
     private const string ErrTooManyRequests = "1018";
     private const string ErrInvalidToken = "1012";
     private const string ErrLockedOut = "1025";
+    // "Token is invalid": what IBKR answers for a token that has been REPLACED
+    // (an expired one answers 1012). On 19 Dec 2026 the API held a replaced
+    // token for an hour; 1015 was not held, so every read asked IBKR again and
+    // the new token met a 1025 lock.
+    private const string ErrReplacedToken = "1015";
 
     /// <summary>How long a refused token is NOT retried. On 16–18 Dec 2026
     /// IBKR answered 1025 ("too many failed attempts") to every read; each
@@ -54,7 +59,7 @@ public sealed class IBKRFlexClient
     public static readonly TimeSpan RefusalHold = TimeSpan.FromMinutes(30);
 
     /// <remarks>Public for tests — pure.</remarks>
-    public static bool IsTokenRefusal(string? code) => code is ErrInvalidToken or ErrLockedOut;
+    public static bool IsTokenRefusal(string? code) => code is ErrInvalidToken or ErrReplacedToken or ErrLockedOut;
 
     private (DateTimeOffset at, string error)? _refused;
 
@@ -308,6 +313,10 @@ public sealed class IBKRFlexClient
             $"IBKR Flex token is invalid or expired ({code}). Regenerate it in "
             + "Account Management → Flex Web Service and update the "
             + "tradepro/ibkr-flex secret. Tokens expire — this will recur.",
+        ErrReplacedToken =>
+            $"IBKR says the Flex token is invalid ({code}): it has been replaced or was stored wrongly. "
+            + "If a new token was just stored in tradepro/ibkr-flex, the API still holds the old one "
+            + "until it is restarted (run the aws-restart-api workflow). Retrying does not clear it.",
         ErrTooManyRequests =>
             $"IBKR is rate-limiting Flex ({code}). Reports are generated on "
             + "their schedule; raise IBKRFlex:CacheSeconds rather than retrying.",
