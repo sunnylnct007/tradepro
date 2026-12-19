@@ -2918,3 +2918,13 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Amendment 4, found by the owner's reviewing agent and checked on the bars.** The swing finder needs 3 later bars, so the last 3 sessions were invisible: one BUY had a stop 0.6% under the close at a low already traded through, another a stop above the prior close, and one NO was for a downtrend that a 20% rally had already ended. Now a low under the last confirmed swing low (or a high over the last confirmed swing high) counts at once, marked `unconfirmed` in the evidence.
 - **Effect on the 18 Dec close (local preview, 15 trend-lane names): BUY falls from 5 to 2.** Three of the five become NO, daily downtrend (a lower high, and a low that had already broken the last swing low). The two that stay BUY get stops at the pullback low instead of an older level. The backtest (FAIL 2 of 5) graded the old reading and was not re-run.
 - Tension for the owner to rule on: read this way, a pullback that undercuts the last minor swing low after a lower high is a downtrend (NO), so "uptrend pullback" BUYs are rarer.
+
+## 2026-12-19 (Sat, night) — headline scorer can run in the cloud; needs the owner's key in the secret bundle
+
+- "provider unavailable" on every scored headline was never a news-source fault: the scorer defaults to a local Ollama model and the cloud has none. Owner approved a Claude key held as an AWS secret.
+- **The key goes in the existing bundle `tradepro/all` (eu-west-2) as `anthropic-api-key`.** Optional `claude-model` in the same bundle (default `claude-opus-5-5`, lowest effort; `claude-haiku-5-5` is about 40 times cheaper per token). Never in the repo, an image or an env file. Until the key is there, nothing changes.
+- New `llm.factory.get_scorer()`: local Ollama when it answers, else Claude when a key exists, else unavailable. **Only headline scoring uses it**; `get_provider()` is unchanged, so rationale, catalysts and the paper LLM gate do not start calling Claude because a key exists.
+- `ClaudeProvider` brought up to the current API (no sampling parameter, room for thinking, a refusal or a cut-off answer is a failed score).
+- Desk verdicts score only headlines since `news_since`, each sector fund once per run, six at a time.
+- **Effect once the key is in: step 5 of the desk verdicts starts deciding.** A headline the scorer marks material since the previous session gives WAIT "news-driven move". Expect more WAITs and fewer BUYs than today's list.
+- IBKR per-name news still answers 503 on the paper session (probed 19:03 UTC Sat); re-test in Monday's session before wiring it as a source. Portfolio headlines and the Briefing column do answer.

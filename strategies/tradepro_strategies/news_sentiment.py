@@ -122,6 +122,9 @@ class SentimentSummary:
 # Disk cache — survives across runs so we never re-score the same headline
 # ---------------------------------------------------------------------------
 
+SCORE_WORKERS = 6
+
+
 class _DiskCache:
     """Tiny JSON-on-disk cache keyed by hash(headline + model). Loaded on
     first use, written incrementally via atomic rename."""
@@ -129,6 +132,8 @@ class _DiskCache:
         self._path = path
         self._data: dict[str, dict] = {}
         self._loaded = False
+        import threading
+        self._lock = threading.Lock()
 
     def _load(self) -> None:
         if self._loaded:
@@ -146,16 +151,17 @@ class _DiskCache:
         return self._data.get(key)
 
     def put(self, key: str, value: dict) -> None:
-        self._load()
-        self._data[key] = value
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self._data))
-            tmp.replace(self._path)
-        except OSError:
-            # Cache write failure is non-fatal — next run just rescores.
-            pass
+        with self._lock:                 # headlines are scored on several threads
+            self._load()
+            self._data[key] = value
+            try:
+                self._path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self._path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self._data))
+                tmp.replace(self._path)
+            except OSError:
+                # Cache write failure is non-fatal — next run just rescores.
+                pass
 
 
 _cache = _DiskCache()
@@ -309,7 +315,15 @@ def score_news(
     logger: RunLogger | None = None,
     symbol: str | None = None,
 ) -> list[ScoredHeadline]:
-    p = provider or get_provider()
+    from .llm.factory import get_scorer
+    p = provider or get_scorer()
+    items = list(items)
+    # A hosted model is a network call per headline; a night's list is a few
+    # hundred of them. Scored a few at a time, in the order given.
+    if getattr(p, "name", "") == "claude" and len(items) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(SCORE_WORKERS, len(items))) as ex:
+            return list(ex.map(lambda it: _score_one(it, p, telemetry, logger, symbol), items))
     return [_score_one(item, p, telemetry, logger, symbol) for item in items]
 
 

@@ -7,8 +7,11 @@ Used for high-stakes prose generation where local 8B models fall short:
 
 Configured via environment:
     TRADEPRO_LLM=claude
-    ANTHROPIC_API_KEY=<your-key>
-    TRADEPRO_CLAUDE_MODEL=<model id>   # default: claude-sonnet-4-5
+    ANTHROPIC_API_KEY=<your-key>       # or `anthropic-api-key` in the AWS secret bundle tradepro/all
+    TRADEPRO_CLAUDE_MODEL=<model id>   # or `claude-model` in the bundle; default: claude-opus-5-5
+
+The key is never in the repository or an image: in the cloud it is read from
+AWS Secrets Manager (tradepro/all) through `secrets.get_secret`.
 
 Strict-output policy: every prompt the platform sends asks for JSON.
 The provider parses the response defensively (substring extraction
@@ -25,8 +28,19 @@ from typing import Any
 from .provider import LlmProvider, LlmResult
 
 
+def _secret(name: str) -> str | None:
+    """A value from the secret chain (env, then the AWS bundle). None on any failure."""
+    try:
+        from ..secrets import get_secret
+        return get_secret(name) or None
+    except Exception:  # noqa: BLE001 — no secret means the provider is unavailable, said as such
+        return None
+
+
 class ClaudeProvider(LlmProvider):
-    DEFAULT_MODEL = "claude-sonnet-4-5"   # latest Sonnet at time of writing
+    DEFAULT_MODEL = "claude-opus-5-5"
+    EFFORT = "low"            # headline scoring and short JSON: the lowest effort level
+    MIN_MAX_TOKENS = 4096     # thinking is always on and counts against max_tokens
 
     def __init__(
         self,
@@ -34,10 +48,11 @@ class ClaudeProvider(LlmProvider):
         model: str | None = None,
         timeout: float = 60.0,
     ):
-        self._api_key = api_key or os.environ.get("ANTHROPIC_API_KEY")
+        self._api_key = api_key or os.environ.get("ANTHROPIC_API_KEY") or _secret("anthropic-api-key")
         self._model = (
             model
             or os.environ.get("TRADEPRO_CLAUDE_MODEL")
+            or _secret("claude-model")
             or self.DEFAULT_MODEL
         )
         self._timeout = timeout
@@ -88,15 +103,21 @@ class ClaudeProvider(LlmProvider):
 
         t0 = time.time()
         try:
+            # No sampling parameters: current models reject them. `temperature`
+            # stays in the signature for the provider contract and is not sent.
             resp = client.messages.create(
                 model=self._model,
-                max_tokens=max_tokens,
-                temperature=temperature,
+                max_tokens=max(max_tokens, self.MIN_MAX_TOKENS),
+                output_config={"effort": self.EFFORT},
                 messages=[{"role": "user", "content": full_prompt}],
             )
         except Exception as e:  # noqa: BLE001
-            return LlmResult.fail(f"claude api: {e}")
+            return LlmResult.fail(f"claude api: {type(e).__name__}: {str(e)[:200]}")
         latency_ms = int((time.time() - t0) * 1000)
+        if getattr(resp, "stop_reason", None) == "refusal":
+            return LlmResult.fail("claude declined to answer")
+        if getattr(resp, "stop_reason", None) == "max_tokens":
+            return LlmResult.fail("claude answer was cut off at max_tokens")
 
         # Anthropic returns content as a list of blocks. Concatenate the
         # text blocks; ignore tool-use / image blocks (we don't request them).

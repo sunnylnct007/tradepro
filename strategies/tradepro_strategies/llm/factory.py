@@ -86,3 +86,31 @@ def get_provider(purpose: str | None = None) -> LlmProvider:
             global_choice = os.environ.get("TRADEPRO_LLM") or "ollama"
             return _resolve(global_choice, model=scoped_model)
     return _resolve(os.environ.get("TRADEPRO_LLM") or "ollama")
+
+
+_SCORER: dict[str, LlmProvider] = {}
+
+
+def get_scorer() -> LlmProvider:
+    """The provider that scores news headlines. Resolved once per process.
+
+    An explicit TRADEPRO_LLM_SENTIMENT (or TRADEPRO_LLM) is obeyed as written.
+    With neither set: the local Ollama model when it answers (the Mac), else
+    Claude when a key is configured (the cloud, where there is no local
+    model), else NoOp, which every caller shows as "provider unavailable".
+
+    Only headline scoring takes this route. `get_provider` is unchanged, so no
+    other caller starts using Claude because a key now exists."""
+    if "p" not in _SCORER:
+        explicit = os.environ.get("TRADEPRO_LLM_SENTIMENT") or os.environ.get("TRADEPRO_LLM")
+        if explicit:
+            _SCORER["p"] = get_provider("sentiment")
+        else:
+            local = OllamaProvider(model=os.environ.get("TRADEPRO_OLLAMA_MODEL_SENTIMENT")
+                                   or _PURPOSE_MODEL_DEFAULTS["sentiment"])
+            if local.healthy():
+                _SCORER["p"] = local
+            else:
+                cloud = ClaudeProvider()
+                _SCORER["p"] = cloud if cloud.healthy() else NoOpProvider()
+    return _SCORER["p"]
