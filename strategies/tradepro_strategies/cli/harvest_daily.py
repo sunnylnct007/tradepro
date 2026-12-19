@@ -52,6 +52,9 @@ FOLLOW_UPS = (
     # The sector-washout paper feed (19 Dec 2026): before the evaluation, whose
     # mail carries its line. It rebuilds the S&P member bars file it reads.
     ("tradepro-sector-washout", "tradepro_strategies.cli.sector_washout", ["--push"]),
+    # The swing playbook's nightly log (19 Dec 2026): the paper order lanes buy
+    # and sell from it at the next open, so it too runs before the evaluation.
+    ("tradepro-swing-playbook", "tradepro_strategies.cli.swing_playbook", ["--push"]),
     ("tradepro-daily-evaluation", "tradepro_strategies.cli.daily_evaluation", ["--push", "--email"]),
     ("tradepro-shadow-books", "tradepro_strategies.cli.shadow_books", ["--push"]),
     ("tradepro-sector-stress", "tradepro_strategies.cli.sector_stress", ["--push"]),

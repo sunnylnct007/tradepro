@@ -102,6 +102,8 @@ _SWING_FAMILY = {
     "momentum_pullback",
     "momentum_rotation",
     "relative_drop",
+    "swing_playbook",
+    "swing_playbook_trend",
 }
 
 

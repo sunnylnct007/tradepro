@@ -108,3 +108,4 @@ from . import mean_reversion_swing  # noqa: F401 — registers the Swing sleeve
 from . import momentum_pullback  # noqa: F401 — registers the Momentum sleeve
 from . import momentum_rotation  # noqa: F401 — registers the core engine (same chassis)
 from . import relative_drop  # noqa: F401 — registers the relative-drop paper orders (same chassis)
+from . import swing_playbook  # noqa: F401 — registers the swing playbook's two paper order lanes (same chassis)

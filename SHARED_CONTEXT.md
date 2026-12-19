@@ -2782,3 +2782,17 @@ Branch `spec/forward-warning-context-v1`. Registered before any number: `SECTOR_
 - **Owner's swing playbook (SWING_PLAYBOOK_V1): both mechanical lanes FAIL on daily closes.** Fast lane 12,161 trades, mean −0.02%, excess −0.14 pts (t −2.74); trend lane 7,027 trades, mean +0.64%, excess −0.11 pts (t −0.97). The 5-minute entry, intraday stop, earnings setup and news switch are untestable on closes; the forward log is the test. The playbook's "buy weakness" table holds on point-in-time members from 2015 at about half its stated size and reverses in 2008–2014.
 - **Paper accounts today:** IBKR paper = monthly momentum rotation (Fargate), relative drop (Fargate tick), momentum pullback winding down (Mac). T212 demo = weekly momentum rotation (Mac plist, $90k, 10 names).
 - **Still owed from the handover:** EARLY_WARNING_V1 study (notes registered), CONTEXT_MODEL_V1, ASIA_LEAD_V1 (L4's pass wording was cut off in the handover — my reading is in the spec, owner to confirm), the `swing_playbook` feed and its IBKR paper lane, INCOME_PUT_SPREADS_V1 §13 / D2 (blocked on Flex).
+
+## 2026-12-19 (Sat, night) — swing playbook on IBKR PAPER; what our own paper fills say
+
+Branch `feat/swing-playbook-paper`. PR #636 (the evening's work) is merged.
+
+- **Owner asked: run the swing playbook in the IBKR paper account, and judge rules on our real paper fills.**
+- **Nightly log** `tradepro-swing-playbook` (before the evaluation mail): switches, fast-lane setup-A names and trend-lane names on the settled close, each on the candidate log (`swing_playbook`, `swing_playbook_trend`), re-priced nightly by the playbook's own exits. Rule in one module: `signals/swing_playbook.py`. Forward log starts with the 21 Dec session.
+- **Two paper order lanes** (`cli/swing_playbook_orders.py`; `swing_playbook_ibkr` $5,000 a trade, 3 open, 2 a sector; `swing_playbook_trend_ibkr` $2,000 a trade, 5 open). They buy at the open after the log lists a name and sell at the open after the log closes the trade. Whole position: the log's half-sale is not copied. First possible orders: Tue 22 Dec open. Rotation and relative drop stay on IBKR paper as they are; the account is shared by strategy id (a lane never buys a name the account holds and never sells more than it bought).
+- **Sells now carry the price the exit was decided on.** Before this, 0 of 111 sell fills did, so exit cost could not be measured for any lane.
+- MCP `get_swing_playbook` = the log plus both order boards, with every round trip beside the log's booking of it (`book_vs_orders`). `get_strategy_rules("swing_playbook")`.
+- **NEEDS the Fargate schedule** `swing_playbook_tick` (infra repo `ccit-infra`, same shape as `relative_drop_tick`). Until it is applied nothing sends orders.
+- **PAPER_EXECUTION_V1** (`strategies/PAPER_EXECUTION_V1_RESULT.md`, a measurement, no gates): 261 broker-confirmed paper fills, Jul–Dec. Market at the open = the official open within about half a percent (buys +0.09% mean, sells −0.04%). Late limit buys = the close. Dip-buy signals opened 0.14–0.30% below the signal close next morning. No lane made money on real round trips (swing 14 trips −0.64% mean; pullback and rotation −5 to −8%), and the fills were not the reason: within 2 points of the same trades at official prices. 65 round trips in all: a count, not a verdict.
+- **Relative drop bought nothing on 18 Dec**: its board says the published list was for the 16 Dec close when it needed 17 Dec. The nightly book for 17 Dec did not arrive before the open. Not investigated yet.
+

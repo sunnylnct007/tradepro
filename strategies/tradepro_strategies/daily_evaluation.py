@@ -297,6 +297,22 @@ def sector_washout(base: str, token: str, session: date) -> dict:
     return {k: art.get(k) for k in ("signal_bar", "headline", "market_gate", "triggers", "open_baskets", "record")}
 
 
+def swing_playbook(base: str, token: str, session: date) -> dict:
+    """The swing playbook's nightly log for this session (its step runs before
+    this one). Another session's log is reported as not evaluated tonight."""
+    import requests
+    r = requests.get(f"{base.rstrip('/')}/api/today-setups/swing_playbook/latest",
+                     headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30)
+    art = (r.json() or {}).get("artifact") if r.status_code == 200 else None
+    if not art:
+        raise RuntimeError("the swing-playbook log has never published")
+    if str(art.get("signal_bar")) != str(session):
+        raise RuntimeError(f"the swing-playbook log last evaluated {art.get('signal_bar')}, not {session}")
+    return {"signal_bar": art.get("signal_bar"), "headline": art.get("headline"),
+            "fast": [r["symbol"] for r in (art.get("fast_lane") or {}).get("candidates") or []],
+            "trend": [r["symbol"] for r in (art.get("trend_lane") or {}).get("candidates") or []]}
+
+
 def build(base: str, token: str, session: date | None = None) -> dict:
     explicit = session is not None
     session = session or session_to_evaluate()
@@ -314,7 +330,8 @@ def build(base: str, token: str, session: date | None = None) -> dict:
                     ("live_stress", lambda: live_stress(base, token)),
                     ("shadow_books", shadow_books),
                     ("income_put_spreads", lambda: income_spreads(base, token)),
-                    ("sector_washout", lambda: sector_washout(base, token, session))):
+                    ("sector_washout", lambda: sector_washout(base, token, session)),
+                    ("swing_playbook", lambda: swing_playbook(base, token, session))):
         try:
             out["strategies"][key] = fn()
         except Exception as exc:  # noqa: BLE001 — one strategy failing must not hide the others; it is NAMED
@@ -435,6 +452,13 @@ def text_summary(e: dict) -> str:
                          + ("  [names in a live-book segment already over its cap: "
                             + ", ".join(ov.get("names_in_segments_over_cap") or {}) + "]" if ov.get("over_cap")
                             else ("" if ov.get("read") else "  [live book not read]")))
+        lines.append("")
+    pb = e["strategies"].get("swing_playbook")
+    if pb:
+        lines.append("SWING PLAYBOOK (paper forward test; failed its daily-close backtest) — " + str(pb.get("headline")))
+        if pb.get("trend"):
+            lines.append("  trend lane at the close: " + ", ".join(pb["trend"]))
+        lines.append("  the paper order lanes buy these at the next open: record in get_swing_playbook")
         lines.append("")
     for k, v in e["errors"].items():
         lines.append(f"! {k} could not be evaluated: {v}")

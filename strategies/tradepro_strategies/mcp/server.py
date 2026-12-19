@@ -545,6 +545,15 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_sector_washout_candidates())
 
     @mcp.tool()
+    @instrumented("get_swing_playbook")
+    def get_swing_playbook() -> str:
+        """The owner's swing playbook on PAPER: the nightly log (switches,
+        fast-lane and trend-lane names, open/closed log trades) and the two
+        IBKR PAPER order lanes (buys, holdings, round trips, each beside the
+        log's booking of the same trade). Failed its daily-close backtest."""
+        return _json(t.get_swing_playbook())
+
+    @mcp.tool()
     @instrumented("get_relative_drop_orders")
     def get_relative_drop_orders() -> str:
         """Relative-drop PAPER orders (IBKR paper only, $2,000 a trade, at most
