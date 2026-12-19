@@ -2893,3 +2893,11 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Run-up before the peak: top third regains its high 8.2 pts MORE often within a year than the bottom third**, both halves. The view is not supported at the sizes tested (top third's median run-up +67%; several-hundred-per-cent cases are too few to test).
 - Lead only: large names 30% down, +5.61 pts vs SPY over a year, t 1.55.
 - Limit: dead names missing (32.7% of 2008 member-days), which flatters every recovery share.
+
+## 2026-12-19 (Sat, night) — spread rows: the short strike's distance in daily moves
+
+- Owner: the options screen shows the strike as a % of the price; "we need to find probability based on ATR daily move as well", "the daily move can be correlated with index and sector", "if sector in downtrend or uptrend daily move will be steep".
+- New `tradepro_strategies/atr_reach.py` (pure, tested). Every spread row and choice carries `atr_reach`: `distance_atr` (distance ÷ 14-session average true range), and the share of past days a move of that many of that day's ATRs was traded through / closed beyond within the option's remaining sessions — on all days, and on days when the sector fund / SPY was in today's state (up = above a rising 50-day, down = below a falling one, else mixed). Also the name's median daily range by state and its correlation and beta to the fund and SPY (250 sessions).
+- **Facts off daily bars, not a gate and not a tested signal.** Under 5 separate windows a share is marked thin. A failure leaves the row without the reading; it never drops the row.
+- Shown in the expanded spread row ("Distance in daily moves") and beside the % in the table; in the MCP `spread_candidates` reply on the main row.
+- First appears after the next nightly `spread_candidates` run (the published list is rebuilt then).
