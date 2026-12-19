@@ -282,6 +282,21 @@ class NotSettled(RuntimeError):
     """The closes for the session to evaluate are not in the store yet."""
 
 
+def sector_washout(base: str, token: str, session: date) -> dict:
+    """The sector-washout paper feed's own publish for this session (its step
+    runs before this one in the nightly chain). A publish for another session
+    is reported as not evaluated tonight, never shown as tonight's."""
+    import requests
+    r = requests.get(f"{base.rstrip('/')}/api/today-setups/sector_washout/latest",
+                     headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30)
+    art = (r.json() or {}).get("artifact") if r.status_code == 200 else None
+    if not art:
+        raise RuntimeError("the sector-washout feed has never published")
+    if str(art.get("signal_bar")) != str(session):
+        raise RuntimeError(f"the sector-washout feed last evaluated {art.get('signal_bar')}, not {session}")
+    return {k: art.get(k) for k in ("signal_bar", "headline", "market_gate", "triggers", "open_baskets", "record")}
+
+
 def build(base: str, token: str, session: date | None = None) -> dict:
     explicit = session is not None
     session = session or session_to_evaluate()
@@ -298,7 +313,8 @@ def build(base: str, token: str, session: date | None = None) -> dict:
                     ("intraday_rules", lambda: intraday(session)),
                     ("live_stress", lambda: live_stress(base, token)),
                     ("shadow_books", shadow_books),
-                    ("income_put_spreads", lambda: income_spreads(base, token))):
+                    ("income_put_spreads", lambda: income_spreads(base, token)),
+                    ("sector_washout", lambda: sector_washout(base, token, session))):
         try:
             out["strategies"][key] = fn()
         except Exception as exc:  # noqa: BLE001 — one strategy failing must not hide the others; it is NAMED
@@ -409,6 +425,16 @@ def text_summary(e: dict) -> str:
                          + (f"  spread mid {t['spread_mid']} = {t['mark_pct_of_credit']:.0%} of credit" if t.get("mark_pct_of_credit") is not None
                             else f"  {t.get('mark_note') or t.get('note') or ''}")
                          + (f"  ** {' / '.join(a['kind'] for a in t['alerts'])} **" if t.get("alerts") else ""))
+        lines.append("")
+    sw = e["strategies"].get("sector_washout")
+    if sw:
+        lines.append("SECTOR WASHOUT (paper forward test) — " + str(sw.get("headline")))
+        for b in sw.get("triggers") or []:
+            ov = b.get("book_overlap") or {}
+            lines.append(f"  {b['sector']}: " + ", ".join(f"{x['symbol']} @ {x['entry_price']}" for x in b["names"])
+                         + ("  [names in a live-book segment already over its cap: "
+                            + ", ".join(ov.get("names_in_segments_over_cap") or {}) + "]" if ov.get("over_cap")
+                            else ("" if ov.get("read") else "  [live book not read]")))
         lines.append("")
     for k, v in e["errors"].items():
         lines.append(f"! {k} could not be evaluated: {v}")

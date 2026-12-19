@@ -70,6 +70,28 @@ of the migration plan, and may not gain new callers from now on.
 | MCP `get_ibkr_bars`, `get_ibkr_price_history`, `get_ibkr_harvest_coverage`, `ibkr_fetch_bars` | RETIRE |
 | `tradepro-analysis-server` sidecar + `/api/symbol-analysis` proxy (no consumer; the card moved to Lambda) | RETIRE — delete |
 
+## Series the golden provider cannot serve (recorded 19 Dec 2026)
+
+Two files sit beside the store under `_snapshots/`, written by the nightly
+job (`tradepro-harvest-overseas`) and pushed with it. They are **not** store
+partitions and nothing may trade on them as if they were golden:
+
+| File | What | Source, and why it is not IBKR |
+|---|---|---|
+| `overseas_daily.parquet` | Asian and European semis and their indices, four FX rates, continuous ES/NQ, VIX / VIX3M / VIX9D, daily from 2006 | The store's own `YFinanceProvider` (every row `source = yfinance`). Checked against IBKR history on 19 Dec 2026: Korea is served from 22 Apr 2025 only, Tokyo and Amsterdam for five years, Taiwan refuses, expired futures contracts are not served. The studies that read it need 2016 on. |
+| `vix_futures.parquet` | CBOE VIX futures daily settlements, monthly contracts, 2007 on | CBOE's published settlement files (`source = cboe`). Settlements, not bars; no broker serves the expired contracts. |
+
+They exist as one file each, not as partitions, because the store's asset
+classes grade completeness against a US or UK session calendar. Readers:
+`overseas_bars.read`, `vix_futures`. This is the exception route the gate in
+`test_one_golden_bar_store.py` points to; no file was added to its
+allow-lists.
+
+US names are never an exception. The S&P 500 members the sector-washout paper
+feed needs beyond the main harvest are harvested by the store's own harvester
+into the `us_equity` tree (IBKR first, labelled fallback) and read through
+`daily_bars.load_bars`.
+
 ## Migration order
 
 Each step is its own PR with its own verification. Nothing is wrapped; retired

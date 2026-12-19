@@ -1,0 +1,1463 @@
+{
+ "configuration": "I2/sw/a1.b2.c3.d3",
+ "period": [
+  "2019-01-01",
+  "2026-12-02"
+ ],
+ "study_trades": 108,
+ "feed_closed_baskets": 108,
+ "feed_open_at_end_of_data": [],
+ "only_in_study": [],
+ "only_in_feed": [],
+ "different_names_exit_or_return": [],
+ "identical": true,
+ "hold_out": {
+  "baskets": 108,
+  "trigger_dates": 68,
+  "mean_excess_pts": 1.57,
+  "mean_ret_pct": 2.129,
+  "win_rate_pct": 73.1,
+  "worst_basket_pct": -11.51
+ },
+ "f5_interval": {
+  "what": "90% interval of the mean basket excess over 30 baskets, resampling the hold-out's trigger dates with replacement (19 dates a draw, 20000 draws, seed 20261219)",
+  "low_pts": -1.45,
+  "high_pts": 4.08
+ },
+ "trades": [
+  {
+   "sector": "XLV",
+   "trigger_date": "2019-04-17",
+   "names": [
+    "LLY",
+    "MRK",
+    "ABT",
+    "TMO",
+    "DHR"
+   ],
+   "exit_date": "2019-05-16",
+   "ret_pct": 4.773313220947583,
+   "excess_pct": 4.010608865466208
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2019-05-02",
+   "names": [
+    "KMI",
+    "WMB",
+    "OKE"
+   ],
+   "exit_date": "2019-05-21",
+   "ret_pct": 2.026662120245563,
+   "excess_pct": 1.6288429555826145
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2019-05-13",
+   "names": [
+    "AMD",
+    "AVGO",
+    "TXN",
+    "AMAT",
+    "ADI"
+   ],
+   "exit_date": "2019-06-10",
+   "ret_pct": 1.941836660283034,
+   "excess_pct": 1.202208198879472
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2019-05-13",
+   "names": [
+    "SHW",
+    "ECL",
+    "PPG",
+    "FMC"
+   ],
+   "exit_date": "2019-06-04",
+   "ret_pct": 2.0047179139233373,
+   "excess_pct": 1.9523621325996796
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2019-05-13",
+   "names": [
+    "AMD",
+    "CSCO",
+    "AVGO",
+    "ORCL",
+    "TXN"
+   ],
+   "exit_date": "2019-06-07",
+   "ret_pct": 1.3910806579865898,
+   "excess_pct": 0.6804923229625492
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2019-05-13",
+   "names": [
+    "GM",
+    "AZO",
+    "TJX",
+    "MAR",
+    "ULTA"
+   ],
+   "exit_date": "2019-06-07",
+   "ret_pct": 0.4171727070370859,
+   "excess_pct": 0.011053491047668017
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2019-08-05",
+   "names": [
+    "AMD",
+    "QCOM",
+    "ADI",
+    "MCHP"
+   ],
+   "exit_date": "2019-09-03",
+   "ret_pct": 7.71514229576316,
+   "excess_pct": 7.3640533138197695
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2019-08-05",
+   "names": [
+    "AAPL",
+    "MSFT",
+    "AMD",
+    "CSCO",
+    "QCOM"
+   ],
+   "exit_date": "2019-08-16",
+   "ret_pct": 6.073523528086315,
+   "excess_pct": 5.643019823446474
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2019-08-05",
+   "names": [
+    "AMZN",
+    "HD",
+    "AZO",
+    "ULTA",
+    "MAR"
+   ],
+   "exit_date": "2019-09-03",
+   "ret_pct": 2.4758040885185895,
+   "excess_pct": 1.8706060641464177
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2019-08-07",
+   "names": [
+    "JPM",
+    "PNC",
+    "L"
+   ],
+   "exit_date": "2019-09-05",
+   "ret_pct": -1.0264004421879542,
+   "excess_pct": -1.9674090262283102
+  },
+  {
+   "sector": "XLC",
+   "trigger_date": "2019-10-02",
+   "names": [
+    "GOOG",
+    "GOOGL",
+    "CMCSA",
+    "TMUS",
+    "TTWO"
+   ],
+   "exit_date": "2019-10-21",
+   "ret_pct": 3.337844127174565,
+   "excess_pct": 2.833452100203174
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2019-10-02",
+   "names": [
+    "SPGI",
+    "USB",
+    "AIG",
+    "TRV",
+    "MCO"
+   ],
+   "exit_date": "2019-10-22",
+   "ret_pct": 1.7578005493101088,
+   "excess_pct": 1.4077482020134806
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2019-10-02",
+   "names": [
+    "HON",
+    "UPS",
+    "JCI",
+    "AME",
+    "EFX"
+   ],
+   "exit_date": "2019-10-22",
+   "ret_pct": 3.182916941939664,
+   "excess_pct": 2.8104151978176044
+  },
+  {
+   "sector": "XLRE",
+   "trigger_date": "2019-11-07",
+   "names": [
+    "EQIX",
+    "WELL",
+    "ESS",
+    "UDR"
+   ],
+   "exit_date": "2019-11-27",
+   "ret_pct": 3.594124585109726,
+   "excess_pct": 3.185056694160538
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2020-01-31",
+   "names": [
+    "AMAT",
+    "MCHP",
+    "KLAC"
+   ],
+   "exit_date": "2020-02-05",
+   "ret_pct": 9.183869797226189,
+   "excess_pct": 8.98634933192038
+  },
+  {
+   "sector": "XLV",
+   "trigger_date": "2020-01-31",
+   "names": [
+    "UNH",
+    "AMGN",
+    "CVS",
+    "BIIB",
+    "TMO"
+   ],
+   "exit_date": "2020-02-10",
+   "ret_pct": 10.676174569737514,
+   "excess_pct": 10.63590699494755
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2020-02-25",
+   "names": [
+    "INTC",
+    "QCOM",
+    "SWKS"
+   ],
+   "exit_date": "2020-03-09",
+   "ret_pct": -10.90851883628421,
+   "excess_pct": -11.15263540304179
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2020-02-25",
+   "names": [
+    "V",
+    "BAC",
+    "JPM",
+    "BRK.B",
+    "GS"
+   ],
+   "exit_date": "2020-03-09",
+   "ret_pct": -9.216772174221271,
+   "excess_pct": -9.5359184365652
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2020-02-25",
+   "names": [
+    "GE",
+    "LMT",
+    "ADP",
+    "NSC",
+    "LHX"
+   ],
+   "exit_date": "2020-03-09",
+   "ret_pct": -10.159337980881585,
+   "excess_pct": -10.311176324035397
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2020-02-25",
+   "names": [
+    "AAPL",
+    "INTC",
+    "QCOM",
+    "ACN",
+    "WDC"
+   ],
+   "exit_date": "2020-03-12",
+   "ret_pct": -11.017700580641485,
+   "excess_pct": -11.817538614660666
+  },
+  {
+   "sector": "XLV",
+   "trigger_date": "2020-02-25",
+   "names": [
+    "JNJ",
+    "MDT",
+    "AMGN",
+    "CVS",
+    "LLY"
+   ],
+   "exit_date": "2020-03-12",
+   "ret_pct": -7.164052736498917,
+   "excess_pct": -7.387510128929745
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2020-02-25",
+   "names": [
+    "NKE",
+    "BBY",
+    "PHM",
+    "KMX",
+    "GRMN"
+   ],
+   "exit_date": "2020-03-09",
+   "ret_pct": -10.274691819445335,
+   "excess_pct": -10.636916876488742
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2020-09-23",
+   "names": [
+    "NEM",
+    "LIN",
+    "ALB",
+    "AMCR"
+   ],
+   "exit_date": "2020-10-14",
+   "ret_pct": 7.765751450869857,
+   "excess_pct": 7.1719944736834185
+  },
+  {
+   "sector": "XLC",
+   "trigger_date": "2020-09-23",
+   "names": [
+    "DIS",
+    "NWSA",
+    "NWS"
+   ],
+   "exit_date": "2020-10-21",
+   "ret_pct": 0.05074740635884556,
+   "excess_pct": -0.5495733637211891
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2020-10-28",
+   "names": [
+    "NVDA",
+    "AMD",
+    "AVGO",
+    "SWKS",
+    "MCHP"
+   ],
+   "exit_date": "2020-11-05",
+   "ret_pct": 8.42096470887017,
+   "excess_pct": 7.789840836537904
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2020-10-28",
+   "names": [
+    "LIN",
+    "NEM",
+    "APD",
+    "DOW",
+    "AMCR"
+   ],
+   "exit_date": "2020-11-05",
+   "ret_pct": 8.297858221130088,
+   "excess_pct": 8.276938603487455
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2020-10-28",
+   "names": [
+    "UPS",
+    "UNP",
+    "HON",
+    "NSC",
+    "FTV"
+   ],
+   "exit_date": "2020-11-16",
+   "ret_pct": 9.609642657683604,
+   "excess_pct": 9.580546354561069
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2020-10-28",
+   "names": [
+    "NVDA",
+    "AMD",
+    "ADBE",
+    "AVGO",
+    "ORCL"
+   ],
+   "exit_date": "2020-11-24",
+   "ret_pct": 7.020245472676104,
+   "excess_pct": 6.047778267942293
+  },
+  {
+   "sector": "XLP",
+   "trigger_date": "2020-10-28",
+   "names": [
+    "CHD",
+    "CAG",
+    "MKC",
+    "SJM",
+    "BF.B"
+   ],
+   "exit_date": "2020-11-25",
+   "ret_pct": 2.318572532364438,
+   "excess_pct": 2.608970838614759
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2020-10-28",
+   "names": [
+    "HD",
+    "NKE",
+    "MCD",
+    "DRI",
+    "VFC"
+   ],
+   "exit_date": "2020-11-23",
+   "ret_pct": 7.208146008367284,
+   "excess_pct": 7.177095318329319
+  },
+  {
+   "sector": "XLV",
+   "trigger_date": "2020-10-30",
+   "names": [
+    "ISRG",
+    "HUM",
+    "SYK",
+    "COO"
+   ],
+   "exit_date": "2020-11-09",
+   "ret_pct": 12.05893549248307,
+   "excess_pct": 12.052187905308113
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2021-01-27",
+   "names": [
+    "USB",
+    "ICE",
+    "CB",
+    "AJG",
+    "LNC"
+   ],
+   "exit_date": "2021-02-05",
+   "ret_pct": 7.067232789438462,
+   "excess_pct": 6.8692605205886705
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2021-01-27",
+   "names": [
+    "BA",
+    "UNP",
+    "RTX",
+    "CSX",
+    "LUV"
+   ],
+   "exit_date": "2021-02-12",
+   "ret_pct": 7.767530633188107,
+   "excess_pct": 7.701805148721753
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2021-01-29",
+   "names": [
+    "SHW",
+    "DOW",
+    "NUE"
+   ],
+   "exit_date": "2021-02-08",
+   "ret_pct": 8.281348177156767,
+   "excess_pct": 7.980758882039486
+  },
+  {
+   "sector": "XLU",
+   "trigger_date": "2021-02-22",
+   "names": [
+    "NEE",
+    "AWK",
+    "CNP",
+    "NRG"
+   ],
+   "exit_date": "2021-03-12",
+   "ret_pct": 1.4595306437193483,
+   "excess_pct": 1.254068620738912
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2021-03-03",
+   "names": [
+    "TJX",
+    "EBAY",
+    "ROST"
+   ],
+   "exit_date": "2021-03-17",
+   "ret_pct": 7.048836158500897,
+   "excess_pct": 6.623920135926864
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2021-03-04",
+   "names": [
+    "NVDA",
+    "QCOM",
+    "AVGO",
+    "TXN",
+    "ADI"
+   ],
+   "exit_date": "2021-03-22",
+   "ret_pct": 6.196554273896922,
+   "excess_pct": 5.276047944934698
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2021-03-04",
+   "names": [
+    "NVDA",
+    "QCOM",
+    "AVGO",
+    "TXN",
+    "NOW"
+   ],
+   "exit_date": "2021-03-26",
+   "ret_pct": 5.040621413925622,
+   "excess_pct": 3.9680096187361498
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2021-05-10",
+   "names": [
+    "MU",
+    "AMAT",
+    "LRCX"
+   ],
+   "exit_date": "2021-05-24",
+   "ret_pct": 4.536492843373337,
+   "excess_pct": 2.9305165114862213
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2021-05-10",
+   "names": [
+    "MU",
+    "AMAT",
+    "LRCX"
+   ],
+   "exit_date": "2021-05-24",
+   "ret_pct": 4.536492843373337,
+   "excess_pct": 2.9305165114862213
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2021-05-12",
+   "names": [
+    "TSLA",
+    "GM",
+    "CCL",
+    "BKNG",
+    "SBUX"
+   ],
+   "exit_date": "2021-05-27",
+   "ret_pct": 6.497901567271127,
+   "excess_pct": 6.364934596856768
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2021-06-17",
+   "names": [
+    "FCX",
+    "NEM",
+    "NUE",
+    "DOW",
+    "PPG"
+   ],
+   "exit_date": "2021-07-16",
+   "ret_pct": -1.8408254810152331,
+   "excess_pct": -2.6875023653740433
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2021-06-17",
+   "names": [
+    "JPM",
+    "BAC",
+    "BRK.B",
+    "C",
+    "WFC"
+   ],
+   "exit_date": "2021-07-16",
+   "ret_pct": 2.7535471021931324,
+   "excess_pct": 2.160989557839025
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2021-06-18",
+   "names": [
+    "UNP",
+    "HON",
+    "MMM",
+    "CSX",
+    "ADP"
+   ],
+   "exit_date": "2021-07-02",
+   "ret_pct": 3.2292761377199968,
+   "excess_pct": 3.029012120130404
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2021-07-15",
+   "names": [
+    "MPC",
+    "SLB",
+    "WMB",
+    "APA"
+   ],
+   "exit_date": "2021-08-12",
+   "ret_pct": 1.142598560416333,
+   "excess_pct": -0.24660292403573358
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2021-08-19",
+   "names": [
+    "COP",
+    "WMB",
+    "OKE"
+   ],
+   "exit_date": "2021-08-31",
+   "ret_pct": 5.788293769293051,
+   "excess_pct": 5.474330814343173
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2021-09-17",
+   "names": [
+    "LIN",
+    "ECL",
+    "IP",
+    "MLM",
+    "AVY"
+   ],
+   "exit_date": "2021-10-15",
+   "ret_pct": 0.6251741605501616,
+   "excess_pct": 0.17527949232861548
+  },
+  {
+   "sector": "XLU",
+   "trigger_date": "2021-09-17",
+   "names": [
+    "NEE",
+    "DUK",
+    "SO",
+    "DTE",
+    "CMS"
+   ],
+   "exit_date": "2021-10-14",
+   "ret_pct": -0.6204233770917211,
+   "excess_pct": -0.7048163346052615
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2021-09-20",
+   "names": [
+    "JCI",
+    "CARR",
+    "ROK",
+    "FTV",
+    "OTIS"
+   ],
+   "exit_date": "2021-10-14",
+   "ret_pct": -0.43425977901311974,
+   "excess_pct": -0.866872324650035
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2021-09-29",
+   "names": [
+    "NVDA",
+    "AMAT",
+    "NXPI"
+   ],
+   "exit_date": "2021-10-19",
+   "ret_pct": 2.8967707407111636,
+   "excess_pct": 1.5870900926398581
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2021-09-30",
+   "names": [
+    "MSFT",
+    "ACN",
+    "INTU",
+    "NXPI",
+    "APH"
+   ],
+   "exit_date": "2021-10-19",
+   "ret_pct": 2.685184396972244,
+   "excess_pct": 2.4349566725544802
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2021-11-19",
+   "names": [
+    "XOM",
+    "COP",
+    "OXY",
+    "MPC",
+    "SLB"
+   ],
+   "exit_date": "2021-12-09",
+   "ret_pct": 5.094021099303985,
+   "excess_pct": 4.02778850566283
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2021-11-30",
+   "names": [
+    "LIN",
+    "ECL",
+    "MOS",
+    "MLM"
+   ],
+   "exit_date": "2021-12-08",
+   "ret_pct": 4.445603454668012,
+   "excess_pct": 4.110051192468896
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2021-11-30",
+   "names": [
+    "BAC",
+    "BRK.B",
+    "WFC",
+    "SCHW",
+    "CB"
+   ],
+   "exit_date": "2021-12-23",
+   "ret_pct": 3.6028179375617198,
+   "excess_pct": 3.3415699563507153
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2021-11-30",
+   "names": [
+    "UPS",
+    "ETN",
+    "URI",
+    "PAYX",
+    "FTV"
+   ],
+   "exit_date": "2021-12-29",
+   "ret_pct": 2.5215198102999103,
+   "excess_pct": 2.2139692256496386
+  },
+  {
+   "sector": "XLC",
+   "trigger_date": "2021-12-01",
+   "names": [
+    "GOOGL",
+    "GOOG",
+    "NFLX"
+   ],
+   "exit_date": "2021-12-27",
+   "ret_pct": 2.6292926775927135,
+   "excess_pct": 1.6885140863435744
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2022-01-18",
+   "names": [
+    "AVGO",
+    "MCHP",
+    "FFIV"
+   ],
+   "exit_date": "2022-02-01",
+   "ret_pct": -5.225215067262508,
+   "excess_pct": -5.887425071907514
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2022-01-18",
+   "names": [
+    "HD",
+    "LOW",
+    "MCD"
+   ],
+   "exit_date": "2022-02-15",
+   "ret_pct": -0.5183178974445758,
+   "excess_pct": -0.6478932634352067
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2022-01-19",
+   "names": [
+    "QCOM",
+    "AMAT",
+    "LRCX",
+    "KLAC",
+    "NXPI"
+   ],
+   "exit_date": "2022-02-09",
+   "ret_pct": -4.888269975768081,
+   "excess_pct": -5.637143097487842
+  },
+  {
+   "sector": "XLRE",
+   "trigger_date": "2022-01-19",
+   "names": [
+    "SPG",
+    "CBRE",
+    "FRT"
+   ],
+   "exit_date": "2022-02-16",
+   "ret_pct": 0.5326755354191617,
+   "excess_pct": -0.27517360614275804
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2023-04-25",
+   "names": [
+    "AMD",
+    "ON",
+    "MCHP"
+   ],
+   "exit_date": "2023-05-15",
+   "ret_pct": 6.536328204371967,
+   "excess_pct": 5.9576576541339294
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2023-05-02",
+   "names": [
+    "XOM",
+    "MPC",
+    "TRGP"
+   ],
+   "exit_date": "2023-05-31",
+   "ret_pct": -7.833913904489383,
+   "excess_pct": -9.61584729160756
+  },
+  {
+   "sector": "XLRE",
+   "trigger_date": "2023-05-24",
+   "names": [
+    "EQIX",
+    "WELL",
+    "IRM"
+   ],
+   "exit_date": "2023-06-06",
+   "ret_pct": 5.659368233206899,
+   "excess_pct": 5.364028444299234
+  },
+  {
+   "sector": "XLP",
+   "trigger_date": "2023-05-30",
+   "names": [
+    "MDLZ",
+    "KMB",
+    "CHD",
+    "MKC"
+   ],
+   "exit_date": "2023-06-22",
+   "ret_pct": 2.680951859487163,
+   "excess_pct": 2.8621441475878506
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2023-08-11",
+   "names": [
+    "NVDA",
+    "AVGO",
+    "NXPI"
+   ],
+   "exit_date": "2023-08-30",
+   "ret_pct": 7.041848504001414,
+   "excess_pct": 6.409011298233453
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2023-08-11",
+   "names": [
+    "NVDA",
+    "AVGO",
+    "NXPI",
+    "TEL"
+   ],
+   "exit_date": "2023-08-31",
+   "ret_pct": 5.134243802593977,
+   "excess_pct": 4.526930187041806
+  },
+  {
+   "sector": "XLRE",
+   "trigger_date": "2023-09-21",
+   "names": [
+    "EQIX",
+    "DLR",
+    "INVH"
+   ],
+   "exit_date": "2023-10-11",
+   "ret_pct": 0.1882527199267071,
+   "excess_pct": 0.25883038849766266
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2023-09-25",
+   "names": [
+    "CCL",
+    "TJX",
+    "MAR",
+    "RCL"
+   ],
+   "exit_date": "2023-10-18",
+   "ret_pct": -3.304528556674421,
+   "excess_pct": -3.7351662810027544
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2023-09-26",
+   "names": [
+    "MSFT",
+    "IBM",
+    "APH",
+    "ROP",
+    "CDW"
+   ],
+   "exit_date": "2023-10-24",
+   "ret_pct": 1.8972979644610977,
+   "excess_pct": 1.5401521522264925
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2023-10-02",
+   "names": [
+    "BRK.B",
+    "AON",
+    "BRO"
+   ],
+   "exit_date": "2023-10-30",
+   "ret_pct": -2.7372835205005956,
+   "excess_pct": -3.4953925698487485
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2023-10-04",
+   "names": [
+    "XOM",
+    "COP",
+    "VLO",
+    "MPC",
+    "SLB"
+   ],
+   "exit_date": "2023-11-01",
+   "ret_pct": 3.882373486739226,
+   "excess_pct": 2.82112027917738
+  },
+  {
+   "sector": "XLV",
+   "trigger_date": "2024-04-12",
+   "names": [
+    "ABBV",
+    "REGN",
+    "SYK",
+    "COR",
+    "CAH"
+   ],
+   "exit_date": "2024-05-10",
+   "ret_pct": -0.7993273681036839,
+   "excess_pct": -1.6507529455062582
+  },
+  {
+   "sector": "XLRE",
+   "trigger_date": "2024-04-15",
+   "names": [
+    "CSGP",
+    "CBRE",
+    "ARE",
+    "HST",
+    "IRM"
+   ],
+   "exit_date": "2024-05-13",
+   "ret_pct": 0.9872292238043758,
+   "excess_pct": 0.9215911739351993
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2024-04-17",
+   "names": [
+    "AMD",
+    "QCOM",
+    "AMAT",
+    "LRCX",
+    "KLAC"
+   ],
+   "exit_date": "2024-05-14",
+   "ret_pct": 2.4356468024941247,
+   "excess_pct": 0.5078476819475186
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2024-04-19",
+   "names": [
+    "NVDA",
+    "AMD",
+    "MSFT",
+    "SMCI",
+    "AVGO"
+   ],
+   "exit_date": "2024-05-14",
+   "ret_pct": 11.804998086926869,
+   "excess_pct": 10.841147039891156
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2024-07-19",
+   "names": [
+    "MU",
+    "QCOM",
+    "AMAT",
+    "LRCX"
+   ],
+   "exit_date": "2024-08-02",
+   "ret_pct": -10.995385203264451,
+   "excess_pct": -12.196210549750184
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2024-07-19",
+   "names": [
+    "MU",
+    "QCOM",
+    "CRWD",
+    "AMAT",
+    "LRCX"
+   ],
+   "exit_date": "2024-08-02",
+   "ret_pct": -11.508463785852758,
+   "excess_pct": -12.504960035976918
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2024-08-02",
+   "names": [
+    "HLT",
+    "RCL",
+    "BBY"
+   ],
+   "exit_date": "2024-08-16",
+   "ret_pct": 7.425199555906544,
+   "excess_pct": 7.008243126428709
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2024-08-05",
+   "names": [
+    "FANG",
+    "OKE",
+    "TRGP"
+   ],
+   "exit_date": "2024-08-12",
+   "ret_pct": 6.989564401363945,
+   "excess_pct": 6.681506606958767
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2024-08-05",
+   "names": [
+    "JPM",
+    "BAC",
+    "GS",
+    "C",
+    "AXP"
+   ],
+   "exit_date": "2024-08-19",
+   "ret_pct": 7.673271835615944,
+   "excess_pct": 7.302977935476153
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2024-08-05",
+   "names": [
+    "TXN",
+    "ORCL",
+    "ADI",
+    "HPQ",
+    "TEL"
+   ],
+   "exit_date": "2024-08-16",
+   "ret_pct": 7.696446389841751,
+   "excess_pct": 7.405704599118172
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2024-09-06",
+   "names": [
+    "AVGO",
+    "KLAC",
+    "ANET",
+    "GDDY"
+   ],
+   "exit_date": "2024-09-19",
+   "ret_pct": 10.224679505457635,
+   "excess_pct": 9.564788018609793
+  },
+  {
+   "sector": "XLU",
+   "trigger_date": "2024-11-04",
+   "names": [
+    "CEG",
+    "VST",
+    "EXC",
+    "PEG"
+   ],
+   "exit_date": "2024-11-21",
+   "ret_pct": 10.086217229346422,
+   "excess_pct": 9.59425797811399
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2024-12-18",
+   "names": [
+    "APD",
+    "VMC",
+    "SW",
+    "PKG",
+    "CF"
+   ],
+   "exit_date": "2025-01-15",
+   "ret_pct": 2.725561034884436,
+   "excess_pct": 2.366383119178429
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2024-12-18",
+   "names": [
+    "JPM",
+    "BAC",
+    "GS",
+    "MS",
+    "AXP"
+   ],
+   "exit_date": "2025-01-06",
+   "ret_pct": 5.212978121268994,
+   "excess_pct": 4.83992678961817
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2024-12-18",
+   "names": [
+    "CAT",
+    "ETN",
+    "RTX",
+    "DAL",
+    "ADP"
+   ],
+   "exit_date": "2025-01-15",
+   "ret_pct": 3.286737843334413,
+   "excess_pct": 2.6395527623986097
+  },
+  {
+   "sector": "XLRE",
+   "trigger_date": "2024-12-18",
+   "names": [
+    "DLR",
+    "CBRE",
+    "SPG",
+    "IRM",
+    "ESS"
+   ],
+   "exit_date": "2025-01-15",
+   "ret_pct": 1.851503078361858,
+   "excess_pct": 1.2528463018040157
+  },
+  {
+   "sector": "XLU",
+   "trigger_date": "2024-12-18",
+   "names": [
+    "NI",
+    "PNW",
+    "LNT"
+   ],
+   "exit_date": "2025-01-16",
+   "ret_pct": 2.496718701459129,
+   "excess_pct": 2.591833167313622
+  },
+  {
+   "sector": "XLV",
+   "trigger_date": "2024-12-18",
+   "names": [
+    "ISRG",
+    "BSX",
+    "SYK",
+    "RMD",
+    "PODD"
+   ],
+   "exit_date": "2025-01-10",
+   "ret_pct": 2.8839034947754993,
+   "excess_pct": 2.6780276819944975
+  },
+  {
+   "sector": "XLY",
+   "trigger_date": "2025-02-21",
+   "names": [
+    "AMZN",
+    "HD",
+    "TJX",
+    "CCL",
+    "NCLH"
+   ],
+   "exit_date": "2025-03-13",
+   "ret_pct": -6.867094023442401,
+   "excess_pct": -6.878501475278609
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2025-03-03",
+   "names": [
+    "AVGO",
+    "GLW",
+    "JBL"
+   ],
+   "exit_date": "2025-03-27",
+   "ret_pct": -5.465462500065232,
+   "excess_pct": -6.955354516657727
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2025-11-17",
+   "names": [
+    "DELL",
+    "HPE",
+    "NTAP",
+    "TRMB"
+   ],
+   "exit_date": "2025-12-03",
+   "ret_pct": 6.119320449519188,
+   "excess_pct": 5.199923671408381
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2025-11-20",
+   "names": [
+    "AMD",
+    "MU",
+    "LRCX",
+    "KLAC"
+   ],
+   "exit_date": "2025-12-11",
+   "ret_pct": 10.569652723610563,
+   "excess_pct": 9.07384045053095
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2026-01-20",
+   "names": [
+    "HOOD",
+    "WFC",
+    "APO",
+    "STT",
+    "WTW"
+   ],
+   "exit_date": "2026-02-03",
+   "ret_pct": -1.7026367687559472,
+   "excess_pct": -0.21710787424922984
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2026-02-05",
+   "names": [
+    "NVDA",
+    "APH",
+    "TEL",
+    "EPAM"
+   ],
+   "exit_date": "2026-02-17",
+   "ret_pct": 6.316521419153679,
+   "excess_pct": 6.388493025335257
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2026-03-06",
+   "names": [
+    "LRCX",
+    "KLAC",
+    "TXN",
+    "TER",
+    "MPWR"
+   ],
+   "exit_date": "2026-03-31",
+   "ret_pct": 10.489000261876306,
+   "excess_pct": 9.355483059394377
+  },
+  {
+   "sector": "XLB",
+   "trigger_date": "2026-03-06",
+   "names": [
+    "ECL",
+    "STLD",
+    "BALL",
+    "AVY"
+   ],
+   "exit_date": "2026-03-20",
+   "ret_pct": -8.922897872033461,
+   "excess_pct": -9.202114475941729
+  },
+  {
+   "sector": "XLF",
+   "trigger_date": "2026-03-12",
+   "names": [
+    "HIG",
+    "PFG",
+    "GL"
+   ],
+   "exit_date": "2026-04-02",
+   "ret_pct": 2.2562033432384427,
+   "excess_pct": 1.7997628281126634
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2026-03-12",
+   "names": [
+    "HON",
+    "UNP",
+    "PH",
+    "NSC",
+    "ODFL"
+   ],
+   "exit_date": "2026-04-08",
+   "ret_pct": 2.2365110131693937,
+   "excess_pct": 1.8446467603974064
+  },
+  {
+   "sector": "XLV",
+   "trigger_date": "2026-03-18",
+   "names": [
+    "LLY",
+    "AMGN",
+    "HCA",
+    "COR"
+   ],
+   "exit_date": "2026-04-16",
+   "ret_pct": 1.1230242703475501,
+   "excess_pct": 0.1706559375091583
+  },
+  {
+   "sector": "XLU",
+   "trigger_date": "2026-05-15",
+   "names": [
+    "AEP",
+    "SRE",
+    "AEE",
+    "ATO"
+   ],
+   "exit_date": "2026-06-15",
+   "ret_pct": 1.5364339127636653,
+   "excess_pct": 1.3985985717460576
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2026-06-17",
+   "names": [
+    "SLB",
+    "OXY",
+    "HAL",
+    "BKR",
+    "PSX"
+   ],
+   "exit_date": "2026-07-02",
+   "ret_pct": -6.619559330959513,
+   "excess_pct": -7.18676284991759
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2026-07-07",
+   "names": [
+    "LITE",
+    "COHR",
+    "JBL"
+   ],
+   "exit_date": "2026-07-29",
+   "ret_pct": -0.9550710242143706,
+   "excess_pct": -1.5619084913316328
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2026-07-29",
+   "names": [
+    "MU",
+    "AMD",
+    "AMAT",
+    "LRCX",
+    "KLAC"
+   ],
+   "exit_date": "2026-08-12",
+   "ret_pct": 22.496811334375103,
+   "excess_pct": 21.375380377831384
+  },
+  {
+   "sector": "XLI",
+   "trigger_date": "2026-08-31",
+   "names": [
+    "HWM",
+    "MMM",
+    "GD",
+    "WAB"
+   ],
+   "exit_date": "2026-09-24",
+   "ret_pct": -4.567712670321625,
+   "excess_pct": -5.382540376884327
+  },
+  {
+   "sector": "SMH",
+   "trigger_date": "2026-10-16",
+   "names": [
+    "MU",
+    "NVDA",
+    "AMD",
+    "MRVL"
+   ],
+   "exit_date": "2026-11-05",
+   "ret_pct": -7.304419494802836,
+   "excess_pct": -8.18612464581162
+  },
+  {
+   "sector": "XLK",
+   "trigger_date": "2026-10-16",
+   "names": [
+    "MU",
+    "NVDA",
+    "SNDK",
+    "AMD",
+    "MRVL"
+   ],
+   "exit_date": "2026-11-05",
+   "ret_pct": -8.147996899658006,
+   "excess_pct": -10.728421272410136
+  },
+  {
+   "sector": "XLE",
+   "trigger_date": "2026-11-04",
+   "names": [
+    "MPC",
+    "PSX",
+    "OXY"
+   ],
+   "exit_date": "2026-11-23",
+   "ret_pct": -8.639376284029247,
+   "excess_pct": -10.276456331116378
+  }
+ ]
+}

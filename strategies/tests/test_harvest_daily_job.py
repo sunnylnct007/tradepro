@@ -22,10 +22,11 @@ def test_harvest_argv_is_the_mac_scripts_call():
 
 def test_the_follow_ups_are_the_scripts_in_the_scripts_order():
     names = [n for n, _, _ in HD.FOLLOW_UPS]
-    assert names == ["tradepro-harvest-scope", "tradepro-daily-evaluation",
+    assert names == ["tradepro-harvest-scope", "tradepro-sector-washout", "tradepro-daily-evaluation",
                      "tradepro-shadow-books", "tradepro-sector-stress", "tradepro-trade-fit-scan",
-                     "tradepro-bar-cache-reconvention", "tradepro-panel-snapshot"]
-    assert HD.FOLLOW_UPS[1][2] == ["--push", "--email"]
+                     "tradepro-bar-cache-reconvention", "tradepro-bar-cache-seam-check",
+                     "tradepro-harvest-overseas", "tradepro-panel-snapshot"]
+    assert HD.FOLLOW_UPS[2][2] == ["--push", "--email"]
 
 
 def test_no_email_drops_only_the_mail_flag():
@@ -85,9 +86,10 @@ def test_a_failed_harvest_stops_the_chain(monkeypatch, capsys):
 def test_a_good_harvest_runs_every_follow_up(monkeypatch, capsys):
     calls = _wire(monkeypatch, harvest_rc=0)
     assert HD.main(["--no-email"]) == 0
-    assert calls == ["tradepro-bar-cache-harvest", "tradepro-harvest-scope",
+    assert calls == ["tradepro-bar-cache-harvest", "tradepro-harvest-scope", "tradepro-sector-washout",
                      "tradepro-daily-evaluation", "tradepro-shadow-books", "tradepro-sector-stress",
-                     "tradepro-trade-fit-scan", "tradepro-bar-cache-reconvention", "tradepro-panel-snapshot"]
+                     "tradepro-trade-fit-scan", "tradepro-bar-cache-reconvention", "tradepro-bar-cache-seam-check",
+                     "tradepro-harvest-overseas", "tradepro-panel-snapshot"]
     assert "all steps ok" in capsys.readouterr().out
 
 

@@ -49,6 +49,9 @@ SYMBOLS = "<symbols>"
 
 FOLLOW_UPS = (
     ("tradepro-harvest-scope", "tradepro_strategies.cli.harvest_scope", ["--symbols", SYMBOLS, "--push"]),
+    # The sector-washout paper feed (19 Dec 2026): before the evaluation, whose
+    # mail carries its line. It rebuilds the S&P member bars file it reads.
+    ("tradepro-sector-washout", "tradepro_strategies.cli.sector_washout", ["--push"]),
     ("tradepro-daily-evaluation", "tradepro_strategies.cli.daily_evaluation", ["--push", "--email"]),
     ("tradepro-shadow-books", "tradepro_strategies.cli.shadow_books", ["--push"]),
     ("tradepro-sector-stress", "tradepro_strategies.cli.sector_stress", ["--push"]),
@@ -61,6 +64,15 @@ FOLLOW_UPS = (
     # snapshot, so the snapshot carries the result.
     ("tradepro-bar-cache-reconvention", "tradepro_strategies.cli.bar_cache_reconvention",
      ["--pending", "--symbols", SYMBOLS]),
+    # A false one-day move where two price sources join (19 Dec 2026): a stale
+    # copy of XLU moved 2.8% in a session that never traded that way, and a
+    # "fund fell 5% in 10 days" rule would fire on it. After the rewrite above,
+    # so tonight's conversions are checked too. Fails loudly; changes nothing.
+    ("tradepro-bar-cache-seam-check", "tradepro_strategies.cli.bar_cache_seam_check", ["--symbols", SYMBOLS]),
+    # Overseas semis, their indices, FX, index futures and CBOE VIX futures
+    # settlements as two files beside the store (19 Dec 2026), for the
+    # pre-market context line and the early-warning and Asia-lead studies.
+    ("tradepro-harvest-overseas", "tradepro_strategies.cli.harvest_overseas", []),
     # One file of every harvested name's daily history (9 Dec 2026). Readers
     # without the store on disk — the MCP server's backtests — load this
     # instead of ~32,000 monthly partitions. Last, so a failure here costs

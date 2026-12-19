@@ -1,0 +1,152 @@
+# CONTEXT_MODEL_V1 — spec and pre-registered gates
+
+Version 1.0 · 19 Dec 2026 · Owner request: "we need the correlation of index
+and sector to the stock, along with VWAP, ORB, RSI — all the different
+technicals".
+Status: test only. Committed before any model is fitted.
+Revised the same day, before any model was fitted: the "Overseas" feature
+group was added by the owner's revised handover.
+
+## 0. Why this is different from what is already on the register
+
+Every rule tested so far asked one condition at a time (a dip, a regime, a
+sector state, an opening range) and most failed. Two things have held up: the
+SPY regime splits swing results (PIT_V1: gate adds +0.77 pts, t 2.06), and
+sector-wide dips beat stock-specific ones (+1.43 vs −0.14, t 2.62). Nobody has
+asked whether the combination of index, sector and stock context, read
+together, ranks trades better than any single filter.
+
+This study builds that dataset once and lets a simple, constrained model
+answer it, with strict out-of-sample walk-forward so it cannot memorise the
+past. A model that only matches the single best filter is a fail.
+
+## 1. Events (what gets scored)
+
+**Stage 1 (daily, broad):** every entry candidate from two families on the
+point-in-time S&P 500 universe (`rotation_pit_v1` cache), 2008 → latest:
+
+| Family | Event |
+|---|---|
+| E-DIP | live swing condition (strict close < mean20 − 2.25σ, close > SMA200) |
+| E-PULL | close within 2% of its 50-day average, 20-day > 50-day, close > SMA200 (the pullback family) |
+
+**Stage 2 (intraday, narrow):** the same events on names with 5-minute history
+(`universe/intraday_shadow.json` 29–31 names, 2016 →; plus the ORB study's 7
+names, 2024 →), entered the next session at a time chosen by intraday features
+instead of at the close.
+
+## 2. Features (all known at decision time; prior close for daily, bar-by-bar for intraday)
+
+| Group | Features |
+|---|---|
+| Index (SPY, QQQ) | regime label (vol tercile × ADX trend/range, `build_regimes`); close vs 20/50/200-day; 10-day return; RSI(14); VIX level and 20-day change; % of S&P members above their 50-day (breadth) |
+| Sector fund (`GICS_SECTOR_ETF`) | close vs 50/200-day; 10-day return; RSI(14); relative strength vs SPY (20-day); share of members meeting E-DIP that day (breadth) |
+| Stock | RSI(2), RSI(14); distance to 20/50/200-day in ATR units; 20-day σ; ATR%; 5-day and 20-day return; gap at open; volume ÷ 20-day average; days since and to earnings; relative strength vs sector (20-day); 60-day correlation and beta to sector fund and to SPY |
+| Correlation context | stock-to-sector 60-day correlation; sector-to-SPY 60-day correlation; whether the stock's dip is with its sector (sector 5-day return ≤ −2%) or alone |
+| Overseas (semis/memory names) | same-day Asian semis basket return (closes ~06:30 UTC, before the US open); its 5-day return; SK Hynix / Samsung / TSMC / Tokyo Electron / Advantest individual moves; ASML (Europe, open during the US pre-market) |
+| Intraday (stage 2 only) | opening range (first 15 and 30 min) break up/down; price vs session VWAP at 10:00, 10:30, 11:00; stock vs sector-fund VWAP alignment; QQQ vs its VWAP; first-hour relative volume |
+
+No fundamentals in V1 (FUNDAMENTAL_RANKS_V1: none of nine passed). No news
+feature (the feed starts May 2026; too short) — reported as a gap.
+
+## 3. Target
+
+- **Daily:** excess over 10 sessions = trade return − the same stock's mean
+  10-session return on random days with close > SMA200 (as
+  `regime_regrade_v1.with_excess`). Binary label = excess > 0, plus the
+  continuous value.
+- **Intraday:** return from the chosen intraday entry to the close of session
+  t+10, less the return from the plain close-of-t entry (does intraday timing
+  add anything?).
+
+## 4. Models (fixed now; no others may be added after results)
+
+| ID | Model | Why |
+|---|---|---|
+| M0 | Baseline rule: SPY gate ON (trend, vol med/high) — the PIT_V1 lead | the bar to beat |
+| M1 | M0 + sector fund below its 50-day | the second lead, as a rule |
+| M1b | Sector-washout near-miss (SECTOR_WASHOUT_V1, I2/sw/a1.b2.c3.d3): sector fund 10-day ≤ −5%, fund below its 50-day, ≥ 3 sector members meeting the dip condition that day, SPY above its 200-day | the best result so far (hold-out +1.57 pts, t 2.61); a model must beat this too |
+| M2 | Logistic regression, L2-regularised, all daily features standardised | simple, readable coefficients |
+| M3 | Gradient-boosted trees, depth ≤ 3, ≤ 200 trees, learning rate 0.05, min 200 events a leaf | captures interactions (index × sector × stock) |
+
+Hyper-parameters above are fixed; no tuning beyond them.
+
+## 5. Walk-forward (no look-ahead)
+
+- Train on all events before year Y, predict year Y; Y = 2014 … latest. Re-fit
+  each January.
+- Within each year, rank that year's events by model score; trade the top 20%
+  (top quintile).
+- Embargo: events within 20 sessions before a training cut-off are dropped
+  from that training set (overlapping holds).
+
+## 6. Gates (graded on the walk-forward predictions only)
+
+| # | Test | Pass |
+|---|---|---|
+| C1 | Top-quintile mean excess, M2 or M3, all out-of-sample years | ≥ +1.0 pts, clustered t ≥ 2.0 |
+| C2 | Top-quintile minus bottom-quintile | ≥ +1.5 pts, t ≥ 2.0 |
+| C3 | 2021 → latest alone | top-quintile excess > 0 with t ≥ 1.5 |
+| C4 | Beats the baselines | top quintile − M0's trades ≥ +0.5 pts, t ≥ 2.0, and top quintile ≥ M1b's mean excess over the same years (if a model cannot beat the simple rules, it is not worth running) |
+| C5 | Stability | positive in ≥ 70% of out-of-sample years; no year > 30% of total excess |
+| C6 | Capacity | median ≥ 3 top-quintile events a week (enough to trade) |
+
+PASS = M2 or M3 clears C1–C6. Stage 2 (intraday) is run only if stage 1
+passes, with its own gate: intraday-timed entry beats close entry by ≥ +0.25
+pts, t ≥ 2.0, both halves.
+
+## 7. Reported, not graded
+
+- Feature importance (M3 permutation importance; M2 standardised
+  coefficients), by year — which context actually matters and whether it is
+  stable.
+- Partial-dependence of excess on: SPY regime, sector breadth,
+  stock-vs-sector correlation, dip "with sector" vs "alone".
+- Calibration: predicted vs realised hit rate by decile.
+- Account simulation of the top quintile: 5 slots, equal weight, −8% close
+  stop, 20-session cap; CAGR, worst drawdown, turnover, costs.
+- Survivorship: same run on today's list (U-LIVE) to show the gap.
+
+## 7a. Findings carried in from SECTOR_WASHOUT_V1 (19 Dec 2026)
+
+These become explicit features or checks, not new hypotheses:
+
+- Breadth inside the sector (count and share of members meeting the dip
+  condition) — the variable that carried the washout result.
+- Fund below its 200-day — negative in the hold-out (t −2.1); kept as a
+  feature so the model can learn to avoid it.
+- Member vs fund — the edge sat in the dipping members, not the fund; this
+  study scores members only.
+- Option tail — options sold after sector pullbacks looked strong in 2008–2018
+  only because no crash occurred with SPY above its 200-day; the walk-forward
+  must include February–March 2020 and 2022 in its scored years, and the
+  result must report the worst month.
+
+## 8. Limits stated up front
+
+- Point-in-time cache ends 2 Dec 2026; unpriced members (23% in 2016 → ~2% in
+  2026) flatter results.
+- Intraday history covers only today's most-traded ~30 names (survivor list) —
+  stage 2 can only ever be a lead.
+- With ~40 features and ~20 years, a model can still find noise; C3–C5 and the
+  baseline test C4 are there to catch that.
+- **Prior knowledge of 2019–2026.** SECTOR_WASHOUT_V1 and
+  SWING_MOMENTUM_REGIME_PIT_V1 have already read these years, and their
+  findings (breadth matters, SPY above its 200-day matters, fund below its
+  200-day hurts) shaped the feature list. The walk-forward itself never sees
+  the future, but the feature choice did. So a PASS here still goes to a
+  forward test before any money, and the feature list is frozen at this
+  commit.
+
+## 9. Outputs
+
+`backtests/context_model_v1_dataset.parquet` (the event × feature table —
+reusable for later questions), `backtests/context_model_v1_result.json`,
+`strategies/CONTEXT_MODEL_V1_RESULT.md` (house format).
+
+## 10. Owner decision after the run
+
+- PASS → a daily `context_score` column on TradePro's candidate lists (score +
+  top three reasons), paper forward test first.
+- FAIL → the conclusion is recorded: combining index, sector and stock
+  technicals does not rank trades better than the regime rule alone.

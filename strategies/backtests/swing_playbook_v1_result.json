@@ -1,0 +1,1083 @@
+{
+ "spec": "SWING_PLAYBOOK_V1.md",
+ "git_sha": "c2b1ceb60fdd5e38416d2f0ee5d18c04e3fad075",
+ "period": [
+  "2008-01-02",
+  "2026-12-02"
+ ],
+ "cost_per_side": 0.0005,
+ "sessions": 4760,
+ "market_switch_on_pct": 41.8,
+ "spy_above_200d_pct": 76.9,
+ "sector_switch_on_pct": {
+  "XLK": 57.8,
+  "XLF": 51.3,
+  "XLE": 45.0,
+  "XLV": 57.5,
+  "XLI": 53.3,
+  "XLY": 57.2,
+  "XLP": 55.3,
+  "XLU": 49.5,
+  "XLB": 49.5,
+  "XLRE": 48.1,
+  "XLC": 52.2,
+  "SMH": 55.7
+ },
+ "fast_lane": {
+  "verdict": "FAIL",
+  "gates_passed": 1,
+  "gates": {
+   "FL1": {
+    "pass": false,
+    "mean_ret_pct": -0.016,
+    "excess_pts": -0.142,
+    "t": -2.74
+   },
+   "FL2": {
+    "pass": false,
+    "2008_2016": {
+     "n": 6064,
+     "entry_dates": 719,
+     "mean_ret_pct": -0.089,
+     "excess_pts": -0.192,
+     "t": -1.29,
+     "win_pct": 46.4,
+     "avg_win_pct": 2.33,
+     "avg_loss_pct": -2.18,
+     "win_over_loss": 1.07,
+     "worst_pct": -26.3,
+     "median_hold": 5.0
+    },
+    "2017_on": {
+     "n": 6097,
+     "entry_dates": 981,
+     "mean_ret_pct": 0.056,
+     "excess_pts": -0.092,
+     "t": -2.46,
+     "win_pct": 48.8,
+     "avg_win_pct": 2.74,
+     "avg_loss_pct": -2.5,
+     "win_over_loss": 1.09,
+     "worst_pct": -27.0,
+     "median_hold": 5.0
+    }
+   },
+   "FL3": {
+    "pass": false,
+    "year": null,
+    "share_pct": null
+   },
+   "FL4": {
+    "pass": false,
+    "both_on_no_switch_exit": {
+     "n": 11991,
+     "entry_dates": 1700,
+     "mean_ret_pct": -0.007,
+     "excess_pts": -0.133,
+     "t": -2.91,
+     "win_pct": 49.8,
+     "avg_win_pct": 2.64,
+     "avg_loss_pct": -2.63,
+     "win_over_loss": 1.0,
+     "worst_pct": -27.3,
+     "median_hold": 5.0
+    },
+    "either_off_no_switch_exit": {
+     "n": 22106,
+     "entry_dates": 3567,
+     "mean_ret_pct": 0.048,
+     "excess_pts": -0.06,
+     "t": -1.67,
+     "win_pct": 50.7,
+     "avg_win_pct": 2.82,
+     "avg_loss_pct": -2.79,
+     "win_over_loss": 1.01,
+     "worst_pct": -28.6,
+     "median_hold": 5.0
+    }
+   },
+   "FL5": {
+    "pass": true,
+    "n": 12161
+   }
+  },
+  "all": {
+   "n": 12161,
+   "entry_dates": 1700,
+   "mean_ret_pct": -0.016,
+   "excess_pts": -0.142,
+   "t": -2.74,
+   "win_pct": 47.6,
+   "avg_win_pct": 2.54,
+   "avg_loss_pct": -2.34,
+   "win_over_loss": 1.09,
+   "worst_pct": -27.0,
+   "median_hold": 5.0
+  },
+  "trades_with_no_earnings_date_on_file_pct": 82.7,
+  "playbook_review_bars_on_the_backtest": {
+   "win_rate_ge_60": false,
+   "win_over_loss_ge_1_5": false,
+   "mean_gt_1pct": false
+  },
+  "by_exit": {
+   "day_5": {
+    "n": 5733,
+    "entry_dates": 1359,
+    "mean_ret_pct": 1.446,
+    "excess_pts": 1.33,
+    "t": 29.74,
+    "win_pct": 74.1,
+    "avg_win_pct": 2.29,
+    "avg_loss_pct": -0.96,
+    "win_over_loss": 2.38,
+    "worst_pct": -2.6,
+    "median_hold": 5.0
+   },
+   "ended_with_the_data": {
+    "n": 14,
+    "entry_dates": 2,
+    "mean_ret_pct": 1.051,
+    "excess_pts": 0.908,
+    "t": null,
+    "win_pct": 71.4,
+    "avg_win_pct": 1.71,
+    "avg_loss_pct": -0.61,
+    "win_over_loss": 2.83,
+    "worst_pct": -1.5,
+    "median_hold": 1.0
+   },
+   "sector_or_market_off": {
+    "n": 3524,
+    "entry_dates": 843,
+    "mean_ret_pct": -1.052,
+    "excess_pts": -1.157,
+    "t": -23.02,
+    "win_pct": 25.3,
+    "avg_win_pct": 0.95,
+    "avg_loss_pct": -1.73,
+    "win_over_loss": 0.55,
+    "worst_pct": -17.2,
+    "median_hold": 3.0
+   },
+   "stop": {
+    "n": 2257,
+    "entry_dates": 893,
+    "mean_ret_pct": -3.951,
+    "excess_pts": -4.107,
+    "t": -77.3,
+    "win_pct": 0.4,
+    "avg_win_pct": 0.75,
+    "avg_loss_pct": -3.97,
+    "win_over_loss": 0.19,
+    "worst_pct": -27.0,
+    "median_hold": 2.0
+   },
+   "target_6": {
+    "n": 537,
+    "entry_dates": 314,
+    "mean_ret_pct": 7.21,
+    "excess_pts": 6.992,
+    "t": 66.39,
+    "win_pct": 100.0,
+    "avg_win_pct": 7.21,
+    "avg_loss_pct": null,
+    "win_over_loss": null,
+    "worst_pct": 5.0,
+    "median_hold": 3.0
+   },
+   "trail_10d": {
+    "n": 96,
+    "entry_dates": 79,
+    "mean_ret_pct": 2.611,
+    "excess_pts": 2.426,
+    "t": 26.94,
+    "win_pct": 100.0,
+    "avg_win_pct": 2.61,
+    "avg_loss_pct": null,
+    "win_over_loss": null,
+    "worst_pct": 0.9,
+    "median_hold": 4.0
+   }
+  },
+  "by_year": {
+   "2009": {
+    "n": 915,
+    "entry_dates": 71,
+    "mean_ret_pct": -0.639,
+    "excess_pts": -0.729,
+    "t": -1.71,
+    "win_pct": 37.5,
+    "avg_win_pct": 3.17,
+    "avg_loss_pct": -2.92,
+    "win_over_loss": 1.08,
+    "worst_pct": -14.3,
+    "median_hold": 4.0
+   },
+   "2010": {
+    "n": 803,
+    "entry_dates": 81,
+    "mean_ret_pct": 0.181,
+    "excess_pts": 0.075,
+    "t": 0.24,
+    "win_pct": 50.2,
+    "avg_win_pct": 2.8,
+    "avg_loss_pct": -2.46,
+    "win_over_loss": 1.14,
+    "worst_pct": -8.3,
+    "median_hold": 5.0
+   },
+   "2011": {
+    "n": 427,
+    "entry_dates": 61,
+    "mean_ret_pct": -0.474,
+    "excess_pts": -0.553,
+    "t": -1.16,
+    "win_pct": 38.9,
+    "avg_win_pct": 2.26,
+    "avg_loss_pct": -2.21,
+    "win_over_loss": 1.02,
+    "worst_pct": -16.8,
+    "median_hold": 4.0
+   },
+   "2012": {
+    "n": 815,
+    "entry_dates": 102,
+    "mean_ret_pct": 0.07,
+    "excess_pts": -0.03,
+    "t": -0.28,
+    "win_pct": 49.9,
+    "avg_win_pct": 2.09,
+    "avg_loss_pct": -1.94,
+    "win_over_loss": 1.07,
+    "worst_pct": -11.4,
+    "median_hold": 5.0
+   },
+   "2013": {
+    "n": 970,
+    "entry_dates": 112,
+    "mean_ret_pct": 0.353,
+    "excess_pts": 0.236,
+    "t": 1.71,
+    "win_pct": 55.3,
+    "avg_win_pct": 2.08,
+    "avg_loss_pct": -1.78,
+    "win_over_loss": 1.17,
+    "worst_pct": -26.3,
+    "median_hold": 5.0
+   },
+   "2014": {
+    "n": 938,
+    "entry_dates": 116,
+    "mean_ret_pct": -0.171,
+    "excess_pts": -0.283,
+    "t": -0.39,
+    "win_pct": 44.7,
+    "avg_win_pct": 2.02,
+    "avg_loss_pct": -1.94,
+    "win_over_loss": 1.04,
+    "worst_pct": -7.9,
+    "median_hold": 5.0
+   },
+   "2015": {
+    "n": 446,
+    "entry_dates": 70,
+    "mean_ret_pct": -0.429,
+    "excess_pts": -0.524,
+    "t": -1.31,
+    "win_pct": 40.4,
+    "avg_win_pct": 1.95,
+    "avg_loss_pct": -2.04,
+    "win_over_loss": 0.96,
+    "worst_pct": -9.7,
+    "median_hold": 5.0
+   },
+   "2016": {
+    "n": 750,
+    "entry_dates": 106,
+    "mean_ret_pct": 0.074,
+    "excess_pts": -0.034,
+    "t": -0.83,
+    "win_pct": 47.7,
+    "avg_win_pct": 2.27,
+    "avg_loss_pct": -1.93,
+    "win_over_loss": 1.18,
+    "worst_pct": -9.7,
+    "median_hold": 5.0
+   },
+   "2017": {
+    "n": 789,
+    "entry_dates": 111,
+    "mean_ret_pct": 0.206,
+    "excess_pts": 0.076,
+    "t": 0.99,
+    "win_pct": 53.0,
+    "avg_win_pct": 1.9,
+    "avg_loss_pct": -1.71,
+    "win_over_loss": 1.12,
+    "worst_pct": -16.4,
+    "median_hold": 5.0
+   },
+   "2018": {
+    "n": 461,
+    "entry_dates": 74,
+    "mean_ret_pct": -0.864,
+    "excess_pts": -0.985,
+    "t": -1.95,
+    "win_pct": 39.9,
+    "avg_win_pct": 2.13,
+    "avg_loss_pct": -2.85,
+    "win_over_loss": 0.75,
+    "worst_pct": -11.0,
+    "median_hold": 4.0
+   },
+   "2019": {
+    "n": 825,
+    "entry_dates": 127,
+    "mean_ret_pct": -0.116,
+    "excess_pts": -0.229,
+    "t": -1.66,
+    "win_pct": 47.5,
+    "avg_win_pct": 1.94,
+    "avg_loss_pct": -1.98,
+    "win_over_loss": 0.98,
+    "worst_pct": -18.3,
+    "median_hold": 5.0
+   },
+   "2020": {
+    "n": 721,
+    "entry_dates": 98,
+    "mean_ret_pct": 0.407,
+    "excess_pts": 0.28,
+    "t": 0.05,
+    "win_pct": 54.6,
+    "avg_win_pct": 3.07,
+    "avg_loss_pct": -2.8,
+    "win_over_loss": 1.1,
+    "worst_pct": -11.0,
+    "median_hold": 5.0
+   },
+   "2021": {
+    "n": 640,
+    "entry_dates": 106,
+    "mean_ret_pct": 0.159,
+    "excess_pts": 0.017,
+    "t": -0.66,
+    "win_pct": 48.6,
+    "avg_win_pct": 3.16,
+    "avg_loss_pct": -2.68,
+    "win_over_loss": 1.18,
+    "worst_pct": -12.1,
+    "median_hold": 4.0
+   },
+   "2022": {
+    "n": 97,
+    "entry_dates": 20,
+    "mean_ret_pct": -0.212,
+    "excess_pts": -0.3,
+    "t": -1.25,
+    "win_pct": 42.3,
+    "avg_win_pct": 3.39,
+    "avg_loss_pct": -2.85,
+    "win_over_loss": 1.19,
+    "worst_pct": -19.5,
+    "median_hold": 3.0
+   },
+   "2023": {
+    "n": 610,
+    "entry_dates": 119,
+    "mean_ret_pct": 0.049,
+    "excess_pts": -0.128,
+    "t": -0.05,
+    "win_pct": 46.6,
+    "avg_win_pct": 3.0,
+    "avg_loss_pct": -2.52,
+    "win_over_loss": 1.19,
+    "worst_pct": -8.7,
+    "median_hold": 5.0
+   },
+   "2024": {
+    "n": 771,
+    "entry_dates": 133,
+    "mean_ret_pct": 0.032,
+    "excess_pts": -0.148,
+    "t": -2.64,
+    "win_pct": 49.2,
+    "avg_win_pct": 2.54,
+    "avg_loss_pct": -2.39,
+    "win_over_loss": 1.06,
+    "worst_pct": -10.8,
+    "median_hold": 5.0
+   },
+   "2025": {
+    "n": 581,
+    "entry_dates": 90,
+    "mean_ret_pct": 0.407,
+    "excess_pts": 0.22,
+    "t": -0.01,
+    "win_pct": 49.6,
+    "avg_win_pct": 3.27,
+    "avg_loss_pct": -2.41,
+    "win_over_loss": 1.36,
+    "worst_pct": -17.2,
+    "median_hold": 4.0
+   },
+   "2026": {
+    "n": 602,
+    "entry_dates": 103,
+    "mean_ret_pct": 0.012,
+    "excess_pts": -0.157,
+    "t": -0.63,
+    "win_pct": 47.7,
+    "avg_win_pct": 3.88,
+    "avg_loss_pct": -3.52,
+    "win_over_loss": 1.1,
+    "worst_pct": -27.0,
+    "median_hold": 3.0
+   }
+  },
+  "watch_list_only": {
+   "n": 417,
+   "entry_dates": 325,
+   "mean_ret_pct": 0.346,
+   "excess_pts": -0.465,
+   "t": -1.97,
+   "win_pct": 48.4,
+   "avg_win_pct": 4.3,
+   "avg_loss_pct": -3.37,
+   "win_over_loss": 1.28,
+   "worst_pct": -11.0,
+   "median_hold": 3.0
+  },
+  "watch_list_names_with_trades": [
+   "AMD",
+   "AVGO",
+   "DELL",
+   "MRVL",
+   "MU",
+   "NVDA",
+   "SNDK",
+   "STX",
+   "WDC"
+  ],
+  "by_fund": {
+   "SMH": {
+    "n": 828,
+    "entry_dates": 493,
+    "mean_ret_pct": 0.221,
+    "excess_pts": -0.231,
+    "t": -1.06,
+    "win_pct": 47.3,
+    "avg_win_pct": 3.78,
+    "avg_loss_pct": -2.98,
+    "win_over_loss": 1.27,
+    "worst_pct": -19.5,
+    "median_hold": 4.0
+   },
+   "XLB": {
+    "n": 464,
+    "entry_dates": 344,
+    "mean_ret_pct": -0.03,
+    "excess_pts": -0.096,
+    "t": -1.28,
+    "win_pct": 47.0,
+    "avg_win_pct": 2.7,
+    "avg_loss_pct": -2.45,
+    "win_over_loss": 1.1,
+    "worst_pct": -10.6,
+    "median_hold": 4.0
+   },
+   "XLC": {
+    "n": 283,
+    "entry_dates": 198,
+    "mean_ret_pct": 0.294,
+    "excess_pts": 0.038,
+    "t": 0.23,
+    "win_pct": 53.0,
+    "avg_win_pct": 2.5,
+    "avg_loss_pct": -2.19,
+    "win_over_loss": 1.14,
+    "worst_pct": -7.5,
+    "median_hold": 5.0
+   },
+   "XLE": {
+    "n": 683,
+    "entry_dates": 372,
+    "mean_ret_pct": -0.204,
+    "excess_pts": -0.288,
+    "t": -1.23,
+    "win_pct": 43.8,
+    "avg_win_pct": 3.13,
+    "avg_loss_pct": -2.8,
+    "win_over_loss": 1.12,
+    "worst_pct": -9.7,
+    "median_hold": 4.0
+   },
+   "XLF": {
+    "n": 1866,
+    "entry_dates": 657,
+    "mean_ret_pct": 0.195,
+    "excess_pts": 0.109,
+    "t": -0.32,
+    "win_pct": 50.2,
+    "avg_win_pct": 2.57,
+    "avg_loss_pct": -2.2,
+    "win_over_loss": 1.17,
+    "worst_pct": -17.2,
+    "median_hold": 5.0
+   },
+   "XLI": {
+    "n": 1735,
+    "entry_dates": 730,
+    "mean_ret_pct": -0.111,
+    "excess_pts": -0.225,
+    "t": -1.79,
+    "win_pct": 45.8,
+    "avg_win_pct": 2.37,
+    "avg_loss_pct": -2.21,
+    "win_over_loss": 1.07,
+    "worst_pct": -10.6,
+    "median_hold": 5.0
+   },
+   "XLK": {
+    "n": 1298,
+    "entry_dates": 698,
+    "mean_ret_pct": -0.057,
+    "excess_pts": -0.305,
+    "t": -2.09,
+    "win_pct": 47.5,
+    "avg_win_pct": 2.87,
+    "avg_loss_pct": -2.7,
+    "win_over_loss": 1.06,
+    "worst_pct": -27.0,
+    "median_hold": 4.0
+   },
+   "XLP": {
+    "n": 993,
+    "entry_dates": 565,
+    "mean_ret_pct": 0.033,
+    "excess_pts": 0.037,
+    "t": 0.02,
+    "win_pct": 50.3,
+    "avg_win_pct": 1.64,
+    "avg_loss_pct": -1.59,
+    "win_over_loss": 1.03,
+    "worst_pct": -10.1,
+    "median_hold": 5.0
+   },
+   "XLRE": {
+    "n": 163,
+    "entry_dates": 130,
+    "mean_ret_pct": -0.041,
+    "excess_pts": -0.06,
+    "t": -0.36,
+    "win_pct": 45.4,
+    "avg_win_pct": 2.2,
+    "avg_loss_pct": -1.9,
+    "win_over_loss": 1.16,
+    "worst_pct": -5.6,
+    "median_hold": 5.0
+   },
+   "XLU": {
+    "n": 446,
+    "entry_dates": 282,
+    "mean_ret_pct": -0.096,
+    "excess_pts": -0.029,
+    "t": 0.08,
+    "win_pct": 46.6,
+    "avg_win_pct": 1.64,
+    "avg_loss_pct": -1.61,
+    "win_over_loss": 1.02,
+    "worst_pct": -8.3,
+    "median_hold": 5.0
+   },
+   "XLV": {
+    "n": 1669,
+    "entry_dates": 759,
+    "mean_ret_pct": -0.015,
+    "excess_pts": -0.097,
+    "t": -1.12,
+    "win_pct": 48.4,
+    "avg_win_pct": 2.25,
+    "avg_loss_pct": -2.14,
+    "win_over_loss": 1.05,
+    "worst_pct": -19.5,
+    "median_hold": 5.0
+   },
+   "XLY": {
+    "n": 1733,
+    "entry_dates": 786,
+    "mean_ret_pct": -0.211,
+    "excess_pts": -0.33,
+    "t": -2.98,
+    "win_pct": 45.9,
+    "avg_win_pct": 2.67,
+    "avg_loss_pct": -2.66,
+    "win_over_loss": 1.0,
+    "worst_pct": -26.3,
+    "median_hold": 4.0
+   }
+  },
+  "capped_3_open_2_a_sector": {
+   "n": 1652,
+   "entry_dates": 901,
+   "mean_ret_pct": 0.052,
+   "excess_pts": -0.112,
+   "t": -0.85,
+   "win_pct": 47.3,
+   "avg_win_pct": 2.9,
+   "avg_loss_pct": -2.5,
+   "win_over_loss": 1.16,
+   "worst_pct": -18.3,
+   "median_hold": 4.0
+  }
+ },
+ "trend_lane": {
+  "verdict": "FAIL",
+  "gates_passed": 2,
+  "gates": {
+   "TL1": {
+    "pass": false,
+    "excess_pts": -0.105,
+    "t": -0.97
+   },
+   "TL2": {
+    "pass": false,
+    "2008_2016": {
+     "n": 3123,
+     "entry_dates": 1412,
+     "mean_ret_pct": 0.536,
+     "excess_pts": -0.141,
+     "t": -0.92,
+     "win_pct": 58.1,
+     "avg_win_pct": 4.3,
+     "avg_loss_pct": -4.68,
+     "win_over_loss": 0.92,
+     "worst_pct": -70.7,
+     "median_hold": 14.0
+    },
+    "2017_on": {
+     "n": 3904,
+     "entry_dates": 1721,
+     "mean_ret_pct": 0.726,
+     "excess_pts": -0.077,
+     "t": -0.43,
+     "win_pct": 57.0,
+     "avg_win_pct": 4.54,
+     "avg_loss_pct": -4.33,
+     "win_over_loss": 1.05,
+     "worst_pct": -67.3,
+     "median_hold": 14.0
+    }
+   },
+   "TL3": {
+    "pass": false,
+    "year": null,
+    "share_pct": null
+   },
+   "TL4": {
+    "pass": true,
+    "share_20pct_below_entry_pct": 4.6,
+    "worst_trade_pct": -70.7
+   },
+   "TL5": {
+    "pass": true,
+    "n": 7027
+   }
+  },
+  "all": {
+   "n": 7027,
+   "entry_dates": 3133,
+   "mean_ret_pct": 0.642,
+   "excess_pts": -0.105,
+   "t": -0.97,
+   "win_pct": 57.5,
+   "avg_win_pct": 4.43,
+   "avg_loss_pct": -4.48,
+   "win_over_loss": 0.99,
+   "worst_pct": -70.7,
+   "median_hold": 14.0
+  },
+  "closed_only": {
+   "n": 6999,
+   "entry_dates": 3123,
+   "mean_ret_pct": 0.659,
+   "excess_pts": -0.085,
+   "t": -0.78,
+   "win_pct": 57.6,
+   "avg_win_pct": 4.43,
+   "avg_loss_pct": -4.46,
+   "win_over_loss": 0.99,
+   "worst_pct": -70.7,
+   "median_hold": 14.0
+  },
+  "open_at_end": 28,
+  "by_exit": {
+   "close_below_50d": {
+    "n": 5587,
+    "entry_dates": 2802,
+    "mean_ret_pct": -1.722,
+    "excess_pts": -2.429,
+    "t": -20.86,
+    "win_pct": 46.9,
+    "avg_win_pct": 1.39,
+    "avg_loss_pct": -4.46,
+    "win_over_loss": 0.31,
+    "worst_pct": -70.7,
+    "median_hold": 12.0
+   },
+   "open_at_end": {
+    "n": 28,
+    "entry_dates": 18,
+    "mean_ret_pct": -3.837,
+    "excess_pts": -5.286,
+    "t": -2.67,
+    "win_pct": 35.7,
+    "avg_win_pct": 3.07,
+    "avg_loss_pct": -7.67,
+    "win_over_loss": 0.4,
+    "worst_pct": -20.9,
+    "median_hold": 10.5
+   },
+   "target_9": {
+    "n": 1412,
+    "entry_dates": 1059,
+    "mean_ret_pct": 10.081,
+    "excess_pts": 9.19,
+    "t": 155.46,
+    "win_pct": 100.0,
+    "avg_win_pct": 10.08,
+    "avg_loss_pct": null,
+    "win_over_loss": null,
+    "worst_pct": 8.9,
+    "median_hold": 18.0
+   }
+  },
+  "never_regained_its_50d": {
+   "n": 22,
+   "mean_ret_pct": -5.86,
+   "worst_pct": -20.9,
+   "longest_hold_sessions": 57
+  },
+  "hold_sessions": {
+   "median": 14.0,
+   "p90": 56.0,
+   "max": 200
+  },
+  "by_year": {
+   "2008": {
+    "n": 412,
+    "entry_dates": 165,
+    "mean_ret_pct": -4.141,
+    "excess_pts": -5.055,
+    "t": -5.15,
+    "win_pct": 43.9,
+    "avg_win_pct": 4.53,
+    "avg_loss_pct": -10.93,
+    "win_over_loss": 0.41,
+    "worst_pct": -70.7,
+    "median_hold": 13.0
+   },
+   "2009": {
+    "n": 362,
+    "entry_dates": 158,
+    "mean_ret_pct": 1.853,
+    "excess_pts": 1.43,
+    "t": 4.02,
+    "win_pct": 59.9,
+    "avg_win_pct": 5.55,
+    "avg_loss_pct": -3.68,
+    "win_over_loss": 1.51,
+    "worst_pct": -28.9,
+    "median_hold": 11.0
+   },
+   "2010": {
+    "n": 327,
+    "entry_dates": 149,
+    "mean_ret_pct": 1.227,
+    "excess_pts": 0.539,
+    "t": 0.79,
+    "win_pct": 57.2,
+    "avg_win_pct": 4.43,
+    "avg_loss_pct": -3.05,
+    "win_over_loss": 1.45,
+    "worst_pct": -16.6,
+    "median_hold": 15.0
+   },
+   "2011": {
+    "n": 356,
+    "entry_dates": 148,
+    "mean_ret_pct": 1.02,
+    "excess_pts": 0.403,
+    "t": -0.22,
+    "win_pct": 59.8,
+    "avg_win_pct": 4.29,
+    "avg_loss_pct": -3.84,
+    "win_over_loss": 1.11,
+    "worst_pct": -60.3,
+    "median_hold": 12.0
+   },
+   "2012": {
+    "n": 322,
+    "entry_dates": 172,
+    "mean_ret_pct": 1.263,
+    "excess_pts": 0.525,
+    "t": 0.29,
+    "win_pct": 64.9,
+    "avg_win_pct": 3.86,
+    "avg_loss_pct": -3.54,
+    "win_over_loss": 1.09,
+    "worst_pct": -47.2,
+    "median_hold": 16.0
+   },
+   "2013": {
+    "n": 318,
+    "entry_dates": 157,
+    "mean_ret_pct": 1.852,
+    "excess_pts": 1.297,
+    "t": 3.97,
+    "win_pct": 65.1,
+    "avg_win_pct": 4.19,
+    "avg_loss_pct": -2.52,
+    "win_over_loss": 1.67,
+    "worst_pct": -23.5,
+    "median_hold": 15.0
+   },
+   "2014": {
+    "n": 338,
+    "entry_dates": 146,
+    "mean_ret_pct": 1.392,
+    "excess_pts": 0.757,
+    "t": 1.43,
+    "win_pct": 61.8,
+    "avg_win_pct": 4.33,
+    "avg_loss_pct": -3.36,
+    "win_over_loss": 1.29,
+    "worst_pct": -54.2,
+    "median_hold": 16.0
+   },
+   "2015": {
+    "n": 379,
+    "entry_dates": 162,
+    "mean_ret_pct": 0.371,
+    "excess_pts": -0.299,
+    "t": -1.19,
+    "win_pct": 56.7,
+    "avg_win_pct": 3.25,
+    "avg_loss_pct": -3.4,
+    "win_over_loss": 0.96,
+    "worst_pct": -44.8,
+    "median_hold": 12.0
+   },
+   "2016": {
+    "n": 309,
+    "entry_dates": 155,
+    "mean_ret_pct": 1.098,
+    "excess_pts": 0.26,
+    "t": 0.86,
+    "win_pct": 57.3,
+    "avg_win_pct": 4.26,
+    "avg_loss_pct": -3.15,
+    "win_over_loss": 1.36,
+    "worst_pct": -18.6,
+    "median_hold": 18.0
+   },
+   "2017": {
+    "n": 337,
+    "entry_dates": 174,
+    "mean_ret_pct": 1.236,
+    "excess_pts": 0.479,
+    "t": -0.2,
+    "win_pct": 59.9,
+    "avg_win_pct": 4.4,
+    "avg_loss_pct": -3.49,
+    "win_over_loss": 1.26,
+    "worst_pct": -40.2,
+    "median_hold": 16.0
+   },
+   "2018": {
+    "n": 403,
+    "entry_dates": 169,
+    "mean_ret_pct": -0.414,
+    "excess_pts": -1.389,
+    "t": -2.34,
+    "win_pct": 47.6,
+    "avg_win_pct": 4.14,
+    "avg_loss_pct": -4.56,
+    "win_over_loss": 0.91,
+    "worst_pct": -39.7,
+    "median_hold": 16.0
+   },
+   "2019": {
+    "n": 366,
+    "entry_dates": 171,
+    "mean_ret_pct": 1.91,
+    "excess_pts": 1.319,
+    "t": 2.58,
+    "win_pct": 64.2,
+    "avg_win_pct": 4.16,
+    "avg_loss_pct": -2.12,
+    "win_over_loss": 1.96,
+    "worst_pct": -17.1,
+    "median_hold": 13.0
+   },
+   "2020": {
+    "n": 386,
+    "entry_dates": 170,
+    "mean_ret_pct": 0.726,
+    "excess_pts": 0.136,
+    "t": 0.14,
+    "win_pct": 59.1,
+    "avg_win_pct": 5.35,
+    "avg_loss_pct": -5.95,
+    "win_over_loss": 0.9,
+    "worst_pct": -67.3,
+    "median_hold": 12.0
+   },
+   "2021": {
+    "n": 353,
+    "entry_dates": 167,
+    "mean_ret_pct": 1.027,
+    "excess_pts": 0.231,
+    "t": 1.36,
+    "win_pct": 61.5,
+    "avg_win_pct": 4.45,
+    "avg_loss_pct": -4.43,
+    "win_over_loss": 1.0,
+    "worst_pct": -44.2,
+    "median_hold": 14.0
+   },
+   "2022": {
+    "n": 428,
+    "entry_dates": 164,
+    "mean_ret_pct": 0.074,
+    "excess_pts": -0.74,
+    "t": -0.07,
+    "win_pct": 53.0,
+    "avg_win_pct": 4.91,
+    "avg_loss_pct": -5.39,
+    "win_over_loss": 0.91,
+    "worst_pct": -42.9,
+    "median_hold": 14.0
+   },
+   "2023": {
+    "n": 425,
+    "entry_dates": 173,
+    "mean_ret_pct": 0.641,
+    "excess_pts": -0.312,
+    "t": -1.03,
+    "win_pct": 56.9,
+    "avg_win_pct": 4.13,
+    "avg_loss_pct": -3.97,
+    "win_over_loss": 1.04,
+    "worst_pct": -33.3,
+    "median_hold": 15.0
+   },
+   "2024": {
+    "n": 412,
+    "entry_dates": 184,
+    "mean_ret_pct": 1.263,
+    "excess_pts": 0.555,
+    "t": 1.84,
+    "win_pct": 59.7,
+    "avg_win_pct": 4.4,
+    "avg_loss_pct": -3.39,
+    "win_over_loss": 1.3,
+    "worst_pct": -32.3,
+    "median_hold": 13.0
+   },
+   "2025": {
+    "n": 458,
+    "entry_dates": 192,
+    "mean_ret_pct": 0.684,
+    "excess_pts": -0.156,
+    "t": -1.31,
+    "win_pct": 56.1,
+    "avg_win_pct": 4.27,
+    "avg_loss_pct": -3.9,
+    "win_over_loss": 1.1,
+    "worst_pct": -28.1,
+    "median_hold": 13.0
+   },
+   "2026": {
+    "n": 336,
+    "entry_dates": 157,
+    "mean_ret_pct": 0.31,
+    "excess_pts": -0.673,
+    "t": -0.95,
+    "win_pct": 53.3,
+    "avg_win_pct": 5.34,
+    "avg_loss_pct": -5.43,
+    "win_over_loss": 0.98,
+    "worst_pct": -53.1,
+    "median_hold": 11.0
+   }
+  },
+  "names_traded": 190,
+  "mean_30_session_return_by_entry_bucket": {
+   "at_or_below_50d": {
+    "2015_2020": {
+     "n": 29679,
+     "mean_30d_pct": 1.35
+    },
+    "2021_2026": {
+     "n": 35053,
+     "mean_30d_pct": 1.6
+    },
+    "2008_2014": {
+     "n": 32185,
+     "mean_30d_pct": 0.53
+    }
+   },
+   "below_200d": {
+    "2015_2020": {
+     "n": 26603,
+     "mean_30d_pct": 1.42
+    },
+    "2021_2026": {
+     "n": 30287,
+     "mean_30d_pct": 1.49
+    },
+    "2008_2014": {
+     "n": 27979,
+     "mean_30d_pct": 0.31
+    }
+   },
+   "over_2pct_above_50d": {
+    "2015_2020": {
+     "n": 28760,
+     "mean_30d_pct": 0.39
+    },
+    "2021_2026": {
+     "n": 30568,
+     "mean_30d_pct": 0.07
+    },
+    "2008_2014": {
+     "n": 32696,
+     "mean_30d_pct": 0.84
+    }
+   }
+  }
+ },
+ "unpriced_member_pct_by_year": {
+  "2008": 38.3,
+  "2009": 36.5,
+  "2010": 34.3,
+  "2011": 32.7,
+  "2012": 30.5,
+  "2013": 28.9,
+  "2014": 28.1,
+  "2015": 26.0,
+  "2016": 22.9,
+  "2017": 20.3,
+  "2018": 18.8,
+  "2019": 16.5,
+  "2020": 13.3,
+  "2021": 11.3,
+  "2022": 8.7,
+  "2023": 6.5,
+  "2024": 5.2,
+  "2025": 3.8,
+  "2026": 2.4
+ }
+}
