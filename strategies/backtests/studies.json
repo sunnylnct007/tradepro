@@ -1833,6 +1833,69 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "swing_momentum_regime_pit_v1",
+   "date": "2026-12-19",
+   "title": "Swing behind a market-regime gate, and momentum pullback, on S&P 500 members on the day",
+   "gatesFile": "strategies/SWING_MOMENTUM_REGIME_PIT_V1.md",
+   "gatesCommit": "2e1d58a1",
+   "resultFile": "strategies/SWING_MOMENTUM_REGIME_PIT_V1_RESULT.md",
+   "question": "On the S&P 500 as the list stood, does the live swing rule beat holding the same names when SPY is trending with medium or high volatility, and does the live momentum pullback rule beat holding the same names in trending sessions?",
+   "prediction": "No number was predicted. Owner note in the spec: a fail on members on the day would mean the regime lead was a survivor effect.",
+   "headline": "Swing with the gate on: excess +0.92 points a trade, 70.7% won, clustered t 1.94 against a bar of 2.0; four of five gates pass. Momentum pullback: excess -0.29 points, worst trade -39.5%; none of three gates passes.",
+   "verdict": "BOTH FAIL (swing 4 of 5)",
+   "why": "The regime gate does lift swing (+0.77 points over gate off, t 2.06) and the level is the same on today's list, so the lead was not a survivor effect. It is not strong enough alone: since 2021 the excess is +0.63 points with t 0.26, and it comes from days when many names dip together, which a three-position book cannot hold. Momentum pullback's +1.42% a trade was the survivor list; against the same names on any day above the 200-day it loses.",
+   "gates": [
+    {
+     "id": "T1a",
+     "test": "swing, gate on: mean excess +0.50 pts, clustered t 2.0",
+     "result": "+0.92 pts, t 1.94 (2,176 trades)",
+     "pass": false
+    },
+    {
+     "id": "T1b",
+     "test": "swing, gate on: excess above zero in 2016-2020 and 2021 on",
+     "result": "+1.29 and +0.63 pts",
+     "pass": true
+    },
+    {
+     "id": "T1c",
+     "test": "swing: gate on less gate off +0.50 pts, t 2.0",
+     "result": "+0.77 pts, t 2.06",
+     "pass": true
+    },
+    {
+     "id": "T1d",
+     "test": "swing, gate on: no year over 40% of the excess; above zero without the five best names",
+     "result": "largest year 27.5%; +0.84 pts without them",
+     "pass": true
+    },
+    {
+     "id": "T1e",
+     "test": "swing, gate on: win rate 60%",
+     "result": "70.7%",
+     "pass": true
+    },
+    {
+     "id": "T2a",
+     "test": "momentum pullback, trend sessions: mean excess +0.50 pts, t 2.0, above zero in both halves",
+     "result": "-0.29 pts, t -0.87; -0.15 and -0.40",
+     "pass": false
+    },
+    {
+     "id": "T2b",
+     "test": "momentum pullback: trend less range +0.50 pts, t 2.0",
+     "result": "+0.30 pts, t 0.90",
+     "pass": false
+    },
+    {
+     "id": "T2c",
+     "test": "momentum pullback, trend sessions: worst trade no worse than -25%",
+     "result": "-39.5%",
+     "pass": false
+    }
+   ]
   }
  ]
 }

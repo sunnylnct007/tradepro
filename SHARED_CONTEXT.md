@@ -2749,3 +2749,12 @@ same PR (`_live_session`: "today" only describes the live session).
 * **Agent feedback fixed:** `get_open_option_positions` reads the PAPER account and now says so; `/health/details` reports the retired worker and compare caches as retired. News sentiment has no scoring engine on the server; the spec's keyword status replaces it (not built yet).
 * **Paper:** orphan positions closed on the owner's word (three names); one single share of another name is left with no owning strategy.
 * Setting writes: `PUT /api/settings-kv/<key>` takes the RAW value as the body. Wrapping it in `{"value": ...}` stores the wrapper.
+
+## 2026-12-19 (Sat) — swing behind a regime gate and momentum pullback, on S&P 500 members on the day: both FAIL
+
+* **SWING_MOMENTUM_REGIME_PIT_V1** (owner spec; gates registered 2e1d58a1 before the run; `strategies/SWING_MOMENTUM_REGIME_PIT_V1_RESULT.md`; register `swing_momentum_regime_pit_v1`).
+* **Swing, gate on (SPY trending, medium or high volatility at the prior close): FAIL, 4 of 5 gates.** Excess +0.92 pts a trade, 70.7% won, clustered t 1.94 against a bar of 2.0. Gate on less gate off +0.77 pts (t 2.06). **Part B (the gated paper feed) is not built; swing stays parked.**
+* The regime lead is NOT a survivor effect: today's list shows +1.05 pts against +0.92 on members on the day. It is weak on its own: 2021 on, +0.63 pts with t 0.26.
+* The excess sits on days when many names dip together (dates with 10+ entries: +1.43 pts; dates with 1–2: +0.31). A 3-position book takes 331 of 2,176 signals. Seen after the run: a lead, not a rule.
+* **Momentum pullback: FAIL, 0 of 3.** Excess −0.29 pts in trend sessions, worst trade −39.5%. Raw +0.86% a trade on members on the day against +1.82% on today's list: the earlier +1.42% was the survivor list.
+* The point-in-time cache holds no highs or lows; SPY for regime labels comes from the golden bar store. The live swing entry is `close < band` (strict).
