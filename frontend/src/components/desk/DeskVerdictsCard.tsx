@@ -40,6 +40,7 @@ type Verify = {
   earnings?: { held: boolean; last?: string | null; next?: string | null; next_estimated?: boolean; note?: string };
   news?: { read: boolean; since?: string; count?: number; at_least?: boolean; note?: string;
            top?: { title: string; link: string | null; publisher: string | null; published_at: string | null } | null };
+  semis_switch?: { on: boolean | null; size?: "half" | "full"; note: string };
   note?: string;
 };
 type Horizon = { graded: number; mean_return_pct: number | null; mean_vs_spy_pts: number | null; mean_vs_own_average_pts: number | null; won_pct: number | null };
@@ -58,6 +59,12 @@ const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleD
 const pts = (list?: Pt[]) => (list?.length ? list.map((p) => `${px(p.price)} (${p.on ?? p.at})`).join(" → ") : "none in the window");
 
 // ── the verify columns, as text: the table and the CSV export say the same thing ──
+const laneText = (v?: Verify) => {
+  const sw = v?.semis_switch;
+  if (!v?.lane) return "";
+  if (!sw) return v.lane;
+  return `${v.lane} · semis switch ${sw.on == null ? "cannot tell" : sw.on ? "ON" : "OFF"}${sw.size === "half" ? " (half size)" : ""}`;
+};
 const arrow = (l?: number[]) => (l?.length ? l.map((x) => px(x)).join(" → ") : "none");
 const sgn = (v: number | null | undefined, d = 1) => (v == null ? "not read" : `${v >= 0 ? "+" : ""}${v.toFixed(d)}%`);
 const levelText = (r: Row) => (r.level == null ? "" : `${r.verdict === "WAIT" ? "close above " : "limit "}${px(r.level)}`);
@@ -77,7 +84,7 @@ const newsText = (v?: Verify) => {
 };
 
 const CSV: Array<[string, (r: Row) => string | number | null | undefined]> = [
-  ["Name", (r) => r.symbol], ["Lane", (r) => r.verify?.lane], ["Verdict", (r) => `${r.verdict} (${r.label ?? "not proven"})`],
+  ["Name", (r) => r.symbol], ["Lane", (r) => laneText(r.verify)], ["Semis switch", (r) => r.verify?.semis_switch?.note], ["Verdict", (r) => `${r.verdict} (${r.label ?? "not proven"})`],
   ["Level", levelText], ["Stop", stopText], ["Target 1", (r) => r.targets?.[0]], ["Target 2", (r) => r.targets?.[1]],
   ["Reason", (r) => r.reason], ["Decided at step", (r) => r.step], ["Close", (r) => r.close],
   ["Trend", (r) => r.verify?.trend], ["Last 2 daily swing highs", (r) => arrow(r.verify?.swing_highs)],
@@ -180,6 +187,76 @@ function Facts({ r, td }: { r: Row; td: React.CSSProperties }) {
   );
 }
 
+// ── the candidate lists, held in TradePro and edited here (19 Dec 2026) ──
+// The desk does not read the owner's IBKR watchlists: they sit under his live
+// login. The names are stored in settings (desk_verdict_lists) instead.
+const LISTS_KEY = "desk_verdict_lists";
+type CandList = { name: string; lane: string; symbols: string[] };
+const tickers = (text: string) => Array.from(new Set(text.toUpperCase().split(/[\s,;]+/).filter((t) => /^[A-Z][A-Z0-9.-]{0,9}$/.test(t))));
+
+function ListsEditor() {
+  const [lists, setLists] = useState<CandList[] | null>(null);
+  const [text, setText] = useState<string[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.settingsKv()
+      .then((r) => {
+        const row = r.settings.find((x) => x.key === LISTS_KEY);
+        const v = row?.value as { lists?: CandList[] } | undefined;
+        const got = Array.isArray(v?.lists) ? v!.lists! : [];
+        setLists(got);
+        setText(got.map((l) => (l.symbols ?? []).join(", ")));
+        if (!row) setMsg("No lists are stored yet.");
+      })
+      .catch(() => setMsg("The lists could not be read."));
+  }, []);
+
+  if (!lists) return <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8 }}>{msg ?? "Loading the candidate lists…"}</div>;
+
+  const save = async () => {
+    setBusy(true);
+    const next = lists.map((l, i) => ({ ...l, symbols: tickers(text[i] ?? "") }));
+    try {
+      await api.updateSettingKv(LISTS_KEY, { lists: next });
+      setLists(next);
+      setText(next.map((l) => l.symbols.join(", ")));
+      setMsg(`Saved ${next.map((l) => `${l.name}: ${l.symbols.length}`).join(", ")}. The table changes with the next nightly list.`);
+    } catch (e) {
+      setMsg(`NOT SAVED: ${e instanceof Error ? e.message.slice(0, 160) : "the request failed"}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: 8, fontSize: 12, lineHeight: 1.5 }}>
+      <div style={{ color: "var(--text-dim)" }}>
+        These lists are held in TradePro, not read from IBKR. Type tickers separated by commas or spaces. Names you add are harvested and
+        judged from the next nightly run.
+      </div>
+      {lists.map((l, i) => (
+        <div key={l.name} style={{ marginTop: 6 }}>
+          <b>{l.name}</b> <span style={{ color: "var(--text-dim)" }}>— lane {l.lane}, {tickers(text[i] ?? "").length} names</span>
+          <textarea value={text[i] ?? ""} onChange={(e) => setText(text.map((t, j) => (j === i ? e.target.value : t)))} rows={3}
+            style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 3, background: "transparent", color: "var(--text)",
+                     border: "1px solid var(--border)", borderRadius: 4, padding: 6, fontSize: 12, fontFamily: "inherit" }} />
+        </div>
+      ))}
+      <div style={{ marginTop: 6, display: "flex", gap: 10, alignItems: "center" }}>
+        {lists.length > 0 && (
+          <button onClick={() => void save()} disabled={busy}
+            style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 4, padding: "3px 10px", fontSize: 12, cursor: "pointer" }}>
+            {busy ? "Saving…" : "Save lists"}
+          </button>
+        )}
+        {msg && <span style={{ color: msg.startsWith("NOT SAVED") ? BAD : "var(--text-dim)" }}>{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
 const rec = (name: string, b?: Block) => {
   if (!b) return null;
   const h = (n: number, x: Horizon) => `${n} sessions: ${x.graded} graded${x.graded ? `, mean ${pct(x.mean_return_pct)}, ${x.mean_vs_spy_pts ?? "—"} pts against SPY, ${x.mean_vs_own_average_pts ?? "—"} pts against the stock's own average, ${x.won_pct}% up` : ""}`;
@@ -190,6 +267,7 @@ export function DeskVerdictsCard() {
   const [a, setA] = useState<Art | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     const load = () => api.todaySetupsArtifact("desk_verdicts")
@@ -227,8 +305,13 @@ export function DeskVerdictsCard() {
             style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 8px", fontSize: 11.5, cursor: "pointer" }}>
             Export CSV
           </button>
+          <button onClick={() => setEditing((e) => !e)} aria-pressed={editing} title="Add or remove names on the candidate lists"
+            style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 8px", fontSize: 11.5, cursor: "pointer" }}>
+            {editing ? "Close lists" : "Edit lists"}
+          </button>
         </span>
       </div>
+      {editing && <ListsEditor />}
       {behind && sess && (
         <div style={{ fontSize: 12.5, color: WARN, marginTop: 6, fontWeight: 600 }}>
           {sessionOpen ? "The US session is open." : "Today's session has closed and this list has not been rebuilt yet."}{" "}
@@ -254,7 +337,7 @@ export function DeskVerdictsCard() {
               <Fragment key={r.symbol}>
                 <tr style={{ borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => setOpen(open === r.symbol ? null : r.symbol)}>
                   <td style={{ ...td, fontWeight: 700, color: "var(--accent, #58a6ff)" }}>{r.symbol}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap" }}>{r.verify?.lane ?? "—"}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }} title={r.verify?.semis_switch?.note}>{laneText(r.verify) || "—"}</td>
                   <td style={{ ...td, fontWeight: 700, color: TONE[r.verdict], whiteSpace: "nowrap" }}>{r.verdict}</td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{levelText(r) || "—"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap", color: r.stop == null ? "var(--text-dim)" : undefined }}>{stopText(r) || "—"}</td>

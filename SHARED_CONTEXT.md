@@ -2875,6 +2875,15 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - Limit: 33% of 2008 member-days and 5% of 2024's have no price (dead names), which flatters a buy-the-fall rule.
 - **Reading for candidate finding (my interpretation, not a ruling):** stock-level entry rules have now failed in both directions (pullback signal, deep fall). What moved returns was the market's state on the day. A candidate list should pick names; a separate market-state read should say when.
 
+## 2026-12-19 (Sat, late evening) — desk verdict candidates come from lists held in TradePro; readiness false alarm fixed
+
+- **Owner ruling (19 Dec): "recreate the list in tradepro. less we connect to prod better it is."** His IBKR watchlists sit under the live login; the desk's paper session sees only "Favorites" (`GET /api/integrations/ibkr/watchlists`, #647). The two lists were copied once into settings `desk_verdict_lists` (58 distinct names, lanes Trend and HiVol) and are edited on the desk: Candidates, "Edit lists". Do not propose reading them from the live login.
+- **Desk verdicts judge those lists and nothing from the live book** (amendment 1 of #648 stands: open positions are not added). `universe.harvest_symbols` reads the same setting, so a name added on the desk gets bars from the next nightly run. 13 of the names had the harvest switch off and EMB was not tracked; until the first harvest they answer CANNOT TELL (no bars).
+- **Semis switch** is shown on rows whose sector fund is SMH or SOXX (ON / OFF, half size while SMH is below its 50-day). A fact on the row; it changes no verdict. **Outliers list: not built.**
+- **Readiness said daily bars were unusable on 19 Dec and they were not** (#649). The 18 Dec 21:45 run reported 234 symbols, ok. A 3-symbol fetch from a laptop at 11:07 UTC became the newest `bars_1d` row and switched off the rescope guard. Fixed: the lane is the three newest runs of 10+ symbols wherever small fetches sit. Checked live after the deploy: "ALL DATA CURRENT".
+- **News scorer "provider unavailable" is configuration, not an outage**: the scorer defaults to Ollama, which only exists on the Mac, and `TRADEPRO_LLM` / `ANTHROPIC_API_KEY` are set nowhere in the deploy. Owner decision pending: a paid model key in AWS, or leave headlines unscored (amendment 2 already stops this deciding a verdict).
+- **A chat that cannot see `desk_verdicts`** holds an old tool list: the server offers it (`get_health.mcp_tools`, 146 tools). Remove and re-add the connector.
+
 ## 2026-12-19 (Sat, night) — MARKET_DIP_TIMING_V1: FAIL 1 of 5 — waiting for a weak market lost to buying now
 
 - Owner: "yes go on and we dont need to run it for whole universe of symbols but to names we are comfortable with". Gates d2280511, result `strategies/MARKET_DIP_TIMING_V1_RESULT.md`, harness `backtests/studies/market_dip_timing_v1.py`.

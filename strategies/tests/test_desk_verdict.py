@@ -251,3 +251,38 @@ def test_news_fact_counts_since_the_session_and_keeps_the_newest_link():
 def test_a_failed_news_read_is_never_a_zero_count():
     n = D.news_fact(None, "2026-12-17", error="yahoo: Timeout")
     assert n["read"] is False and "NOT READ" in n["note"] and "count" not in n
+
+
+# ── the owner's lists, held in TradePro (19 Dec 2026). Names here are made up. ──
+
+def test_lists_are_parsed_and_anything_that_is_not_a_ticker_is_dropped():
+    got = D.parse_lists({"lists": [{"name": "A list", "lane": "Trend", "symbols": ["aaa", " BBB ", "AAA", "", "DROP TABLE", "BRK.B", 7]},
+                                   {"name": "empty", "lane": "HiVol", "symbols": []}, "junk"]})
+    assert got == [{"name": "A list", "lane": "Trend", "symbols": ["AAA", "BBB", "BRK.B"]}]
+    assert D.parse_lists(None) == [] and D.parse_lists({"lists": "x"}) == []
+
+
+def test_candidates_keep_list_order_and_a_name_on_two_lists_carries_both_lanes():
+    lists = [{"name": "t", "lane": "Trend", "symbols": ["AAA", "BBB"]}, {"name": "h", "lane": "HiVol", "symbols": ["BBB", "CCC"]}]
+    got = D.candidates_from(lists)
+    assert list(got) == ["AAA", "BBB", "CCC"]
+    assert got == {"AAA": "Trend", "BBB": "Trend + HiVol", "CCC": "HiVol"}
+
+
+def test_the_candidate_source_never_reads_the_live_book():
+    import inspect
+    src = inspect.getsource(D.scan) + inspect.getsource(D.candidates_from) + inspect.getsource(D.stored_names)
+    assert "live-book" not in src and "flex" not in src.lower()
+
+
+def test_semis_switch_needs_the_name_and_the_fund_both_rising():
+    up, down = bars(wave(260, 100, 0.5, amp=14.0)), bars(wave(260, 300, -0.5, amp=14.0))
+    assert D.semis_switch("Up", up)["on"] is True
+    assert D.semis_switch("Mixed", up)["on"] is False
+    off = D.semis_switch("Up", down)
+    assert off["on"] is False and off["size"] == "half" and "half size" in off["note"]
+
+
+def test_semis_switch_without_the_fund_cannot_tell():
+    assert D.semis_switch("Up", None)["on"] is None
+    assert D.semis_switch("Not enough swing points", bars(wave(260, 100, 0.5, amp=14.0)))["on"] is None
