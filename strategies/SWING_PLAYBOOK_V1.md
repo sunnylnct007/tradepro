@@ -215,3 +215,22 @@ Review at 20 closed fast-lane rows, against the playbook's bars: win rate
 `backtests/studies/swing_playbook_v1.py`, `backtests/swing_playbook_v1_result.json`,
 `strategies/SWING_PLAYBOOK_V1_RESULT.md` (house format), a register entry, the
 feed and its MCP tool `get_swing_playbook()`.
+
+## 10. Implementation notes (fixed before any number was computed, 19 Dec 2026)
+
+1. Averages, ATR, RSI and dollar volume are computed on each name's own bars;
+   a name needs 210 of them. Fund and SPY values are those of the same date.
+2. FL4 compares like with like: the both-ON sample and the either-OFF sample
+   are both run **without** the "switch turns OFF" exit (in the OFF sample
+   that exit would fire on day one). FL1–FL3 and FL5 use the rule with it.
+3. Earnings dates are held for about 240 names and mostly from 2020; a trade
+   with no earnings date on file for its name is kept, and the share of trades
+   so covered is reported.
+4. A trade whose name stops trading before its exit (index removal with the
+   bars ending, a takeover) is closed at its last close and counted as
+   "ended with the data"; such trades stay in every mean.
+5. Trend lane: "after a selloff" is not given a number in the playbook and is
+   not added; the entry is as §7.2 states. Beta is the 250-session slope of
+   the name's daily return on SPY's. The 30-session table uses the same
+   universe days, one observation per name per day.
+6. Clustered t = the t statistic of the per-entry-date mean excess.
