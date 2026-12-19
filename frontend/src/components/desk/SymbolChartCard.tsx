@@ -15,7 +15,7 @@
  * The choice is remembered per browser (localStorage) so the chart comes back
  * the way it was left; a storage failure simply means defaults.
  */
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { CandleIchimokuChart } from "./CandleIchimokuChart";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { SymbolContextHeader, useDailyCandles, useSymbolEvents } from "./SymbolContextHeader";
@@ -24,6 +24,11 @@ import { TradeFitPanel } from "./TradeFitPanel";
 
 const WINDOW_DAYS: Record<string, number> = { "1D": 1, "5D": 5, "1M": 31, "3M": 93, "6M": 186, "1Y": 365, "5Y": 365 * 5 };
 import { RES_OPTS, TF_FOR_RES, rangeFor } from "./chartResolutions";
+
+/** Full-screen: the comparison panel's height, and the least the price chart
+ *  may shrink to before the overlay scrolls instead. */
+const COMPARE_H_EXPANDED = 220;
+const MIN_EXPANDED_CHART_H = 320;
 
 const KEY_RES = "tradepro.chart.res";
 const KEY_TF = "tradepro.chart.tf";
@@ -87,6 +92,31 @@ export function SymbolChartCard({
   const events = useSymbolEvents(symbol, 90);
   const compareDays = Math.max(31, WINDOW_DAYS[tf] ?? 93);
 
+  // FULL-SCREEN FIT (owner, 19 Dec 2026: "the bottom graph is not clear
+  // visible"). The price chart used to take `viewport - 330`, a guess at the
+  // rows around it. Those rows grew (trade fit, Renko controls, notes) and
+  // the guess pushed the comparison panel off the bottom of an overlay that
+  // could not scroll. Now the rows are MEASURED: everything in the card that
+  // is not the price chart, so the chart takes exactly what is left.
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [chrome, setChrome] = useState(COMPARE_H_EXPANDED + 330);
+  const OVERLAY_PAD = 16;
+  const expandedChartH = Math.max(MIN_EXPANDED_CHART_H, vh - 2 * OVERLAY_PAD - chrome);
+  const chartHRef = useRef(expandedChartH);
+  chartHRef.current = expandedChartH;
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!expanded || !el) return;
+    const measure = () => {
+      const next = Math.round(el.offsetHeight - chartHRef.current);
+      setChrome((prev) => (Math.abs(prev - next) > 1 ? next : prev));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [expanded]);
+
   const pickRes = (r: string) => {
     setRes(r); remember(KEY_RES, r);
     const t = rangeFor(r, tf);
@@ -103,6 +133,7 @@ export function SymbolChartCard({
 
   const card = (
     <div
+      ref={cardRef}
       style={{
         border: "1px solid #1b2233",
         borderRadius: 6,
@@ -143,7 +174,7 @@ export function SymbolChartCard({
         symbol={symbol}
         timeframe={tf}
         resolution={res}
-        height={expanded ? Math.max(360, vh - 330) : height}
+        height={expanded ? expandedChartH : height}
         entryPrice={entryPrice}
         entryDate={entryDate}
         fills={fills}
@@ -152,7 +183,7 @@ export function SymbolChartCard({
       />
 
       {/* Second panel, not a crowded first one: relative performance. */}
-      <ComparisonPanel symbol={symbol} etf={etf} candles={ctxCandles} days={compareDays} height={expanded ? 180 : 130} />
+      <ComparisonPanel symbol={symbol} etf={etf} candles={ctxCandles} days={compareDays} height={expanded ? COMPARE_H_EXPANDED : 130} />
     </div>
   );
 
@@ -166,9 +197,11 @@ export function SymbolChartCard({
         aria-label={`${symbol} chart, full screen`}
         onClick={(e) => { if (e.target === e.currentTarget) setExpanded(false); }}
         style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.72)",
-                 display: "flex", alignItems: "stretch", justifyContent: "stretch", padding: 16 }}
+                 padding: OVERLAY_PAD, overflowY: "auto", boxSizing: "border-box" }}
       >
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>{card}</div>
+        {/* Scrolls when the viewport is too short for the chart's minimum
+            height plus the comparison panel: nothing is ever cut off. */}
+        {card}
       </div>
     </>
   );
