@@ -11,7 +11,7 @@ import type { Candle } from "../../api/types";
 import { rebase } from "./chartContext";
 
 const COLOUR = (k: string, symbol: string, etf: string) =>
-  k === symbol ? "#e6edf3" : k === "SPY" ? "#9aa4b2" : k === "QQQ" ? "#4f8cff" : k === etf ? "#d29922" : "#888";
+  k === symbol ? "#e6edf3" : k === "SPY" ? "#b6c0cc" : k === "QQQ" ? "#6ea3ff" : k === etf ? "#e3b341" : "#888";
 
 export function ComparisonPanel({ symbol, etf, candles, days, height = 150 }: {
   symbol: string; etf: string; candles: Record<string, Candle[]>; days: number; height?: number;
@@ -41,7 +41,7 @@ export function ComparisonPanel({ symbol, etf, candles, days, height = 150 }: {
     for (const k of Object.keys(series)) {
       const last = series[k][series[k].length - 1].value;
       const s = chart.addSeries(LineSeries, {
-        color: COLOUR(k, symbol, etf), lineWidth: k === symbol ? 3 : 1,
+        color: COLOUR(k, symbol, etf), lineWidth: k === symbol ? 3 : 2,
         title: `${k} ${last - 100 > 0 ? "+" : ""}${(last - 100).toFixed(0)}%`,
         priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false,
       });
