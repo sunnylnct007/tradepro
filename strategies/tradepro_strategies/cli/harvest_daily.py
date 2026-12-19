@@ -66,6 +66,10 @@ FOLLOW_UPS = (
     # "fund fell 5% in 10 days" rule would fire on it. After the rewrite above,
     # so tonight's conversions are checked too. Fails loudly; changes nothing.
     ("tradepro-bar-cache-seam-check", "tradepro_strategies.cli.bar_cache_seam_check", ["--symbols", SYMBOLS]),
+    # Overseas semis, their indices, FX, index futures and CBOE VIX futures
+    # settlements as two files beside the store (19 Dec 2026), for the
+    # pre-market context line and the early-warning and Asia-lead studies.
+    ("tradepro-harvest-overseas", "tradepro_strategies.cli.harvest_overseas", []),
     # One file of every harvested name's daily history (9 Dec 2026). Readers
     # without the store on disk — the MCP server's backtests — load this
     # instead of ~32,000 monthly partitions. Last, so a failure here costs

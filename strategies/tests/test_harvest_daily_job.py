@@ -25,7 +25,7 @@ def test_the_follow_ups_are_the_scripts_in_the_scripts_order():
     assert names == ["tradepro-harvest-scope", "tradepro-daily-evaluation",
                      "tradepro-shadow-books", "tradepro-sector-stress", "tradepro-trade-fit-scan",
                      "tradepro-bar-cache-reconvention", "tradepro-bar-cache-seam-check",
-                     "tradepro-panel-snapshot"]
+                     "tradepro-harvest-overseas", "tradepro-panel-snapshot"]
     assert HD.FOLLOW_UPS[1][2] == ["--push", "--email"]
 
 
@@ -89,7 +89,7 @@ def test_a_good_harvest_runs_every_follow_up(monkeypatch, capsys):
     assert calls == ["tradepro-bar-cache-harvest", "tradepro-harvest-scope",
                      "tradepro-daily-evaluation", "tradepro-shadow-books", "tradepro-sector-stress",
                      "tradepro-trade-fit-scan", "tradepro-bar-cache-reconvention", "tradepro-bar-cache-seam-check",
-                     "tradepro-panel-snapshot"]
+                     "tradepro-harvest-overseas", "tradepro-panel-snapshot"]
     assert "all steps ok" in capsys.readouterr().out
 
 
