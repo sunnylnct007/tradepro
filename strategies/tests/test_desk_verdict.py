@@ -51,7 +51,7 @@ def run(closes, *, book=CLEAR, b30=None, news=(), as_of=AS_OF, **kw):
         if isinstance(news, Exception):
             raise news
         return list(news)
-    return D.verdict("aaa", bars(closes), as_of=as_of, book=_book, bars30=_b30, news=_news, news_since="2026-12-17", **kw)
+    return D.verdict("aaa", bars(closes), as_of=as_of, earnings=_book, bars30=_b30, news=_news, news_since="2026-12-17", **kw)
 
 
 def pullback():
@@ -72,16 +72,18 @@ def test_step_1_a_daily_downtrend_is_no_and_shows_the_swing_points():
     assert v["level"] is None and v["label"] == "not proven"
 
 
-def test_step_2_a_stale_book_is_cannot_tell_and_a_stop_or_crowded_group_is_no():
+def test_the_live_book_never_decides_a_verdict_and_is_never_read():
+    """Amendment 1 (19 Dec 2026): a signal list. A stale book, a crowded group
+    or a STOP from the book changes nothing; the owner checks it himself."""
     c = pullback()
-    stale = {**CLEAR, "checks": [{"check": "book", "status": "CANNOT TELL", "why": "the live book is from 2026-12-15, older than the last close"}, *CLEAR["checks"]]}
-    assert run(c, book=stale)["verdict"] == D.UNKNOWN and "2026-12-15" in run(c, book=stale)["reason"]
-    assert run(c, book=D.Missing("the live book could not be read"))["verdict"] == D.UNKNOWN
-    crowd = {**CLEAR, "checks": [CLEAR["checks"][0], {"check": "group exposure", "status": "CAUTION", "why": "takes the AAA group from 28% to 33% of the account; your line is 30%"}]}
-    v = run(c, book=crowd)
-    assert v["verdict"] == D.NO and v["step"] == "2 book" and "33%" in v["reason"]
+    stale = {**CLEAR, "checks": [{"check": "book", "status": "CANNOT TELL", "why": "the live book is from an unknown date"}, *CLEAR["checks"]]}
+    crowd = {**CLEAR, "checks": [CLEAR["checks"][0], {"check": "group exposure", "status": "CAUTION", "why": "33% of the account"}]}
     short = {**CLEAR, "checks": [{"check": "short", "status": "STOP", "why": "opens a short"}, *CLEAR["checks"]]}
-    assert run(c, book=short)["verdict"] == D.NO
+    for b in (stale, crowd, short):
+        v = run(c, book=b)
+        assert v["verdict"] == D.BUY and "book not checked" in v["book_note"] and "book_checks" not in v["evidence"]
+    src = pathlib.Path(D.__file__).read_text()
+    assert "live-book-risk" not in src and "held_in" not in src
 
 
 def test_step_3_earnings_close_is_no_and_an_unconfirmed_date_is_cannot_tell():
@@ -102,15 +104,18 @@ def test_step_4_three_falling_30_minute_highs_is_wait_with_a_trigger():
     assert run(pullback(), b30=D.Missing("3 of 5 sessions"))["verdict"] == D.UNKNOWN
 
 
-def test_step_5_a_material_headline_or_an_unscored_one_is_wait_and_old_news_is_ignored():
+def test_step_5_a_material_headline_is_wait_old_news_is_ignored_and_unscored_news_does_not_decide():
     c = pullback()
     item = {"title": "AAA cuts guidance", "published_at": "2026-12-18T14:00:00+00:00", "material": True, "error": None, "about": "AAA"}
     v = run(c, news=[item])
     assert v["verdict"] == D.WAIT and "cuts guidance" in v["reason"] and v["level"] is None and not D.logged(v)
     assert run(c, news=[{**item, "published_at": "2026-12-10T14:00:00+00:00"}])["verdict"] == D.BUY
+    # amendment 2: unscored or unread news does not decide; the row says so and goes on
     down = run(c, news=[{**item, "material": None, "error": "provider unavailable"}])
-    assert down["verdict"] == D.WAIT and "news not scored" in down["reason"]
-    assert "news not scored" in run(c, news=D.Missing("AAA headlines could not be read"))["reason"]
+    assert down["verdict"] == D.BUY and "news not scored: 1 headline(s)" in down["news_note"]
+    unread = run(c, news=D.Missing("AAA headlines could not be read"))
+    assert unread["verdict"] == D.BUY and "news not read" in unread["news_note"]
+    assert run(c, news=[item])["news_note"] is None
 
 
 def test_step_6_more_than_two_percent_above_the_50_day_is_wait():
@@ -212,7 +217,7 @@ def test_every_judged_row_carries_the_technical_facts():
 
 
 def test_a_row_without_bars_has_no_facts_to_show():
-    assert D.verdict("AAA", None, as_of=AS_OF, book=None, bars30=None, news=None, news_since=AS_OF)["verify"] == {}
+    assert D.verdict("AAA", None, as_of=AS_OF, earnings=None, bars30=None, news=None, news_since=AS_OF)["verify"] == {}
 
 
 def test_earnings_last_and_next_from_the_calendar():
@@ -232,17 +237,6 @@ def test_earnings_not_held_and_not_read_are_said_loudly_and_differently():
     assert "NOT HELD" in D.earnings_dates([], AS_OF)["note"]
     assert "NOT READ" in D.earnings_dates(None, AS_OF)["note"]
     assert D.earnings_dates([], AS_OF)["held"] is False
-
-
-def test_held_in_reads_shares_and_short_options_for_the_name_only():
-    art = {"report_date": "2026-12-15", "equity": [{"symbol": "AAA", "qty": 100}, {"symbol": "BBB", "qty": 7}],
-           "positions": [{"symbol": "AAA", "contract": "AAA   270115P00090000", "qty": -1.0, "structure": "naked"}],
-           "calls": [{"symbol": "BBB", "contract": "BBB 270115C00100000", "qty": -1.0, "structure": "short_call"}]}
-    h = D.held_in(art, "aaa")
-    assert h["shares"] == 100 and h["book_as_of"] == "2026-12-15"
-    assert h["short_options"] == [{"contract": "AAA 270115P00090000", "qty": -1.0, "structure": "naked"}]
-    assert D.held_in(art, "CCC")["shares"] == 0 and D.held_in(art, "CCC")["short_options"] == []
-    assert D.held_in(None, "AAA")["read"] is False
 
 
 def test_news_fact_counts_since_the_session_and_keeps_the_newest_link():

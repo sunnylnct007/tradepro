@@ -43,9 +43,9 @@ For a BUY:
 - **Stop**: a daily close below the latest swing low.
 - **Target 1**: the 50-day average. **Target 2**: the 3-month high or +10%, whichever is lower.
 
-**CANNOT TELL**: when a step cannot be computed (missing bars, a live book
-older than the last close, an earnings date that could not be confirmed), the
-row stops there and names the missing item. A BUY is never given on missing
+**CANNOT TELL**: when a step cannot be computed (missing bars, an earnings
+date that could not be confirmed), the row stops there and names the missing
+item. A BUY is never given on missing
 data. When the news scorer is down the row says "news not scored" and is a WAIT.
 
 ## Readings fixed here, where the spec left a choice
@@ -126,3 +126,37 @@ Until then the candidate source is unchanged.
   points, sector fund against SPY and QQQ, headlines, book checks).
 - MCP: `desk_verdicts(symbols?)` returns the same rows. An assistant must not
   give a BUY that this list shows as WAIT or NO without saying why.
+
+## Amendment 1 — 19 Dec 2026: a signal does not wait on the live book
+
+Owner's ruling after the first production list (18 of 24 rows stopped at
+step 2 because the Flex statement was three sessions old): "this is for new
+trade signals". The list is a signal list; it must not depend on the live
+book being readable.
+
+- **Step 2 is removed from the verdict.** The owner: "i will do book check
+  manually for now", "u concentrate on strategy and signal generation", "I
+  will decide if i book trade in live or not". The list does not read the
+  live book at all. No row is NO or CANNOT TELL because of it.
+- Every row carries the note "book not checked: your holdings and group
+  exposure are yours to check".
+- Putting a book step back is an owner decision, recorded as a further
+  amendment.
+- Step 3 (earnings) does not need the book and is unchanged.
+- No verdict had been logged to the forward record before this amendment;
+  the record starts with the 21 Dec session under the amended rules.
+
+## Amendment 2 — 19 Dec 2026: an unscored news step does not decide
+
+With the book step gone, every remaining row stopped at step 5 as WAIT "news
+not scored": the scorer has never been available where the list is built (it
+needs a local model or an API key, and neither is configured). The owner:
+"verdict cannot tell on all candidates wont help me". A WAIT on every
+candidate for the same reason is the same failure.
+
+- **When the headlines were scored, step 5 works as written.**
+- **When they could not be scored or read, step 5 is skipped.** The row goes
+  on to steps 6 and 7 and carries the note "news not scored: N headline(s)
+  since DATE, read them yourself". A BUY can be given with that note.
+- The note is on every row it applies to, in the desk table and the MCP rows.
+- No verdict had been logged to the forward record before this amendment.

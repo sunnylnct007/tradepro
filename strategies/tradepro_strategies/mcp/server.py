@@ -736,13 +736,14 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @instrumented("desk_verdicts")
     def desk_verdicts(symbols: str = "") -> str:
         """One verdict per candidate: BUY / WAIT / NO / CANNOT TELL with a
-        level, a stop, targets and a one-line reason (daily downtrend, book,
+        level, a stop, targets and a one-line reason (daily downtrend,
         earnings, short-term lower highs, news, too extended, then the two
         setups; first match wins). JUDGEMENT RULES, NOT A TESTED EDGE: say
         "not proven" with any row you quote. Do not give a BUY that this list
         shows as WAIT or NO without saying why. symbols: optional,
         comma-separated; a name not on the nightly list is judged on demand.
-        The owner places any order himself; this places nothing."""
+        The owner's live book is NOT read: do not present a row as checked
+        against his holdings. Whether to trade it live is his decision; this places nothing."""
         return _json(t.desk_verdicts(symbols))
 
     @mcp.tool()

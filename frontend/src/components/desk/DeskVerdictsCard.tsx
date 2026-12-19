@@ -13,11 +13,12 @@ import { Fragment, useEffect, useState } from "react";
 import type React from "react";
 
 import { api } from "../../api/client";
+import { SymbolChartCard } from "./SymbolChartCard";
 
 type Check = { check: string; status: string; why: string };
 type Pt = { on?: string; at?: string; price: number };
 type Row = {
-  symbol: string; verdict: "BUY" | "WAIT" | "NO" | "CANNOT TELL"; label: string; step: string; reason: string;
+  symbol: string; verdict: "BUY" | "WAIT" | "NO" | "CANNOT TELL"; label: string; step: string; reason: string; news_note?: string | null; book_note?: string | null;
   as_of: string | null; close: number | null; level: number | null; level_kind: string | null;
   stop: number | null; stop_rule: string | null; targets: number[]; sector_fund?: string | null;
   /** Facts beside the verdict, for the owner's own check (19 Dec 2026). None of them decides the verdict. */
@@ -25,7 +26,7 @@ type Row = {
   evidence: {
     sma50?: number; sma200?: number; pct_vs_50d?: number; range_3m?: { low: number; high: number };
     daily_swing_highs?: Pt[]; daily_swing_lows?: Pt[]; swing_highs_30m?: Pt[];
-    book_checks?: Check[]; book_as_of?: string | null; checked_trade?: string;
+    earnings_check?: Check[];
     headlines?: Array<{ title: string; published_at: string | null; about: string; material: boolean | null; sentiment: number | null }>;
     news?: { scored: boolean; why?: string; since?: string };
     sector?: Record<string, number | string | null>;
@@ -37,7 +38,6 @@ type Verify = {
   pct_vs_50d?: number; pct_vs_200d?: number; rsi14?: number | null; move_5d_pct?: number | null;
   swing_low_below_close?: number | null; sector_fund?: string | null; fund_move_5d_pct?: number | null;
   earnings?: { held: boolean; last?: string | null; next?: string | null; next_estimated?: boolean; note?: string };
-  held?: { read: boolean; book_as_of?: string | null; shares?: number; short_options?: Array<{ contract: string; qty: number; structure: string }>; note?: string };
   news?: { read: boolean; since?: string; count?: number; at_least?: boolean; note?: string;
            top?: { title: string; link: string | null; publisher: string | null; published_at: string | null } | null };
   note?: string;
@@ -47,7 +47,6 @@ type Block = { logged: number; sessions_5: Horizon; sessions_20: Horizon };
 type Art = {
   as_of_utc: string; bars_as_of: string | null; headline: string; label: string; rows: Row[];
   counts: Record<string, number>; not_reached?: string[];
-  book?: { as_of: string | null; note: string | null; checked_trade_size: string };
   forward_record?: { starts: string; note?: string; buy?: Block; wait_with_trigger?: Block; review?: { note: string } };
 };
 
@@ -76,14 +75,6 @@ const newsText = (v?: Verify) => {
   if (!n.read) return n.note ?? "NEWS NOT READ";
   return `${n.count}${n.at_least ? "+" : ""} since ${n.since}${n.top ? `: ${n.top.title}` : ""}`;
 };
-const heldText = (v?: Verify) => {
-  const h = v?.held;
-  if (!h) return "not read";
-  if (!h.read) return h.note ?? "book not read";
-  const o = h.short_options ?? [];
-  const parts = [h.shares ? `${h.shares} shares` : "", ...o.map((x) => `${x.qty} ${x.contract}`)].filter(Boolean);
-  return `${parts.length ? parts.join("; ") : "none"} (book ${h.book_as_of ?? "undated"})`;
-};
 
 const CSV: Array<[string, (r: Row) => string | number | null | undefined]> = [
   ["Name", (r) => r.symbol], ["Lane", (r) => r.verify?.lane], ["Verdict", (r) => `${r.verdict} (${r.label ?? "not proven"})`],
@@ -98,7 +89,7 @@ const CSV: Array<[string, (r: Row) => string | number | null | undefined]> = [
   ["Earnings note", (r) => (r.verify?.earnings?.held ? (r.verify.earnings.next_estimated ? "next date is an ESTIMATE" : "") : earnText(r.verify))],
   ["News count", (r) => (r.verify?.news?.read ? `${r.verify.news.count}${r.verify.news.at_least ? "+" : ""}` : newsText(r.verify))],
   ["Top headline", (r) => r.verify?.news?.top?.title], ["Headline link", (r) => r.verify?.news?.top?.link],
-  ["Already held", (r) => heldText(r.verify)], ["As of", (r) => r.as_of],
+  ["As of", (r) => r.as_of],
 ];
 
 function exportCsv(a: Art) {
@@ -132,16 +123,12 @@ function Evidence({ r }: { r: Row }) {
       <div style={line}>
         <b>Sector:</b> {s.fund ? `${s.fund} ${pct(s.fund_1d_pct)} on the day, ${pct(s.fund_5d_pct)} over 5 sessions` : "no sector fund mapped"} · SPY {pct(s.spy_1d_pct)} / {pct(s.spy_5d_pct)} · QQQ {pct(s.qqq_1d_pct)} / {pct(s.qqq_5d_pct)}
       </div>
-      {e.book_checks && (
-        <div style={line}>
-          <b>Book checks</b> (book from {e.book_as_of ?? "an unknown date"}, checked as {e.checked_trade}):
-          {e.book_checks.map((c) => (
-            <div key={c.check + c.why} style={{ paddingLeft: 12 }}>
-              <span style={{ color: c.status === "CLEAR" ? OK : c.status === "STOP" ? BAD : WARN, fontWeight: 600 }}>{c.status}</span> {c.check}: {c.why}
-            </div>
-          ))}
+      {e.earnings_check?.map((c) => (
+        <div key={c.check + c.why} style={line}>
+          <b>Earnings check:</b> <span style={{ color: c.status === "CLEAR" ? OK : c.status === "STOP" ? BAD : WARN, fontWeight: 600 }}>{c.status}</span> {c.why}
         </div>
-      )}
+      ))}
+      <div style={{ ...line, color: "var(--text-dim)" }}>Your live book is not read by this list: holdings and group exposure are yours to check.</div>
       {e.news && (
         <div style={line}>
           <b>News:</b> {e.news.scored ? `scored; headlines since ${e.news.since}` : <span style={{ color: WARN }}>not scored ({e.news.why}). Read the headlines yourself.</span>}
@@ -152,21 +139,24 @@ function Evidence({ r }: { r: Row }) {
           ))}
         </div>
       )}
-      {!e.book_checks && r.verdict !== "CANNOT TELL" && r.step.startsWith("1") && (
-        <div style={{ ...line, color: "var(--text-dim)" }}>Book, earnings, 30-minute bars and news were not read: the row was decided at step 1.</div>
+      {!e.earnings_check && r.verdict !== "CANNOT TELL" && r.step.startsWith("1") && (
+        <div style={{ ...line, color: "var(--text-dim)" }}>Earnings, 30-minute bars and news were not read: the row was decided at step 1.</div>
       )}
+      <div style={{ marginTop: 10, maxWidth: 1100 }} onClick={(ev) => ev.stopPropagation()}>
+        <SymbolChartCard symbol={r.symbol} height={340} />
+      </div>
     </div>
   );
 }
 
 const COLS = ["Name", "Lane", "Verdict", "Level", "Stop", "Target", "Reason", "Trend (swing highs / lows)", "vs 50d / 200d", "RSI 14",
-  "5 days vs sector fund", "Earnings", "News (2 sessions)", "Already held", "As of"];
+  "5 days vs sector fund", "Earnings", "News (2 sessions)", "As of"];
 
 function Facts({ r, td }: { r: Row; td: React.CSSProperties }) {
   const v = r.verify;
   const nw = { ...td, whiteSpace: "nowrap" as const };
   if (!v || v.trend == null) {
-    return <td colSpan={7} style={{ ...td, color: "var(--text-dim)" }}>{v?.note ?? (v && Object.keys(v).length ? "not computed: no daily bars for this row"
+    return <td colSpan={6} style={{ ...td, color: "var(--text-dim)" }}>{v?.note ?? (v && Object.keys(v).length ? "not computed: no daily bars for this row"
       : "this list was built before these columns existed; they arrive with the next nightly list")}</td>;
   }
   const e = v.earnings, n = v.news;
@@ -186,7 +176,6 @@ function Facts({ r, td }: { r: Row; td: React.CSSProperties }) {
           </>
         )}
       </td>
-      <td style={{ ...td, minWidth: 140, color: v.held && !v.held.read ? WARN : undefined }}>{heldText(v)}</td>
     </>
   );
 }
@@ -247,13 +236,12 @@ export function DeskVerdictsCard() {
         </div>
       )}
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>
-        {a.headline} Seven steps in a fixed order, first match wins: daily downtrend, your book, earnings within 2 sessions (all NO); falling
-        30-minute highs, a material headline, more than 2% above the 50-day (all WAIT); then BUY only for an uptrend pullback or the bottom of a
+        {a.headline} Six steps in a fixed order, first match wins: daily downtrend, earnings within 2 sessions (both NO); falling
+        30-minute highs, a material headline, more than 2% above the 50-day (all WAIT; when headlines could not be scored the row says so and you read them); then BUY only for an uptrend pullback or the bottom of a
         3-month range. These are judgement rules and have not passed a test; each BUY and each WAIT with a trigger is logged and graded 5 and 20
         sessions later. A missing input gives CANNOT TELL and names what is missing. The columns after Reason are facts for your own check and
-        decide nothing. Click a row for its evidence. You place any order yourself.
+        decide nothing. Your live book is not read: this is a signal list, and whether to trade it in the live account is your decision. Click a row for its evidence.
       </div>
-      {a.book?.note && <div style={{ fontSize: 12.5, color: WARN, marginTop: 6 }}>{a.book.note}</div>}
       <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table style={{ borderCollapse: "collapse", width: "100%" }}>
           <thead>
@@ -271,7 +259,10 @@ export function DeskVerdictsCard() {
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{levelText(r) || "—"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap", color: r.stop == null ? "var(--text-dim)" : undefined }}>{stopText(r) || "—"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{r.targets?.length ? r.targets.map((t) => px(t)).join(" then ") : "—"}</td>
-                  <td style={{ ...td, minWidth: 280 }}>{r.reason}</td>
+                  <td style={{ ...td, minWidth: 280 }}>
+                    {r.reason}
+                    {r.news_note && <div style={{ color: WARN, fontSize: 11.5, marginTop: 2 }}>{r.news_note}</div>}
+                  </td>
                   <Facts r={r} td={td} />
                   <td style={{ ...td, whiteSpace: "nowrap", color: r.as_of && r.as_of === sess ? undefined : WARN }}>{r.as_of ? day(r.as_of) : "no bar"}</td>
                 </tr>
