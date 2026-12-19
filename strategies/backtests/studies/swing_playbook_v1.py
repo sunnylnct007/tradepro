@@ -28,31 +28,17 @@ import sector_washout_v1 as S  # noqa: E402
 import swing_rule_tests_v1 as srt  # noqa: E402
 import backtests.studies.regime_conditioning_v1 as rc  # noqa: E402
 from tradepro_strategies.sector_rs import GICS_SECTOR_ETF  # noqa: E402
-from tradepro_strategies.signals.sector_washout import FUNDS, SMH_NAMES, roll, sma_finite  # noqa: E402
+from tradepro_strategies.signals.sector_washout import FUNDS, SMH_NAMES  # noqa: E402
 
-COST = 0.0005
-MIN_BARS = 210
+from tradepro_strategies.signals import swing_playbook as PB  # noqa: E402
+
+COST, MIN_BARS = PB.COST, PB.MIN_BARS
 START = pd.Timestamp("2008-01-01")
 SPLIT = pd.Timestamp("2017-01-01")
-WATCH = "MU SNOW WDC STX SNDK AMD NVDA AVGO MRVL DELL".split()
-MEMORY = {"MU", "WDC", "STX", "SNDK"}
-DV_BAR = 500e6
-STOP, HALF, FULL, DAYS = 0.975, 1.04, 1.06, 5
-TL_TARGET, TL_TOP, TL_BETA = 1.09, 100, 1.0
-
-
-def rsi14(c: np.ndarray) -> np.ndarray:
-    d = np.diff(c, prepend=c[0])
-    up, dn = np.clip(d, 0, None), np.clip(-d, 0, None)
-    out = np.full(len(c), np.nan)
-    if len(c) < 16:
-        return out
-    ag, al = up[1:15].mean(), dn[1:15].mean()
-    out[14] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
-    for i in range(15, len(c)):
-        ag, al = (ag * 13 + up[i]) / 14, (al * 13 + dn[i]) / 14
-        out[i] = 100.0 if al == 0 else 100 - 100 / (1 + ag / al)
-    return out
+WATCH, MEMORY = list(PB.WATCH), set(PB.MEMORY)
+DV_BAR, DAYS = PB.DV_BAR, PB.DAYS
+TL_TOP, TL_BETA = PB.TL_TOP, PB.TL_BETA
+rsi14 = PB.rsi14
 
 
 class World:
@@ -69,9 +55,7 @@ class World:
         self.fc = {f: funds[f]["Close"].reindex(self.cal).to_numpy(float) for f in FUNDS}
         self.sector_on, self.f20 = {}, {}
         for f, c in self.fc.items():
-            m50, m20 = sma_finite(c, 50), sma_finite(c, 20)
-            with np.errstate(invalid="ignore"):
-                self.sector_on[f] = (c > m50) & (m20 > m50)
+            self.sector_on[f] = PB.sector_on(c)
             r = np.full(n, np.nan)
             r[20:] = c[20:] / c[:-20] - 1
             self.f20[f] = r
@@ -129,20 +113,7 @@ def feats(w: World, nm):
     ok = ci >= 0
     cis = np.where(ok, ci, 0)
     v = w.vols[nm.sym].reindex(pd.DatetimeIndex(nm.dates)).to_numpy(float)
-    f = {"ci": ci, "ok": ok, "cis": cis, "idx": np.arange(n),
-         "m10": roll(c, 10), "m20": roll(c, 20), "m50": roll(c, 50), "m200": roll(c, 200)}
-    d = np.abs(np.diff(c, prepend=c[0]))
-    f["atr"] = roll(d, 14)
-    f["dv20"] = roll(np.nan_to_num(c * v), 20)
-    r20 = np.full(n, np.nan)
-    r20[20:] = c[20:] / c[:-20] - 1
-    f["r20"] = r20
-    f["day"] = np.r_[np.nan, c[1:] / c[:-1] - 1]
-    down = np.r_[False, c[1:] < c[:-1]]
-    streak = np.zeros(n, int)
-    for i in range(1, n):
-        streak[i] = streak[i - 1] + 1 if down[i] else 0
-    f["streak"] = streak
+    f = {"ci": ci, "ok": ok, "cis": cis, "idx": np.arange(n), **PB.feats(c, v)}
     f["in"] = ok & w.period[cis] & nm.member & (f["idx"] >= MIN_BARS)
     return f
 
@@ -163,29 +134,15 @@ def earnings_soon(w: World, nm, f):
 
 
 def fl_trade(w: World, nm, f, fund, i, switch_exit=True):
-    c, px, n = nm.c, nm.c[i], len(nm.c)
-    half, parts, left, off_next = False, [], 1.0, False
-    for j in range(i + 1, n):
-        k, x = j - i, c[j] / px
-        t = f["ci"][j]
-        if off_next or c[j] <= STOP * px or k >= DAYS:
-            why = "sector_or_market_off" if off_next else ("stop" if c[j] <= STOP * px else "day_5")
-            parts.append((left, x))
-            return j, sum(a * b for a, b in parts) - 1 - 2 * COST, why
-        if not half and x >= HALF:
-            half = True
-            if x >= FULL:
-                parts.append((left, x))
-                return j, sum(a * b for a, b in parts) - 1 - 2 * COST, "target_6"
-            parts.append((0.5, x))
-            left = 0.5
-        elif half and (x >= FULL or c[j] < f["m10"][j]):
-            parts.append((left, x))
-            return j, sum(a * b for a, b in parts) - 1 - 2 * COST, "target_6" if x >= FULL else "trail_10d"
-        if switch_exit and t >= 0 and x < 1 and not (w.market_on[t] and w.sector_on[fund][t]):
-            off_next = True
-    parts.append((left, c[-1] / px))
-    return n - 1, sum(a * b for a, b in parts) - 1 - 2 * COST, "ended_with_the_data"
+    """The module's exit, with this world's switches (a date off the calendar counts as ON)."""
+    ci = f["ci"]
+
+    def on(j):
+        t = ci[j]
+        return bool(t < 0 or (w.market_on[t] and w.sector_on[fund][t]))
+
+    j, ret, why, _closed = PB.fl_trade(nm.c, f["m10"], i, on if switch_exit else None)
+    return j, ret, why
 
 
 def fast_lane(w: World):
@@ -198,10 +155,8 @@ def fast_lane(w: World):
         c, cis = nm.c, f["cis"]
         soon, covered = earnings_soon(w, nm, f)
         with np.errstate(invalid="ignore"):
-            near = np.minimum(np.abs(c - f["m10"]), np.abs(c - f["m20"])) <= f["atr"]
-            setup = (((f["streak"] >= 1) & (f["streak"] <= 3)) | (f["day"] <= -0.02)) & near & (f["day"] <= 0.03)
-            name_ok = (f["in"] & (c > f["m50"]) & (c > f["m200"]) & (f["r20"] >= w.f20[fund][cis])
-                       & (f["dv20"] > DV_BAR * w.spy[cis] / w.spy_last) & ~soon)
+            setup = PB.setup_a(c, f)
+            name_ok = (f["in"] & PB.leader(c, f, w.f20[fund][cis], DV_BAR * w.spy[cis] / w.spy_last) & ~soon)
             both = w.market_on[cis] & w.sector_on[fund][cis]
         sig = setup & name_ok
         base = f["in"] & (c > f["m200"]) & ~sig
@@ -236,7 +191,7 @@ def trend_lane(w: World):
         n = len(c)
         with np.errstate(invalid="ignore"):
             uni = f["in"] & w.topv[cis, col] & (w.betav[cis, col] <= TL_BETA)
-            sig = uni & (rsi14(c) < 50) & ((c <= f["m50"]) | (c < f["m200"]))
+            sig = uni & PB.tl_signal(c, f)
         if not uni.any():
             continue
         f30 = np.full(n, np.nan)
@@ -251,18 +206,9 @@ def trend_lane(w: World):
             i = int(i)
             if i < free or i >= n - 1:
                 continue
-            px, armed, j, why = c[i], False, None, "ended_with_the_data"
-            for q in range(i + 1, n):
-                if c[q] >= TL_TARGET * px:
-                    j, why = q, "target_9"
-                    break
-                if c[q] > f["m50"][q]:
-                    armed = True
-                elif armed and c[q] < f["m50"][q]:
-                    j, why = q, "close_below_50d"
-                    break
-            open_end = j is None and nm.dates[-1] >= w.calv[-1]
-            j = n - 1 if j is None else j
+            px = c[i]
+            j, _ret, why, closed, armed = PB.tl_trade(c, f["m50"], i)
+            open_end = (not closed) and nm.dates[-1] >= w.calv[-1]
             k = j - i
             if k not in ctrl:
                 fw = c[k:] / c[:-k] - 1 - 2 * COST
