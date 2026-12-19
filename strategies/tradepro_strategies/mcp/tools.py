@@ -511,6 +511,39 @@ def put_repair() -> dict:
         return _err("put_repair", str(e)[:200])
 
 
+def desk_verdicts(symbols: str = "") -> dict:
+    """Desk verdicts (DESK_VERDICT_V1): one BUY / WAIT / NO / CANNOT TELL per
+    candidate with a level, a stop, targets and a one-line reason. Judgement
+    rules, not a tested edge. The nightly list; a name asked for that is not on
+    it is judged on demand. Places nothing."""
+    from .. import desk_verdict as _d
+    want = [x.strip().upper() for x in (symbols or "").split(",") if x.strip()]
+    try:
+        out = _get(f"/api/today-setups/{_d.ARTIFACT_UNIVERSE}/latest")
+    except Exception as e:  # noqa: BLE001
+        out = {"error": str(e)[:200]}
+    art = (out or {}).get("artifact") or {} if isinstance(out, dict) else {}
+    if not art and not want:
+        return _err("desk_verdicts", "no published list yet — it is built nightly by the daily harvest's follow-ups")
+    rows = [r for r in art.get("rows") or [] if not want or r.get("symbol") in want]
+    extra = [s for s in want if s not in {r.get("symbol") for r in rows}]
+    note = None
+    if extra:
+        try:
+            live = _d.scan(_api_base(), _resolve_api_token(), symbols=extra, with_record=False)
+            rows += [{**r, "judged": "on demand, not on the nightly list"} for r in live["rows"]]
+        except Exception as e:  # noqa: BLE001 — no answer is never a BUY
+            rows += [{"symbol": s, "verdict": _d.UNKNOWN, "label": _d.LABEL, "reason": f"could not be judged on demand: {str(e)[:120]}"} for s in extra]
+            note = "some names could not be judged on demand"
+    rows.sort(key=lambda r: (_d.ORDER.get(r.get("verdict"), 9), str(r.get("symbol"))))
+    head = art.get("headline") if not want else ", ".join(f"{r['symbol']} {r['verdict']}" for r in rows) + f". Judgement rules, {_d.LABEL}."
+    return {"headline": head, "_source": f"api://today-setups/{_d.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True,
+            "label": _d.LABEL, "status": "judgement rules, not a tested edge; the owner double-checks each row and places any order himself",
+            "rule": "Do not give a BUY that this list shows as WAIT or NO without saying why.",
+            "bars_as_of": art.get("bars_as_of"), "published_utc": art.get("as_of_utc"), "rows": rows, "note": note,
+            "book": art.get("book"), "forward_record": art.get("forward_record"), "spec": _d.SPEC, "placed_orders": 0}
+
+
 def core_candidates() -> dict:
     """Core-building candidates (CORE_CANDIDATES_V1): names above their 50-
     and 200-day averages whose sector fund is above its 50-day, left out when

@@ -1,0 +1,101 @@
+# DESK_VERDICT_V1 — one verdict per candidate
+
+Owner's spec of 19 Dec 2026, written down before the code.
+
+**Status: judgement rules, not a tested edge.** Every verdict is labelled
+"not proven" until the forward record below says otherwise. The desk places
+no orders from this list. The owner reads a row, double-checks it and places
+any order himself.
+
+## What it produces
+
+One row per candidate: **BUY**, **WAIT**, **NO** or **CANNOT TELL**, with a
+level, a stop, a target and a one-line reason.
+
+## Candidates
+
+The names on the nightly `core_candidates` list, plus the trend-lane names of
+SWING_PLAYBOOK_V1: AAPL, XOM, PG, ACN, MSFT, JNJ, KO, WMT, COST, JPM, CVX, HD,
+V, MA, MRK.
+
+## Inputs
+
+The last daily close from the golden bar store, 5-minute bars of the last 5
+sessions built into 30-minute bars, the unchanged `pre_trade_check`, and the
+news read with its sentiment scorer.
+
+## Steps — fixed order, first match wins
+
+| # | Verdict | Condition | Reason shown |
+|---|---|---|---|
+| 1 | NO | Daily downtrend: over the last 63 sessions the latest swing high is below the one before it and the latest swing low is below the one before it | "daily downtrend: highs A → B, lows C → D" |
+| 2 | NO | Book: `pre_trade_check` answers STOP on a check other than earnings, or the trade takes the name's group above the owner's group line (30%) | the check's own sentence |
+| 3 | NO | Earnings within 2 sessions (the pre-trade check's earnings row) | the check's own sentence |
+| 4 | WAIT | Short-term lower highs: on 30-minute bars over 5 sessions the last three swing highs are each lower than the one before | "buy on a daily close above X", X = the most recent of those swing highs |
+| 5 | WAIT | News-driven move: a material headline on the name or its sector fund in the last 2 sessions | the headline |
+| 6 | WAIT | Too extended: close more than 2% above the 50-day average | the numbers |
+| 7 | BUY | Uptrend pullback (close above the 200-day and at or below the 50-day), or bottom of a range (close within 3% of the 3-month low) | which of the two, with the numbers |
+| – | WAIT | None of the above | "no setup" with the numbers |
+
+For a BUY:
+
+- **Level** (a limit): the breakout level just reclaimed when there is one, otherwise the close.
+- **Stop**: a daily close below the latest swing low.
+- **Target 1**: the 50-day average. **Target 2**: the 3-month high or +10%, whichever is lower.
+
+**CANNOT TELL**: when a step cannot be computed (missing bars, a live book
+older than the last close, an earnings date that could not be confirmed), the
+row stops there and names the missing item. A BUY is never given on missing
+data. When the news scorer is down the row says "news not scored" and is a WAIT.
+
+## Readings fixed here, where the spec left a choice
+
+These are the builder's readings, fixed before any verdict was produced.
+
+- **Swing point**: a bar whose high (low) is the highest (lowest) of the 3 bars
+  on each side on daily bars, and of the 2 bars on each side on 30-minute bars.
+  The newest bars cannot be swing points until the bars after them exist.
+- **3 months** = 63 sessions. Range high and low use daily highs and lows.
+- **Step 1 with fewer than two swing highs or two swing lows** in the window:
+  no downtrend is established, and the row moves on.
+- **Step 2 trade size**: the check is run on a purchase of about 5% of the
+  account at the last close, the size the playbook uses.
+- **Step 3** uses the pre-trade check unchanged, so a group leader reporting
+  within 2 sessions also gives NO, and the row says whose report it is.
+- **Step 5 "last 2 sessions"**: headlines dated on or after the previous
+  session's date.
+- **Breakout level just reclaimed**: the latest daily swing high, when the
+  close is above it and the close before was not.
+- **Stop**: the latest daily swing low below the close; when there is none,
+  the 3-month low, and the row says so.
+- **Target 1** is left out when the 50-day average is not above the close.
+- **A daily bar older than SPY's last bar** is missing data.
+
+## Forward record
+
+- Every BUY and every WAIT that carries a trigger level is logged each day with
+  the close, under the candidate-log strategy `desk_verdict`.
+- Each logged row is graded 5 and 20 sessions later: the stock's return from
+  the logged close, minus SPY's over the same sessions, and minus the same
+  stock's average return over every 5- or 20-session window of the two years
+  before the logged date.
+- **Review after 30 BUY verdicts graded at 20 sessions.** Until then no
+  conclusion is drawn and the label stays "not proven".
+- The record starts with the session of 21 Dec 2026.
+
+## Known gaps at the time of writing
+
+- The live book record stopped at 15 Dec 2026 while the Flex token was
+  expired. Until a statement newer than the last close is read, step 2 answers
+  CANNOT TELL.
+- The news scorer has been answering "provider unavailable". While it does,
+  rows that reach step 5 are WAIT with "news not scored".
+- The desk has no futures feed. Nothing here uses one.
+
+## Surfaces
+
+- Desk: one table sorted BUY, WAIT, NO, CANNOT TELL. Columns: Name, Verdict,
+  Level, Stop, Target, Reason, As of. A row opens to its evidence (swing
+  points, sector fund against SPY and QQQ, headlines, book checks).
+- MCP: `desk_verdicts(symbols?)` returns the same rows. An assistant must not
+  give a BUY that this list shows as WAIT or NO without saying why.

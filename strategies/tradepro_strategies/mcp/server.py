@@ -733,6 +733,19 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.fomc_stress())
 
     @mcp.tool()
+    @instrumented("desk_verdicts")
+    def desk_verdicts(symbols: str = "") -> str:
+        """One verdict per candidate: BUY / WAIT / NO / CANNOT TELL with a
+        level, a stop, targets and a one-line reason (daily downtrend, book,
+        earnings, short-term lower highs, news, too extended, then the two
+        setups; first match wins). JUDGEMENT RULES, NOT A TESTED EDGE: say
+        "not proven" with any row you quote. Do not give a BUY that this list
+        shows as WAIT or NO without saying why. symbols: optional,
+        comma-separated; a name not on the nightly list is judged on demand.
+        The owner places any order himself; this places nothing."""
+        return _json(t.desk_verdicts(symbols))
+
+    @mcp.tool()
     @instrumented("core_candidates")
     def core_candidates() -> str:
         """Nightly core-building list: names in an uptrend (above 50- and

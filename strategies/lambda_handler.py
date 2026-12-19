@@ -251,6 +251,9 @@ JOBS: dict[str, tuple[str, list[str]]] = {
     # Core-building candidates (18 Dec 2026): names in an uptrend, a list.
     # Same follow-up arrangement; reads daily bars under a time budget.
     "core_candidates": ("tradepro_strategies.cli.core_candidates", ["--push"]),
+    # Desk verdicts (19 Dec 2026): one BUY / WAIT / NO per candidate. Scheduled
+    # by the Fargate daily harvest's follow-ups; this entry is for a manual re-run.
+    "desk_verdicts": ("tradepro_strategies.cli.desk_verdicts", ["--push"]),
     # The momentum-rotation paper lane is NOT here: its first Lambda tick read
     # ~180 names' daily history from S3 one object at a time and hit the 900 s
     # ceiling (23 Nov 2026, 22:35 UTC, Status: timeout). It runs as the Fargate

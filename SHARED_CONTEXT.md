@@ -2798,7 +2798,7 @@ Branch `feat/swing-playbook-paper`. PR #636 (the evening's work) is merged.
 
 
 
-## 2026-12-20 (Sun) — owner's own executions tested; Flex token replaced
+## 2026-12-19 (Sat) — owner's own executions tested; Flex token replaced
 
 - **OWNER_HISTORY_V1: FAIL, 1 of 5** (`strategies/OWNER_HISTORY_V1_RESULT.md`; gates 8b7925af). 84 live stock trades, 20 May–18 Dec, 24 names, from a broker trade report the owner supplied. Against the same name bought on any other day and held as long: −0.41 points (t −0.37). Mean −4.62%, 55% winners; first half +4.10 points, second half −4.70. Aug–Sep beat a random day (t 2.8, 3.6); October, half the sample, lost to it (t −2.8). One name supplied 80% of the net loss. Nearest lead: 16 same-day trades, +1.21 points, t 1.85. Options: 80% of closed contracts made cash, but assigned stock cost more than all premium kept.
 - **The report and per-trade detail are PRIVATE**: `~/.cache/tradepro/owner_history/` on the Mac, never in the repo. The committed JSON and result carry counts and percentages only. Do not add names, strikes or amounts to them.
@@ -2806,3 +2806,16 @@ Branch `feat/swing-playbook-paper`. PR #636 (the evening's work) is merged.
 - **The broker's realised figure on an assigned sale includes the option premium.** Cross-check lot matching on exchange closes only.
 - **Flex token replaced by the owner 19 Dec 12:13 UTC** in `tradepro/ibkr-flex`. The API reads that secret once at start-up, so it kept sending the old token (now error 1015, invalid) until its next restart. The nightly Python read takes the secret fresh each run. Still one read at a time: refused reads count toward the lockout.
 - AWS SSO for `infoccit-admin` was renewed 19 Dec.
+
+## 2026-12-19 (Sat) — desk verdicts: one BUY / WAIT / NO per candidate
+
+Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.md`, committed before the code (bd264b09).
+
+- **Judgement rules, NOT a tested edge.** Every row carries "not proven". Do not describe a BUY row as a signal with an edge. The desk places nothing; the owner places any order himself.
+- **What it is**: `tradepro_strategies/desk_verdict.py`. Candidates = the published core-candidates list plus the swing playbook's 15 trend-lane names. Seven steps, first match wins: daily downtrend, book (unchanged `pre_trade.evaluate` on a purchase of about 5% of the account), earnings within 2 sessions (all NO); three falling 30-minute swing highs, a material headline in 2 sessions, more than 2% above the 50-day (all WAIT); BUY only for an uptrend pullback or a close within 3% of the 3-month low. A missing input gives CANNOT TELL and names it.
+- **Readings I fixed where the spec left a choice** are listed in the spec file under that heading (swing point = extreme of 3 bars each side daily, 2 on 30-minute bars; 3 months = 63 sessions; level, stop and target fallbacks). The owner has not reviewed them yet.
+- **Surfaces**: artifact `today-setups/desk_verdicts`; MCP `desk_verdicts(symbols?)` (a name not on the nightly list is judged on demand); desk Candidates view, card "Desk verdicts", rows open to evidence.
+- **Schedule**: a follow-up of the Fargate daily harvest (`tradepro-desk-verdicts`, after trade-fit scan). NOT behind the Lambda `spread_candidates` chain: that chain took 739 of its 900 s on 18 Dec. So the core list it reads can be the previous night's; `source.core_candidates_as_of` says which.
+- **Forward record**: candidate-log strategy `desk_verdict`, every BUY and every WAIT with a trigger, from the 21 Dec session. Graded at 5 and 20 sessions against SPY and the stock's own two-year average. Review at 30 BUY verdicts graded at 20 sessions.
+- **Expected on the first nights**: with the live book at 15 Dec, rows past step 1 answer CANNOT TELL until a newer Flex statement is read. With the news scorer down, rows reaching step 5 answer WAIT "news not scored".
+- **Unverified**: the first production run (Mon 21 Dec night), and whether the day's 5-minute bars are complete when the harvest follow-ups run. If they are not, step 4 answers CANNOT TELL and the step must move later.
