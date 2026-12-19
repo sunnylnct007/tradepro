@@ -137,18 +137,23 @@ class Engine:
         self.n_priced = {f: np.zeros(n) for f in self.funds}
         self.n_sig = {f: np.zeros(n) for f in self.funds}
         self.sig_at: dict[str, dict[int, list[tuple[str, int]]]] = {f: {} for f in self.funds}
+        self.series: dict[str, Name] = {}
+        self.sig: dict[str, np.ndarray] = {}
+        self.withheld: dict[str, set[int]] = {}   # fund -> sessions on which its price cannot be trusted
         for nm in names:
-            secs = [f for f in nm.funds if f in self.funds]
-            if not secs:
-                continue
             nm.dates = np.asarray(nm.dates, "datetime64[D]")
             nm.close = np.asarray(nm.close, float)
             nm.ci = np.array([pos.get(d, -1) for d in nm.dates], dtype=int)
+            self.series[nm.sym] = nm
+            secs = [f for f in nm.funds if f in self.funds]
+            if not secs:
+                continue
             idx = np.arange(len(nm.close))
             member = np.ones(len(idx), bool) if nm.member is None else np.asarray(nm.member, bool)
             priced = member & (idx >= MIN_BARS) & (nm.ci >= 0)
             sig = dip_flags(nm.close) & priced
             self.names[nm.sym] = nm
+            self.sig[nm.sym] = sig
             for f in secs:
                 np.add.at(self.n_priced[f], nm.ci[priced], 1)
                 np.add.at(self.n_sig[f], nm.ci[sig], 1)
@@ -182,6 +187,9 @@ class Engine:
                  "enough_history": bool(self.fund_ok[f][t])}
         d["fires"] = bool(d["below_50d"] and d["fell_5pct_in_10d"] and d["breadth"]
                           and d["market_gate"] and d["enough_history"])
+        if t in self.withheld.get(f, ()):
+            d["would_fire"], d["fires"] = d["fires"], False
+            d["withheld"] = "a price join in the fund's last 10 sessions is flagged as a possible false move"
         return d
 
     def dollar_volume(self, nm: Name, i: int) -> float:
@@ -227,6 +235,46 @@ class Engine:
             b["ret_pct"] = float(np.mean([leg["ret_pct"] for leg in legs]))
             b["worst_name_pct"] = float(min(leg["ret_pct"] for leg in legs))
         return b
+
+    def recorded(self, f: str, trigger_date: str, symbols: list[str], v: Variant = TESTED) -> dict | None:
+        """A basket already on the published record, re-priced: the names are
+        the ones logged, never re-chosen. None when the date is not a session."""
+        t = int(np.searchsorted(self.cal, np.datetime64(trigger_date, "D")))
+        if t >= len(self.cal) or str(self.cal[t]) != str(trigger_date)[:10]:
+            return None
+        legs = []
+        if v.instrument == "fund":
+            return {**self.basket(f, t, v), "recorded": True}
+        for s in symbols:
+            nm = self.series.get(s)
+            i = None if nm is None else np.flatnonzero(nm.ci == t)
+            if nm is None or not len(i):
+                legs.append({"symbol": s, "entry_date": str(trigger_date)[:10], "open": True, "exit_t": None,
+                             "no_bars": True})
+                continue
+            legs.append(self._leg(s, nm.dates, nm.close.tolist(), nm.ci, int(i[0]), None))
+        done = all(not leg["open"] for leg in legs)
+        b = {"sector": f, "trigger_date": str(self.cal[t]), "t": t, "variant": v.key, "names": legs,
+             "open": not done, "exit_t": max(leg["exit_t"] for leg in legs) if done else None, "recorded": True}
+        if done:
+            b["exit_date"] = str(self.cal[b["exit_t"]])
+            b["ret_pct"] = float(np.mean([leg["ret_pct"] for leg in legs]))
+            b["worst_name_pct"] = float(min(leg["ret_pct"] for leg in legs))
+        return b
+
+    def control_pct(self, sym: str, hold: int) -> float | None:
+        """The name's mean `hold`-session return over its days above the
+        200-day average that were not dip days (the study's control), percent."""
+        nm = self.series.get(sym)
+        if nm is None or hold <= 0 or len(nm.close) <= hold + MIN_BARS:
+            return None
+        c = nm.close
+        sig = self.sig.get(sym, np.zeros(len(c), bool))
+        with np.errstate(invalid="ignore"):
+            base = (c > roll(c, SW.TREND_WINDOW)) & (np.arange(len(c)) >= MIN_BARS) & ~sig
+        f = c[hold:] / c[:-hold] - 1
+        m = base[:-hold] & np.isfinite(f) & (np.abs(f) < 1.05)
+        return 100 * float(f[m].mean()) if m.any() else None
 
     # ── the walk ─────────────────────────────────────────────────────────────
     def run(self, start, end=None, v: Variant = TESTED, held: list[dict] | None = None) -> list[dict]:

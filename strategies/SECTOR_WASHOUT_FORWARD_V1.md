@@ -123,3 +123,57 @@ Review points: after 15 closed baskets and after 30 closed baskets, or on
 `strategies/SECTOR_WASHOUT_FORWARD_V1.md` (this spec, committed), the feed,
 and review files `strategies/SECTOR_WASHOUT_FORWARD_V1_REVIEW_15.md` and
 `_30.md` in house format.
+
+## 8. Implementation notes (fixed by the building agent before the first trigger was published, 19 Dec 2026)
+
+1. **The rule is one module**, `tradepro_strategies/signals/sector_washout.py`,
+   used by the replay check and by the nightly feed. The dip and the exit are
+   `signals.mean_reversion`'s own functions. As tested, breadth also needs at
+   least 5 priced members in the sector that day, and a sector is free again
+   the session after its last name exits.
+2. **Acceptance test 1 passed before the feed was wired**
+   (`backtests/studies/sector_washout_forward_v1_replay.py`, output
+   `backtests/sector_washout_forward_v1_replay.json`): 108 study trades, 108
+   feed baskets, no difference in date, names, exit date or return.
+3. **F5's interval, from the hold-out trades:** the mean basket excess over
+   30 baskets, resampling the hold-out's 68 trigger dates with replacement
+   (19 dates a draw, 20,000 draws, seed 20261219): **−1.45 to +4.08 points**
+   (5th to 95th percentile). The method was chosen before any forward basket
+   existed.
+4. **The forward test starts on the session of 21 Dec 2026.** No session
+   before it is evaluated for a trigger. If a night is missed, the next run
+   evaluates every session since the last one it published, in order.
+5. **Members on the day** = the S&P 500 list the API holds on the night of the
+   run (`/api/universes/sp500`, refreshed from the public constituents list),
+   mapped to funds by GICS sector; SMH = the fixed 19 names, counted only
+   while they are members. A recorded basket's names are never re-chosen.
+6. **Prices.** Funds and SPY: the golden bar store. Members: only 123 of the
+   503 members are in the nightly harvest, so member closes and volumes come
+   from one labelled Yahoo file rebuilt each night beside the store
+   (`_snapshots/sp500_members_daily.parquet`, closes adjusted for splits
+   only — the convention of the cache the study ran on). Every artifact names
+   both sources and lists members it had no bars for. If the member file does
+   not reach the session being evaluated, nothing is published and the run
+   fails.
+7. **A trigger is withheld** when the fund has a price join flagged in its
+   last 10 sessions (`bar_cache_seam_check.recent_join_flag`): the artifact
+   says so and the sector stays untriggered that day.
+8. **Excess**, per name-trade: ret − the name's mean return over the same
+   number of sessions from its days above its 200-day average that were not
+   dip days, over the history held in the member file (three years to the
+   run date). Basket excess = mean of its names. t is clustered by trigger
+   date.
+9. **The record is the candidate log** (`get_candidate_log("sector_washout")`):
+   one row per name per trigger date, entry = that day's close, the sector(s)
+   in `detail`. Open and closed baskets, exits and the F1–F4 figures are
+   recomputed each night from that log and current bars — the log is never
+   rewritten. `simulate_signals("sector_washout")` returns this basket
+   grading (the generic replay takes a name once only and has no baskets).
+10. **Shadow variants** are logged under `sector_washout_shadow_fund`,
+    `sector_washout_shadow_breadth_20pct` and
+    `sector_washout_shadow_spy_below_200d`, each with its own cool-down. They
+    are shown, never graded.
+11. **Book overlap**: a trigger is flagged when any of its names sits in a
+    segment the latest live-book publish marks over its cap. If the book
+    cannot be read the flag says "not read", never "clear".
+12. **No orders.** The feed publishes a list; nothing in it reaches a broker.
