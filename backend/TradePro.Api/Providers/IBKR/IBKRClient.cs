@@ -1062,6 +1062,62 @@ public sealed class IBKRClient
         catch (Exception ex) { return (0, null, ex.Message); }
     }
 
+    // ── NEWS PROBE (19 Dec 2026) ──────────────────────────────────────────
+    // IBKR's documented news feed is on the socket API (TWS / IB Gateway).
+    // Whether THIS Web API session serves news at all is not documented, and
+    // this project has been wrong before by reading documentation instead of
+    // the wire (open interest, OPRA). So: ask, and keep the raw answer.
+    //
+    // The path comes from the caller so a new guess does not need a deploy,
+    // which makes the guard below the whole safety story: GET only, and only
+    // under news / fundamentals prefixes. Nothing under an account, portfolio
+    // or order path can be reached through it.
+    private static readonly string[] NewsProbePrefixes =
+    {
+        "iserver/news", "news", "news2", "fundamentals", "iserver/fundamentals",
+        "fyi",
+    };
+
+    /// <summary>Normalises a caller-supplied probe path to "v1/api/...", or
+    /// returns null (with the reason) when it is outside the news allowlist.</summary>
+    public static (string? Path, string? Refusal) NormaliseNewsProbePath(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return (null, "empty path");
+        var p = raw.Trim().TrimStart('/');
+        if (p.StartsWith("v1/api/", StringComparison.OrdinalIgnoreCase)) p = p[7..];
+        if (p.Contains("..", StringComparison.Ordinal) || p.Contains("//", StringComparison.Ordinal)
+            || p.Contains('\\') || p.Contains('@') || p.Contains('#')
+            || p.Contains("%2e", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("%5c", StringComparison.OrdinalIgnoreCase))
+            return (null, "path traversal or host characters are not allowed");
+        var bare = p.Split('?', 2)[0];
+        var ok = NewsProbePrefixes.Any(pre =>
+            bare.Equals(pre, StringComparison.OrdinalIgnoreCase)
+            || bare.StartsWith(pre + "/", StringComparison.OrdinalIgnoreCase));
+        return ok ? ("v1/api/" + p, null)
+                  : (null, "outside the news probe allowlist: " + string.Join(", ", NewsProbePrefixes));
+    }
+
+    /// <summary>One raw GET against a news-allowlisted Web API path. Returns the
+    /// status and the first <paramref name="maxChars"/> of the body. An empty
+    /// or error body says the path is not served HERE; it does not say IBKR has
+    /// no news.</summary>
+    public async Task<(int HttpStatus, string? Body, string? Error)> GetNewsProbeRawAsync(
+        string rawPath, int maxChars = 3000, CancellationToken ct = default)
+    {
+        var (path, refusal) = NormaliseNewsProbePath(rawPath);
+        if (path is null) return (0, null, refusal);
+        if (!_options.IsEnabled) return (0, null, "IBKR disabled");
+        try
+        {
+            using var resp = await SendWithAuthAsync(HttpMethod.Get, path, null, ct);
+            var text = await resp.Content.ReadAsStringAsync(ct);
+            return ((int)resp.StatusCode, text.Length > maxChars ? text[..maxChars] : text, null);
+        }
+        catch (Exception ex) { return (0, null, ex.Message); }
+    }
+
     /// <summary>Bind this brokerage session to our account on demand —
     /// POST /iserver/account {acctId}. Session establishment does this too, but
     /// a session cached from before that code existed never ran it, and the
