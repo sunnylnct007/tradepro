@@ -10,6 +10,7 @@
  * the daily bar harvest). Rules: strategies/DESK_VERDICT_V1.md.
  */
 import { Fragment, useEffect, useState } from "react";
+import type React from "react";
 
 import { api } from "../../api/client";
 
@@ -19,6 +20,8 @@ type Row = {
   symbol: string; verdict: "BUY" | "WAIT" | "NO" | "CANNOT TELL"; label: string; step: string; reason: string;
   as_of: string | null; close: number | null; level: number | null; level_kind: string | null;
   stop: number | null; stop_rule: string | null; targets: number[]; sector_fund?: string | null;
+  /** Facts beside the verdict, for the owner's own check (19 Dec 2026). None of them decides the verdict. */
+  verify?: Verify;
   evidence: {
     sma50?: number; sma200?: number; pct_vs_50d?: number; range_3m?: { low: number; high: number };
     daily_swing_highs?: Pt[]; daily_swing_lows?: Pt[]; swing_highs_30m?: Pt[];
@@ -28,6 +31,16 @@ type Row = {
     sector?: Record<string, number | string | null>;
     stop_note?: string | null;
   };
+};
+type Verify = {
+  lane?: string; swing_highs?: number[]; swing_lows?: number[]; trend?: string;
+  pct_vs_50d?: number; pct_vs_200d?: number; rsi14?: number | null; move_5d_pct?: number | null;
+  swing_low_below_close?: number | null; sector_fund?: string | null; fund_move_5d_pct?: number | null;
+  earnings?: { held: boolean; last?: string | null; next?: string | null; next_estimated?: boolean; note?: string };
+  held?: { read: boolean; book_as_of?: string | null; shares?: number; short_options?: Array<{ contract: string; qty: number; structure: string }>; note?: string };
+  news?: { read: boolean; since?: string; count?: number; at_least?: boolean; note?: string;
+           top?: { title: string; link: string | null; publisher: string | null; published_at: string | null } | null };
+  note?: string;
 };
 type Horizon = { graded: number; mean_return_pct: number | null; mean_vs_spy_pts: number | null; mean_vs_own_average_pts: number | null; won_pct: number | null };
 type Block = { logged: number; sessions_5: Horizon; sessions_20: Horizon };
@@ -44,6 +57,64 @@ const px = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleStri
 const pct = (v: unknown) => (typeof v === "number" ? `${v >= 0 ? "+" : ""}${v.toFixed(2)}%` : "not read");
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const pts = (list?: Pt[]) => (list?.length ? list.map((p) => `${px(p.price)} (${p.on ?? p.at})`).join(" → ") : "none in the window");
+
+// ── the verify columns, as text: the table and the CSV export say the same thing ──
+const arrow = (l?: number[]) => (l?.length ? l.map((x) => px(x)).join(" → ") : "none");
+const sgn = (v: number | null | undefined, d = 1) => (v == null ? "not read" : `${v >= 0 ? "+" : ""}${v.toFixed(d)}%`);
+const levelText = (r: Row) => (r.level == null ? "" : `${r.verdict === "WAIT" ? "close above " : "limit "}${px(r.level)}`);
+const stopText = (r: Row) => (r.stop != null ? `close below ${px(r.stop)}`
+  : r.verify?.swing_low_below_close != null ? `last swing low ${px(r.verify.swing_low_below_close)}` : "");
+const earnText = (v?: Verify) => {
+  const e = v?.earnings;
+  if (!e) return "not read";
+  if (!e.held) return e.note ?? "EARNINGS NOT HELD";
+  return `last ${e.last ?? "unknown"} · next ${e.next ?? "unknown"}${e.next_estimated ? " (ESTIMATE, not on the calendar)" : ""}`;
+};
+const newsText = (v?: Verify) => {
+  const n = v?.news;
+  if (!n) return "not read";
+  if (!n.read) return n.note ?? "NEWS NOT READ";
+  return `${n.count}${n.at_least ? "+" : ""} since ${n.since}${n.top ? `: ${n.top.title}` : ""}`;
+};
+const heldText = (v?: Verify) => {
+  const h = v?.held;
+  if (!h) return "not read";
+  if (!h.read) return h.note ?? "book not read";
+  const o = h.short_options ?? [];
+  const parts = [h.shares ? `${h.shares} shares` : "", ...o.map((x) => `${x.qty} ${x.contract}`)].filter(Boolean);
+  return `${parts.length ? parts.join("; ") : "none"} (book ${h.book_as_of ?? "undated"})`;
+};
+
+const CSV: Array<[string, (r: Row) => string | number | null | undefined]> = [
+  ["Name", (r) => r.symbol], ["Lane", (r) => r.verify?.lane], ["Verdict", (r) => `${r.verdict} (${r.label ?? "not proven"})`],
+  ["Level", levelText], ["Stop", stopText], ["Target 1", (r) => r.targets?.[0]], ["Target 2", (r) => r.targets?.[1]],
+  ["Reason", (r) => r.reason], ["Decided at step", (r) => r.step], ["Close", (r) => r.close],
+  ["Trend", (r) => r.verify?.trend], ["Last 2 daily swing highs", (r) => arrow(r.verify?.swing_highs)],
+  ["Last 2 daily swing lows", (r) => arrow(r.verify?.swing_lows)],
+  ["Close vs 50-day %", (r) => r.verify?.pct_vs_50d], ["Close vs 200-day %", (r) => r.verify?.pct_vs_200d],
+  ["RSI(14)", (r) => r.verify?.rsi14], ["5-day move %", (r) => r.verify?.move_5d_pct],
+  ["Sector fund", (r) => r.verify?.sector_fund], ["Sector fund 5-day %", (r) => r.verify?.fund_move_5d_pct],
+  ["Earnings last", (r) => r.verify?.earnings?.last], ["Earnings next", (r) => r.verify?.earnings?.next],
+  ["Earnings note", (r) => (r.verify?.earnings?.held ? (r.verify.earnings.next_estimated ? "next date is an ESTIMATE" : "") : earnText(r.verify))],
+  ["News count", (r) => (r.verify?.news?.read ? `${r.verify.news.count}${r.verify.news.at_least ? "+" : ""}` : newsText(r.verify))],
+  ["Top headline", (r) => r.verify?.news?.top?.title], ["Headline link", (r) => r.verify?.news?.top?.link],
+  ["Already held", (r) => heldText(r.verify)], ["As of", (r) => r.as_of],
+];
+
+function exportCsv(a: Art) {
+  const cell = (v: unknown) => {
+    let t = v == null ? "" : String(v);
+    if (/^[=+\-@]/.test(t) && typeof v !== "number") t = `'${t}`; // a spreadsheet must not run a headline as a formula
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const lines = [CSV.map(([h]) => cell(h)).join(","), ...a.rows.map((r) => CSV.map(([, f]) => cell(f(r))).join(","))];
+  const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `desk-verdicts-${a.bars_as_of ?? "undated"}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 function Evidence({ r }: { r: Row }) {
   const e = r.evidence ?? {};
@@ -88,6 +159,37 @@ function Evidence({ r }: { r: Row }) {
   );
 }
 
+const COLS = ["Name", "Lane", "Verdict", "Level", "Stop", "Target", "Reason", "Trend (swing highs / lows)", "vs 50d / 200d", "RSI 14",
+  "5 days vs sector fund", "Earnings", "News (2 sessions)", "Already held", "As of"];
+
+function Facts({ r, td }: { r: Row; td: React.CSSProperties }) {
+  const v = r.verify;
+  const nw = { ...td, whiteSpace: "nowrap" as const };
+  if (!v || v.trend == null) {
+    return <td colSpan={7} style={{ ...td, color: "var(--text-dim)" }}>{v?.note ?? "not computed: no daily bars for this row"}</td>;
+  }
+  const e = v.earnings, n = v.news;
+  const tone = v.trend === "Up" ? OK : v.trend === "Down" ? BAD : WARN;
+  return (
+    <>
+      <td style={nw}><b style={{ color: tone }}>{v.trend}</b> · highs {arrow(v.swing_highs)} · lows {arrow(v.swing_lows)}</td>
+      <td style={nw}>{sgn(v.pct_vs_50d)} / {sgn(v.pct_vs_200d)}</td>
+      <td style={nw}>{v.rsi14 ?? "—"}</td>
+      <td style={nw}>{sgn(v.move_5d_pct)} vs {v.sector_fund ? `${v.sector_fund} ${sgn(v.fund_move_5d_pct)}` : "no sector fund"}</td>
+      <td style={{ ...nw, color: !e?.held || e.next_estimated ? WARN : undefined, fontWeight: e && !e.held ? 700 : undefined }}>{earnText(v)}</td>
+      <td style={{ ...td, minWidth: 220, color: n && !n.read ? WARN : undefined }} onClick={(ev) => ev.stopPropagation()}>
+        {!n ? "not read" : !n.read ? <b>{n.note}</b> : (
+          <>
+            {n.count}{n.at_least ? "+" : ""} headline{n.count === 1 ? "" : "s"}
+            {n.top && <>: {n.top.link ? <a href={n.top.link} target="_blank" rel="noopener noreferrer">{n.top.title}</a> : n.top.title}</>}
+          </>
+        )}
+      </td>
+      <td style={{ ...td, minWidth: 140, color: v.held && !v.held.read ? WARN : undefined }}>{heldText(v)}</td>
+    </>
+  );
+}
+
 const rec = (name: string, b?: Block) => {
   if (!b) return null;
   const h = (n: number, x: Horizon) => `${n} sessions: ${x.graded} graded${x.graded ? `, mean ${pct(x.mean_return_pct)}, ${x.mean_vs_spy_pts ?? "—"} pts against SPY, ${x.mean_vs_own_average_pts ?? "—"} pts against the stock's own average, ${x.won_pct}% up` : ""}`;
@@ -129,8 +231,12 @@ export function DeskVerdictsCard() {
     <div style={frame}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
         {title}
-        <span style={{ fontSize: 11.5, color: stale ? WARN : "var(--text-muted)" }}>
+        <span style={{ fontSize: 11.5, color: stale ? WARN : "var(--text-muted)", display: "flex", gap: 10, alignItems: "center" }}>
           {sess ? `on the ${day(sess)} close` : "no bars read"}{stale ? " — STALE" : ""}
+          <button onClick={() => exportCsv(a)} title="Download every row and column as a CSV file"
+            style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 8px", fontSize: 11.5, cursor: "pointer" }}>
+            Export CSV
+          </button>
         </span>
       </div>
       {behind && sess && (
@@ -143,14 +249,15 @@ export function DeskVerdictsCard() {
         {a.headline} Seven steps in a fixed order, first match wins: daily downtrend, your book, earnings within 2 sessions (all NO); falling
         30-minute highs, a material headline, more than 2% above the 50-day (all WAIT); then BUY only for an uptrend pullback or the bottom of a
         3-month range. These are judgement rules and have not passed a test; each BUY and each WAIT with a trigger is logged and graded 5 and 20
-        sessions later. A missing input gives CANNOT TELL and names what is missing. Click a row for its evidence. You place any order yourself.
+        sessions later. A missing input gives CANNOT TELL and names what is missing. The columns after Reason are facts for your own check and
+        decide nothing. Click a row for its evidence. You place any order yourself.
       </div>
       {a.book?.note && <div style={{ fontSize: 12.5, color: WARN, marginTop: 6 }}>{a.book.note}</div>}
       <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table style={{ borderCollapse: "collapse", width: "100%" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid var(--border)" }}>
-              {["Name", "Verdict", "Level", "Stop", "Target", "Reason", "As of"].map((h) => <th key={h} style={th}>{h}</th>)}
+              {COLS.map((h) => <th key={h} style={th}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -158,16 +265,18 @@ export function DeskVerdictsCard() {
               <Fragment key={r.symbol}>
                 <tr style={{ borderBottom: "1px solid var(--border)", cursor: "pointer" }} onClick={() => setOpen(open === r.symbol ? null : r.symbol)}>
                   <td style={{ ...td, fontWeight: 700, color: "var(--accent, #58a6ff)" }}>{r.symbol}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{r.verify?.lane ?? "—"}</td>
                   <td style={{ ...td, fontWeight: 700, color: TONE[r.verdict], whiteSpace: "nowrap" }}>{r.verdict}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap" }}>{r.level == null ? "—" : `${r.verdict === "WAIT" ? "close above " : "limit "}${px(r.level)}`}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap" }}>{r.stop == null ? "—" : `close below ${px(r.stop)}`}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{levelText(r) || "—"}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap", color: r.stop == null ? "var(--text-dim)" : undefined }}>{stopText(r) || "—"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{r.targets?.length ? r.targets.map((t) => px(t)).join(" then ") : "—"}</td>
                   <td style={{ ...td, minWidth: 280 }}>{r.reason}</td>
+                  <Facts r={r} td={td} />
                   <td style={{ ...td, whiteSpace: "nowrap", color: r.as_of && r.as_of === sess ? undefined : WARN }}>{r.as_of ? day(r.as_of) : "no bar"}</td>
                 </tr>
                 {open === r.symbol && (
                   <tr style={{ borderBottom: "1px solid var(--border)" }}>
-                    <td colSpan={7} style={{ padding: "6px 10px 10px 24px", fontSize: 12, lineHeight: 1.6 }}><Evidence r={r} /></td>
+                    <td colSpan={COLS.length} style={{ padding: "6px 10px 10px 24px", fontSize: 12, lineHeight: 1.6 }}><Evidence r={r} /></td>
                   </tr>
                 )}
               </Fragment>

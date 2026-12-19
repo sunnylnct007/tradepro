@@ -2834,3 +2834,14 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **The desk's browser login is no longer in the repo.** It lives in the AWS secret `tradepro/desk-login` (eu-west-2). To change it: edit the secret, then run the `aws-set-desk-login` workflow. The host reads the secret itself (ccit-infra #16 gave it access). The password that was in two files here was replaced on 19 Dec about 13:54 UTC and is refused by the live desk. `BASIC_AUTH_HTPASSWD` in GitHub secrets is no longer read by any workflow.
 - `strategies/scripts/smoke-e2e-paper-trading.sh` has no default password: set `TRADEPRO_AUTH_PASS` or be logged in to AWS.
 - **Flex 1025 is not our token.** The token in `tradepro/ibkr-flex` equals the current token on IBKR's Flex Web Service page (active to Nov 2027, service on, no IP restriction), and the API loaded it at 13:01 UTC. Two reads after that both answered 1025. The lock is on IBKR's side; do not read again until the owner says so.
+
+## 2026-12-19 (Sat, evening) — IBKR news is on the Web API; desk verdict check columns
+
+- **The IBKR Web API session serves news; no Gateway is needed for these** (probe: `GET /api/integrations/ibkr/probe-news`, #644, read-only, news paths only). Measured on the PAPER session, Saturday 19 Dec:
+  - `iserver/news/portfolio`: 34 headlines for the session's own holdings (Reuters, Dow Jones, Benzinga, The Fly, Seeking Alpha, Motley Fool), each with id, source and time. The `sentiment` field was 0.0 on every row. Query parameters (`conid`, `sources`, `limit`) changed nothing.
+  - `iserver/news/briefing`: the Briefing.com market column, full text.
+  - `iserver/news/sources`: 16 source codes.
+  - `iserver/news?conid=N` (per name) and `iserver/news/top` both exist and answered 503. Per name said "server id not found" until a market-data snapshot was read for the conid, then "Service Unavailable", the same as `top`. **Not concluded: re-run both in a weekday session.** Article-body paths were not found.
+- **Desk verdict rows carry a `verify` block** (lane, swing points, trend label, 50/200-day, RSI, 5-day move against the sector fund, earnings last and next, headline count and newest link, what is already held), shown as columns on the desk with an Export CSV button and returned by `desk_verdicts`. Facts only; no verdict changes. Rules in `strategies/DESK_VERDICT_V1.md`.
+- **`get_name_context` earnings fixed**: it read a file on the laptop that no server has, so every name said "none held". It now reads the central earnings store. Where the store has no upcoming date (GOOGL, QCOM on 19 Dec) the next date is an estimate 13 weeks after the last report and says so.
+- **Not built yet from the owner's revised verdict spec**: candidates from his IBKR watchlists plus open positions and outliers; the Semis lane and its SMH switch.

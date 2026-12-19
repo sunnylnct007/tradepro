@@ -71,6 +71,33 @@ These are the builder's readings, fixed before any verdict was produced.
 - **Target 1** is left out when the 50-day average is not above the close.
 - **A daily bar older than SPY's last bar** is missing data.
 
+## Columns for the owner's own check (19 Dec 2026, later the same day)
+
+The owner checks the trend and the news before he orders, and may export the
+rows. Each row therefore also carries these facts, in the block `verify`. None
+of them changes a verdict.
+
+| Column | What it holds |
+|---|---|
+| Lane | Trend (the playbook's trend-lane names), Core candidates, or Asked for |
+| Last 2 daily swing highs, last 2 daily swing lows | the same swing points the steps use (63 sessions, 3 bars each side) |
+| Trend | Up when the last swing high and the last swing low are both above the ones before; Down when both are below; otherwise Mixed |
+| Close vs 50-day and 200-day | per cent |
+| RSI(14) | Wilder's, on daily closes |
+| 5-day move vs its sector fund | the name's 5-session change beside its sector fund's |
+| Stop | the row's stop when it has one; otherwise the latest daily swing low below the close, shown as a reference |
+| Earnings | last and next report from the central earnings store. "EARNINGS NOT HELD" when the store has no report for the name; "NOT READ" when the store could not be reached. When the store has no upcoming date, the next date is 13 weeks after the last report and is marked as an estimate |
+| News | number of headlines since the previous session's date and the newest one with its link. The read stops at 25 headlines, shown as "25+". A failed read says "NEWS NOT READ", never 0 |
+| Already held | shares and short options on the name in the live book, with the book's date |
+
+The desk has an **Export CSV** button with every column, and
+`desk_verdicts` returns the same `verify` block on each row.
+
+Not built yet from the owner's revised spec of the same day: candidates from
+the owner's IBKR watchlists ("HiVol Swing Universe", "TradePro-Screen"), his
+open positions and an outliers list; the Semis lane and its switch on SMH.
+Until then the candidate source is unchanged.
+
 ## Forward record
 
 - Every BUY and every WAIT that carries a trigger level is logged each day with
@@ -94,8 +121,8 @@ These are the builder's readings, fixed before any verdict was produced.
 
 ## Surfaces
 
-- Desk: one table sorted BUY, WAIT, NO, CANNOT TELL. Columns: Name, Verdict,
-  Level, Stop, Target, Reason, As of. A row opens to its evidence (swing
+- Desk: one table sorted BUY, WAIT, NO, CANNOT TELL. Columns: Name, Lane,
+  Verdict, Level, Stop, Target, Reason, the check columns above, As of. A row opens to its evidence (swing
   points, sector fund against SPY and QQQ, headlines, book checks).
 - MCP: `desk_verdicts(symbols?)` returns the same rows. An assistant must not
   give a BUY that this list shows as WAIT or NO without saying why.
