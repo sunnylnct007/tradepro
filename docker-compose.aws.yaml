@@ -156,7 +156,7 @@ services:
       # Basic Auth credentials, mounted from the host so rotation =
       # rewrite the file + restart this container (no image rebuild).
       # The bootstrap / set-env workflows write this file from the
-      # BASIC_AUTH_HTPASSWD GH secret. nginx blocks /api/* and / when
+      # AWS secret tradepro/desk-login (aws-set-desk-login workflow). nginx blocks /api/* and / when
       # the file is missing or empty; /health stays public.
       - /opt/tradepro/.htpasswd:/etc/nginx/.htpasswd:ro
     depends_on:

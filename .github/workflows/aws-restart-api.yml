@@ -48,8 +48,14 @@ jobs:
           echo '=== post-restart status ==='
           docker compose -f docker-compose.aws.yaml ps
           echo
-          echo '=== probe /health ==='
-          docker compose -f docker-compose.aws.yaml exec -T frontend wget -qO- --user=admin --password=letmein123 http://localhost/health 2>&1 | head -5
+          echo '=== api health (the container's own check; no login needed) ==='
+          for i in 1 2 3 4 5 6; do
+            H=$(docker inspect -f '{{.State.Health.Status}}' tradepro-api)
+            echo "health=$H"
+            [ "$H" = healthy ] && break
+            sleep 10
+          done
+          [ "$H" = healthy ]
           SCRIPT_EOF
           jq -n --arg s "$(cat /tmp/x.sh)" '{commands: [$s]}' > /tmp/params.json
           CMD=$(aws ssm send-command \

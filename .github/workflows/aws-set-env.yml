@@ -83,7 +83,6 @@ jobs:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           FIREBASE_REQUIRE_AUTH: ${{ github.event.inputs.firebase_require_auth }}
           CORS_ORIGIN: ${{ github.event.inputs.cors_origin }}
-          BASIC_AUTH_HTPASSWD: ${{ secrets.BASIC_AUTH_HTPASSWD }}
           TRADEPRO_MCP_PATH_TOKEN: ${{ secrets.TRADEPRO_MCP_PATH_TOKEN }}
         run: |
           # Build the SSM payload. The shell helper `upsert KEY VALUE`
@@ -103,7 +102,6 @@ jobs:
             --arg finnhub "$FINNHUB_API_KEY" \
             --arg firebase_auth "$FIREBASE_REQUIRE_AUTH" \
             --arg cors "$CORS_ORIGIN" \
-            --arg htpasswd "$BASIC_AUTH_HTPASSWD" \
             --arg mcp_token "$TRADEPRO_MCP_PATH_TOKEN" \
             '{
               commands: [
@@ -118,7 +116,6 @@ jobs:
                 ("FINNHUB_VAL=" + ($finnhub | @sh)),
                 ("FIREBASE_AUTH_VAL=" + ($firebase_auth | @sh)),
                 ("CORS_VAL=" + ($cors | @sh)),
-                ("HTPASSWD_VAL=" + ($htpasswd | @sh)),
                 ("MCP_TOKEN_VAL=" + ($mcp_token | @sh)),
                 "upsert() { local k=$1; local v=$2; [ -z \"$v\" ] && return 0; if grep -q \"^${k}=\" \"$ENV_FILE\"; then sed -i \"s|^${k}=.*|${k}=${v}|\" \"$ENV_FILE\"; else echo \"${k}=${v}\" >> \"$ENV_FILE\"; fi; }",
                 "upsert INGEST_TOKEN \"$INGEST_TOKEN_VAL\"",
@@ -129,7 +126,9 @@ jobs:
                 "upsert FIREBASE_REQUIRE_AUTH \"$FIREBASE_AUTH_VAL\"",
                 "upsert CORS_ORIGIN_0 \"$CORS_VAL\"",
                 "upsert TRADEPRO_MCP_PATH_TOKEN \"$MCP_TOKEN_VAL\"",
-                "if [ -n \"$HTPASSWD_VAL\" ]; then echo \"$HTPASSWD_VAL\" > .htpasswd; chmod 644 .htpasswd; echo wrote .htpasswd; fi",
+                # The desk login comes from AWS Secrets Manager (tradepro/desk-login),
+                # read ON the host; it never passes through GitHub (19 Dec 2026).
+                "J=$(aws secretsmanager get-secret-value --region eu-west-2 --secret-id tradepro/desk-login --query SecretString --output text) && U=$(printf %s \"$J\" | jq -r .username) && H=$(printf %s \"$J\" | jq -r .password | openssl passwd -apr1 -stdin) && [ -n \"$U\" ] && [ -n \"$H\" ] && printf '%s:%s\\n' \"$U\" \"$H\" > /opt/tradepro/.htpasswd && chmod 644 /opt/tradepro/.htpasswd && echo \"wrote .htpasswd from tradepro/desk-login\" || echo \"WARNING: .htpasswd NOT written - tradepro/desk-login could not be read\"",
                 "echo \"Final .env keys:\"; cut -d= -f1 \"$ENV_FILE\" | sort",
                 "if docker ps --format \"{{.Names}}\" | grep -q tradepro-frontend; then docker restart tradepro-frontend; fi",
                 "if docker ps --format \"{{.Names}}\" | grep -q tradepro-mcp; then docker compose -f docker-compose.aws.yaml up -d --force-recreate mcp; fi",
