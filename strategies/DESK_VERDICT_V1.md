@@ -43,9 +43,9 @@ For a BUY:
 - **Stop**: a daily close below the latest swing low.
 - **Target 1**: the 50-day average. **Target 2**: the 3-month high or +10%, whichever is lower.
 
-**CANNOT TELL**: when a step cannot be computed (missing bars, a live book
-older than the last close, an earnings date that could not be confirmed), the
-row stops there and names the missing item. A BUY is never given on missing
+**CANNOT TELL**: when a step cannot be computed (missing bars, an earnings
+date that could not be confirmed), the row stops there and names the missing
+item. A BUY is never given on missing
 data. When the news scorer is down the row says "news not scored" and is a WAIT.
 
 ## Readings fixed here, where the spec left a choice
@@ -126,3 +126,20 @@ Until then the candidate source is unchanged.
   points, sector fund against SPY and QQQ, headlines, book checks).
 - MCP: `desk_verdicts(symbols?)` returns the same rows. An assistant must not
   give a BUY that this list shows as WAIT or NO without saying why.
+
+## Amendment 1 — 19 Dec 2026: a signal does not wait on the live book
+
+Owner's ruling after the first production list (18 of 24 rows stopped at
+step 2 because the Flex statement was three sessions old): "this is for new
+trade signals". The list is a signal list; it must not depend on the live
+book being readable.
+
+- **Step 2 applies only when the live book is from the last close or later.**
+  Then it works as written above.
+- **When the book is older than the last close, or cannot be read, step 2 is
+  skipped.** The row carries on through steps 3 to 7 and carries the note
+  "book not checked (statement from DATE)". A BUY can be given with that
+  note; the owner checks his holdings himself before acting.
+- Step 3 (earnings) does not need the book and is unchanged.
+- No verdict had been logged to the forward record before this amendment;
+  the record starts with the 21 Dec session under the amended rules.
