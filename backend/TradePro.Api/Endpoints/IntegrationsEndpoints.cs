@@ -1271,6 +1271,36 @@ public static class IntegrationsEndpoints
         })
         .WithName("ProbeIBKRNews");
 
+        // GET /api/integrations/ibkr/watchlists — the session user's watchlists;
+        // with ?id=N, that list's instruments. Read-only. `body` is IBKR's own
+        // JSON when it parses, otherwise the raw text in `raw`.
+        app.MapGet("/integrations/ibkr/watchlists", async (
+            IBKRClient ibkr,
+            Microsoft.Extensions.Options.IOptions<TradePro.Api.Providers.IBKR.IBKROptions> opts,
+            CancellationToken ct,
+            string? id) =>
+        {
+            var r = await ibkr.GetWatchlistRawAsync(string.IsNullOrWhiteSpace(id) ? null : id!.Trim(), ct);
+            System.Text.Json.JsonElement? body = null;
+            if (r.Body is not null)
+            {
+                try { body = System.Text.Json.JsonDocument.Parse(r.Body).RootElement.Clone(); }
+                catch (System.Text.Json.JsonException) { /* returned as raw below */ }
+            }
+            return Results.Ok(new
+            {
+                enabled = ibkr.IsEnabled,
+                account = opts.Value.IsLiveMode ? "LIVE" : "PAPER",
+                source = id is null ? "ibkr web api /iserver/watchlists" : "ibkr web api /iserver/watchlist",
+                httpStatus = r.HttpStatus, error = r.Error, body,
+                raw = body is null ? r.Body : null,
+                note = "Watchlists belong to the IBKR user of this session. A list missing here may "
+                     + "exist under another user; an empty answer is not proof that it does not exist.",
+                fetchedAtUtc = DateTimeOffset.UtcNow,
+            });
+        })
+        .WithName("GetIBKRWatchlists");
+
         // GET /api/integrations/ibkr/diagnose-fills — WHY is the OMS blind?
         //
         // Row counts cannot separate the three causes of an empty read: IBKR

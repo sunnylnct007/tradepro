@@ -1118,6 +1118,32 @@ public sealed class IBKRClient
         catch (Exception ex) { return (0, null, ex.Message); }
     }
 
+    /// <summary>
+    /// The session user's own watchlists — GET /iserver/watchlists?SC=USER_WATCHLIST,
+    /// or one list's contents with GET /iserver/watchlist?id=N. Read-only.
+    /// The owner keeps his candidate names in IBKR watchlists (19 Dec 2026);
+    /// whether THIS session's user can see them is a fact to read, not assume:
+    /// watchlists belong to a user, and the desk logs in as the paper user.
+    /// Raw body returned so an unexpected shape is visible.
+    /// </summary>
+    public async Task<(int HttpStatus, string? Body, string? Error)> GetWatchlistRawAsync(
+        string? id, CancellationToken ct = default)
+    {
+        if (!_options.IsEnabled) return (0, null, "IBKR disabled");
+        if (id is not null && (id.Length == 0 || id.Length > 40 || !id.All(c => char.IsLetterOrDigit(c) || c is '_' or '-')))
+            return (0, null, "watchlist id must be letters, digits, '_' or '-'");
+        var path = id is null
+            ? "v1/api/iserver/watchlists?SC=USER_WATCHLIST"
+            : $"v1/api/iserver/watchlist?id={Uri.EscapeDataString(id)}";
+        try
+        {
+            using var resp = await SendWithAuthAsync(HttpMethod.Get, path, null, ct);
+            var text = await resp.Content.ReadAsStringAsync(ct);
+            return ((int)resp.StatusCode, text.Length > 200_000 ? text[..200_000] : text, null);
+        }
+        catch (Exception ex) { return (0, null, ex.Message); }
+    }
+
     /// <summary>Bind this brokerage session to our account on demand —
     /// POST /iserver/account {acctId}. Session establishment does this too, but
     /// a session cached from before that code existed never ran it, and the
