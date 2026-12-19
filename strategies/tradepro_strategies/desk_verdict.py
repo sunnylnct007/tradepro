@@ -6,7 +6,8 @@ the forward record says otherwise. The rules and the readings fixed where the
 spec left a choice are in strategies/DESK_VERDICT_V1.md; this module follows
 that file step for step, first match wins.
 
-`verdict` is pure. The book check, the 30-minute bars and the news are passed
+`verdict` is pure and reads nothing of the owner's live book (amendment 1).
+The earnings check, the 30-minute bars and the news are passed
 as callables and only called when the row reaches their step.
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ STRATEGY = "desk_verdict"
 ARTIFACT_UNIVERSE = "desk_verdicts"
 VERSION = "DESK_VERDICT_V1"
 SPEC = "strategies/DESK_VERDICT_V1.md"
+BOOK_NOTE = "book not checked: your holdings and group exposure are yours to check"
 LABEL = "not proven"
 FORWARD_START = "2026-12-21"
 REVIEW_AT = 30
@@ -35,7 +37,6 @@ INTRADAY_SESSIONS = 5
 EXTENDED_PCT = 2.0
 RANGE_LOW_PCT = 3.0
 TARGET_CAP_PCT = 10.0
-TRADE_PCT_OF_ACCOUNT = 5.0
 MIN_DAILY = 200
 
 
@@ -67,7 +68,7 @@ def _row(symbol: str, v: str, reason: str, *, step: str, as_of: str | None, clos
             "level": None if level is None else round(level, 2), "level_kind": level_kind,
             "stop": None if stop is None else round(stop, 2),
             "stop_rule": None if stop is None else f"a daily close below {_n(stop)}",
-            "targets": [round(t, 2) for t in targets or []], "evidence": evidence or {}, "verify": verify or {}}
+            "targets": [round(t, 2) for t in targets or []], "book_note": BOOK_NOTE, "evidence": evidence or {}, "verify": verify or {}}
 
 
 # ── the columns the owner checks a row against (19 Dec 2026) ────────────────
@@ -125,17 +126,6 @@ def earnings_dates(rows: list[dict] | None, as_of: str) -> dict:
     return out
 
 
-def held_in(art: dict | None, symbol: str) -> dict:
-    """Shares and short options on the name in the live book artifact."""
-    if art is None:
-        return {"read": False, "note": "the live book could not be read"}
-    sym = symbol.upper()
-    shares = sum(float(r.get("qty") or 0) for r in art.get("equity") or [] if str(r.get("symbol")).upper() == sym)
-    opts = [{"contract": " ".join(str(r.get("contract") or "").split()), "qty": r.get("qty"), "structure": r.get("structure")}
-            for k in ("positions", "calls") for r in art.get(k) or [] if str(r.get("symbol")).upper() == sym]
-    return {"read": True, "book_as_of": art.get("report_date"), "shares": shares, "short_options": opts}
-
-
 def news_fact(items: list[dict] | None, since: str, *, error: str | None = None, cap: int | None = None) -> dict:
     """Headline count since `since` and the newest one with its link.
     `items` None = the read failed (never shown as "no news")."""
@@ -150,10 +140,10 @@ def news_fact(items: list[dict] | None, since: str, *, error: str | None = None,
 
 
 def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
-            book: Callable[[float], dict], bars30: Callable[[], list[dict]],
+            earnings: Callable[[float], dict], bars30: Callable[[], list[dict]],
             news: Callable[[], list[dict]], news_since: str) -> dict:
     """One row. `daily`: [{"date","high","low","close"}] oldest first.
-    `book(close)` -> a pre_trade.evaluate result. `bars30()` -> [{"t","high"}]
+    `earnings(close)` -> a pre_trade.evaluate result (its earnings row is used). `bars30()` -> [{"t","high"}]
     oldest first. `news()` -> scored headlines for the name and its sector fund
     ({"title","published_at","material","error","about"}). Each raises Missing."""
     sym = symbol.upper()
@@ -182,26 +172,17 @@ def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
         return _row(sym, NO, f"daily downtrend: highs {_n(sh[-2][1])} → {_n(sh[-1][1])}, lows {_n(sl[-2][1])} → {_n(sl[-1][1])}",
                     step="1 daily downtrend", **kw)
 
-    # 2 and 3 — the unchanged pre-trade check
+    # 2 — removed (amendment 1, 19 Dec 2026): the list is a signal list and does
+    # not read the live book; the owner checks his holdings himself.
+    # 3 — earnings, the pre-trade check's own earnings row.
+    ev["book_note"] = BOOK_NOTE
     try:
-        pt = book(c)
+        pt = earnings(c)
     except Missing as m:
-        return _row(sym, UNKNOWN, f"book check: {m}", step="2 book", **kw)
+        return _row(sym, UNKNOWN, f"earnings check: {m}", step="3 earnings", **kw)
     checks = pt.get("checks") or []
-    ev["book_checks"] = [{"check": r["check"], "status": r["status"], "why": r["why"]} for r in checks]
-    ev["book_as_of"], ev["checked_trade"] = pt.get("book_as_of"), pt.get("trade")
     of = lambda name: [r for r in checks if r["check"] == name]  # noqa: E731
-    stale = [r for r in of("book") + of("coverage") if r["status"] == "CANNOT TELL"]
-    if stale:
-        return _row(sym, UNKNOWN, stale[0]["why"], step="2 book", **kw)
-    stops = [r for r in checks if r["status"] == "STOP" and r["check"] != "earnings"]
-    if stops:
-        return _row(sym, NO, f"book: {stops[0]['why']}", step="2 book", **kw)
-    grp = of("group exposure")
-    if any(r["status"] == "CANNOT TELL" for r in grp):
-        return _row(sym, UNKNOWN, f"group exposure: {grp[0]['why']}", step="2 book", **kw)
-    if any(r["status"] == "CAUTION" for r in grp):
-        return _row(sym, NO, f"book: {grp[0]['why']}", step="2 book", **kw)
+    ev["earnings_check"] = [{"check": r["check"], "status": r["status"], "why": r["why"]} for r in of("earnings")]
     earn = of("earnings")
     hit = [r for r in earn if r["status"] == "STOP"]
     if hit:
@@ -362,7 +343,7 @@ def _change(c: list[float] | None, n: int) -> float | None:
 def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budget_seconds: float = 240.0,
          loader: Callable | None = None, clock: Callable[[], float] = time.monotonic,
          with_record: bool = True) -> dict:
-    """Read the candidates, the bars, the book, the news; one verdict each."""
+    """Read the candidates, the bars, the earnings dates, the news; one verdict each."""
     from zoneinfo import ZoneInfo
 
     import requests
@@ -410,16 +391,14 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
     done = [d.isoformat() for d in ses if as_of and d.isoformat() <= as_of]
     news_since = done[-2] if len(done) >= 2 else (as_of or today.isoformat())
 
-    art, book_err, cfg = None, None, {}
+    # The live book is NOT read (amendment 1): this is a signal list.
+    cfg = {}
     try:
-        r = requests.get(f"{root}/api/today-setups/live-book-risk/latest", headers=hdr, timeout=30)
-        r.raise_for_status()
-        art = r.json().get("artifact") or {}
         k = requests.get(f"{root}/api/settings-kv/pre_trade", headers=hdr, timeout=10)
         v = k.json().get("value") if k.status_code == 200 else None
-        cfg = {x: y for x, y in v.items() if x in P.DEFAULTS} if isinstance(v, dict) else {}
-    except Exception as exc:  # noqa: BLE001
-        book_err = f"the live book could not be read ({str(exc)[:80]})"
+        cfg = {x: y for x, y in v.items() if x in ("earnings_sessions",)} if isinstance(v, dict) else {}
+    except Exception:  # noqa: BLE001 — the stated default (2 sessions) stands
+        pass
 
     urows = _rows()["symbols"]
     closes_cache: dict[str, list[float] | None] = {}
@@ -463,7 +442,7 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         """The verify columns that need a read. Each failure is named on the row."""
         out = {"lane": lane_of.get(sym, "Asked for" if symbols else "Core candidates"),
                "sector_fund": fund, "fund_move_5d_pct": _change(fund_closes(fund), 5) if fund else None,
-               "earnings": earnings_dates(earnings_rows(sym), as_of or today.isoformat()), "held": held_in(art, sym)}
+               "earnings": earnings_dates(earnings_rows(sym), as_of or today.isoformat())}
         try:
             rd = headlines(sym)
             out["news"] = news_fact(None, news_since, error="; ".join(rd.errors)[:120]) if rd.failed else \
@@ -483,12 +462,9 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         except Exception:  # noqa: BLE001
             fund = None
 
-        def book(close, sym=sym):
-            if art is None:
-                raise Missing(book_err or "the live book could not be read")
-            nav = float(art.get("nav_usd") or 0)
-            n = max(1, int(nav * TRADE_PCT_OF_ACCOUNT / 100 / close)) if nav and close else 1
-            return P.evaluate(P.parse(f"BUY {n} {sym}"), art=art, done=[], today=today, sessions=ses, price=close,
+        def earnings(close, sym=sym):
+            # the pre-trade check's earnings row, on an EMPTY book: nothing of the owner's is read
+            return P.evaluate(P.parse(f"BUY 1 {sym}"), art={}, done=[], today=today, sessions=ses, price=close,
                               price_source="the last daily close", cfg=cfg,
                               events_for=lambda s, end: events_between(s, today, end, api_base=base, include_market=False).to_dict())
 
@@ -504,7 +480,7 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
                 raise Missing(str(exc)[:80]) from exc
 
         try:
-            v = verdict(sym, daily(sym), as_of=as_of, book=book, bars30=bars30, news=news, news_since=news_since)
+            v = verdict(sym, daily(sym), as_of=as_of, earnings=earnings, bars30=bars30, news=news, news_since=news_since)
         except Exception as exc:  # noqa: BLE001 — one bad name is named, not hidden, and does not stop the rest
             v = _row(sym, UNKNOWN, f"could not be evaluated: {type(exc).__name__}: {str(exc)[:100]}", step="data", as_of=None)
         v["sector_fund"] = fund
@@ -545,9 +521,8 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
             "headline": head, "counts": n, "rows": rows,
             "candidates": [{"symbol": v["symbol"], "close": v["close"], "verdict": v["verdict"]} for v in rows if logged(v)],
             "source": source, "not_reached": not_reached, "news_since": news_since,
-            "book": {"as_of": (art or {}).get("report_date"), "note": book_err,
-                     "checked_trade_size": f"about {TRADE_PCT_OF_ACCOUNT:g}% of the account at the last close"},
+            "book": {"read": False, "note": BOOK_NOTE + ". The live book is not read by this list."},
             "forward_record": {"starts": FORWARD_START, "strategy": STRATEGY, **record},
             "rule": "An assistant must not give a BUY that this list shows as WAIT or NO without saying why.",
-            "status": "judgement rules, not a tested edge; the owner double-checks each row and places any order himself",
+            "status": "judgement rules, not a tested edge. A signal list: the live book is not read; whether to trade a row in the live account is the owner's decision",
             "placed_orders": 0}

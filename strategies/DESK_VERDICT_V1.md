@@ -134,12 +134,14 @@ step 2 because the Flex statement was three sessions old): "this is for new
 trade signals". The list is a signal list; it must not depend on the live
 book being readable.
 
-- **Step 2 applies only when the live book is from the last close or later.**
-  Then it works as written above.
-- **When the book is older than the last close, or cannot be read, step 2 is
-  skipped.** The row carries on through steps 3 to 7 and carries the note
-  "book not checked (statement from DATE)". A BUY can be given with that
-  note; the owner checks his holdings himself before acting.
+- **Step 2 is removed from the verdict.** The owner: "i will do book check
+  manually for now", "u concentrate on strategy and signal generation", "I
+  will decide if i book trade in live or not". The list does not read the
+  live book at all. No row is NO or CANNOT TELL because of it.
+- Every row carries the note "book not checked: your holdings and group
+  exposure are yours to check".
+- Putting a book step back is an owner decision, recorded as a further
+  amendment.
 - Step 3 (earnings) does not need the book and is unchanged.
 - No verdict had been logged to the forward record before this amendment;
   the record starts with the 21 Dec session under the amended rules.

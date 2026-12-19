@@ -2845,3 +2845,11 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Desk verdict rows carry a `verify` block** (lane, swing points, trend label, 50/200-day, RSI, 5-day move against the sector fund, earnings last and next, headline count and newest link, what is already held), shown as columns on the desk with an Export CSV button and returned by `desk_verdicts`. Facts only; no verdict changes. Rules in `strategies/DESK_VERDICT_V1.md`.
 - **`get_name_context` earnings fixed**: it read a file on the laptop that no server has, so every name said "none held". It now reads the central earnings store. Where the store has no upcoming date (GOOGL, QCOM on 19 Dec) the next date is an estimate 13 weeks after the last report and says so.
 - **Not built yet from the owner's revised verdict spec**: candidates from his IBKR watchlists plus open positions and outliers; the Semis lane and its SMH switch.
+
+## 2026-12-19 (Sat, evening) — desk verdicts: the live book is OUT of the signal list (owner's ruling)
+
+- Owner, after the first production list (18 of 24 rows stopped on the stale Flex book): "this is for new trade signals", "do not mix live book with the strategy", "I will decide if i book trade in live or not", "you book in paper trading".
+- **DESK_VERDICT_V1 amendment 1** (spec file, committed before the code): step 2 (book) is removed. The module no longer reads `live-book-risk`. The "Already held" column added in #646 is removed for the same reason. Earnings still comes from the pre-trade check's earnings row, run on an empty book.
+- **Rule for every session: signal and strategy lists do not read the owner's live book.** Live-book checks are the owner's, by hand.
+- **Still built on the book:** `core_candidates` leaves out names already held and names in an over-cap segment, and the verdict list takes its candidates from it. Owner decision pending on whether that filter goes too.
+- Next: a paper order lane that books BUY verdicts in the IBKR paper account.
