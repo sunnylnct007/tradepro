@@ -166,7 +166,8 @@ function Facts({ r, td }: { r: Row; td: React.CSSProperties }) {
   const v = r.verify;
   const nw = { ...td, whiteSpace: "nowrap" as const };
   if (!v || v.trend == null) {
-    return <td colSpan={7} style={{ ...td, color: "var(--text-dim)" }}>{v?.note ?? "not computed: no daily bars for this row"}</td>;
+    return <td colSpan={7} style={{ ...td, color: "var(--text-dim)" }}>{v?.note ?? (v && Object.keys(v).length ? "not computed: no daily bars for this row"
+      : "this list was built before these columns existed; they arrive with the next nightly list")}</td>;
   }
   const e = v.earnings, n = v.news;
   const tone = v.trend === "Up" ? OK : v.trend === "Down" ? BAD : WARN;
