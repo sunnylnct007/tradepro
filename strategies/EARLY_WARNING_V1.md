@@ -132,3 +132,108 @@ A passing indicator is wired into the daily brief and `book_risk` as
 "downtrend alarm: <sector>", with the playbook action attached (no new short
 puts in that sector; collar or trim the largest holding; add the index hedge
 on the next green day). It proposes; it never places orders.
+
+## 9. Implementation notes (fixed by the building agent before any number was computed, 19 Dec 2026)
+
+Where the spec leaves a choice open it is closed here, once, and not revisited
+after results.
+
+**Sources, as §1 asks to be stated**
+
+1. Fund, SPY, QQQ, HYG and IEF bars: Yahoo, unadjusted OHLC and volume with
+   splits applied (as SECTOR_WASHOUT_V1). The production bar store was checked
+   on 19 Dec 2026 and matches Yahoo on all twelve funds from mid-2024, but it
+   does not reach 2008 for every fund, so one source is used throughout.
+2. Members and breadth: the `rotation_pit_v1` point-in-time cache (closes
+   split-adjusted, not dividend-adjusted; ends 2 Dec 2026). "Latest bar" for
+   every fund-level measure is therefore 2 Dec 2026.
+3. VIX and VIX3M: Yahoo (`^VIX`, `^VIX3M`; VIX3M starts 17 Jul 2006).
+4. Futures overnight move: **proxy, labelled.** IBKR does not serve expired
+   contracts and a continuous daily bar has no 16:00 → 09:30 leg, so the
+   alarm uses QQQ open ÷ prior QQQ close − 1 (the spec's stated proxy).
+5. VIX futures curve: **real** — CBOE's daily settlements, monthly contracts,
+   26 Mar 2007 on (`tradepro_strategies/vix_futures.py`). Front month = the
+   nearest contract not yet expired; backwardation = front settle > second.
+6. Option skew: DoltHub chains for SPY and XLK, 2019 → 11 Dec 2026, which
+   hold a snapshot on Mondays, Wednesdays and Fridays only. Skew on a
+   snapshot day = implied vol of the put nearest −0.25 delta minus that of the
+   put nearest −0.50 delta, on the expiry nearest 30 days (14–60 days
+   allowed). "Rises ≥ 3 vol points in 10 sessions" compares a snapshot with
+   the latest snapshot at least 10 sessions earlier; the alarm holds its value
+   between snapshots.
+7. Sector implied vol: the same chains; 30-day implied vol = the −0.50-delta
+   put's implied vol on the expiry nearest 30 days. Held for XLK and for
+   whichever other sector funds the DoltHub download (started 19 Dec 2026)
+   has completed when the study runs; the funds covered are listed in the
+   result. SMH has no chain in the source and no proxy is invented for it:
+   this alarm is not evaluated for SMH. Graded on 2019 → only, reported
+   separately, as §3 says for skew.
+8. Overseas lead: the Asian semis file (Yahoo, labelled;
+   `tradepro_strategies/overseas_bars.py`). A Seoul/Taipei/Tokyo session dated
+   D closed before the US open of D, so it is known at the US close of D. The
+   alarm applies to SMH events only.
+
+**Events**
+
+9. 252-day high = the highest close of the last 252 sessions including today.
+   D0 = first close ≤ 0.85 × that high, provided some close in the prior 60
+   sessions was ≥ 0.95 × the 252-day high as it stood on that earlier day.
+   After a D0 the fund cannot start another event for 120 sessions. T0 = the
+   date of the 252-day high that D0 is measured from (latest date if tied).
+10. The event's eventual low = the lowest close from D0 to 120 sessions after
+    D0 (the same 120 sessions in which no new event may start).
+11. Single names: the fixed list, same definition, on Yahoo closes adjusted
+    for splits only; names without 252 sessions of history are skipped and
+    named.
+
+**Alarms**
+
+12. An alarm is a yes/no state per fund per day, known at that day's close.
+    Market-wide alarms (VIX, credit, futures, VIX curve, SPY skew) take the
+    same value for every fund.
+13. "First alarm" for an event = the first session after T0 on which the alarm
+    is on. If the alarm never comes on between T0 and the eventual low, the
+    event counts as a miss for E2 and the fall at alarm is taken as the fall
+    at the eventual low for E1 (a late or absent warning is scored as the full
+    fall, not dropped).
+14. An alarm **instance** (for false alarms and for the cost of acting) = a
+    session on which the alarm is on after being off for each of the 10
+    sessions before. An instance is false when the fund's lowest close in the
+    next 60 sessions is above 0.90 × its close on the instance day. False
+    alarms per fund per year = false instances ÷ fund-years with the alarm
+    computable.
+15. Breadth uses the fund's point-in-time S&P members (GICS sector map; SMH =
+    the 19-name list of SECTOR_WASHOUT_V1); at least 5 priced members are
+    required, else the alarm is off. "Falls 20 points in 10 sessions" is the
+    share above the 50-day today minus the share 10 sessions ago ≤ −20.
+16. The sector's "5 largest members" = the five with the largest 60-session
+    median dollar volume that day (the cache holds no market value).
+17. Distribution day = close down ≥ 0.2% on volume above the previous
+    session's. RSI(14) is Wilder's. Realised vol = standard deviation of daily
+    close-to-close returns. Pairwise correlation = mean off-diagonal 20-day
+    return correlation among the fund's priced members (at most the 30 with
+    the largest dollar volume, for run time), today minus 20 sessions ago.
+18. The overseas alarm's "SMH within 5% of its high" uses the 252-day high.
+    The sector-implied-vol alarm uses the same test on its own fund.
+
+**Measures and gates**
+
+19. Fall at alarm = 1 − close on the alarm day ÷ close at T0. Saved = 1 −
+    eventual low ÷ close on the alarm day (0 when the alarm came at or after
+    the low).
+20. Cost of acting, per fund over its whole history: hold the fund; on an
+    alarm instance sell at that close; buy back at the first later close above
+    the 50-day average. Whipsaw cost per year = the annualised return of
+    holding minus the annualised return of that rule, averaged over funds (it
+    can be negative, meaning the rule beat holding; then E3 passes on that
+    side). 0.05% a side.
+21. E3 compares, per fund-year, (mean saved per event × events per fund-year)
+    with the whipsaw cost per year, both in percent of the fund's price.
+22. E1–E4 are computed over all sector-fund events pooled; E5 repeats them for
+    events with T0 in 2008–2016 and in 2017 → latest. An alarm with fewer than
+    5 events in a half cannot pass E5.
+23. If none passes, the frontier is reported as a table (median fall at alarm
+    against false alarms per fund per year), not a picture.
+24. §6's overlap with `book_risk` history: `book_risk` was first published in
+    December 2026, so there is no history to overlap with; stated, not
+    computed.

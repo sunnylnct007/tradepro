@@ -139,6 +139,7 @@ class World:
             k = bisect.bisect_left(sd, str(d)[:10]) - 1
             lab = reg.get(sd[k]) if k >= 0 else None
             gate[i] = bool(lab and lab[1] == "trend" and lab[0] in ("med", "high"))
+        self.spy_close, self.spy_ma200 = scv, m200v   # as above: kept for the replay check
         with np.errstate(invalid="ignore"):
             self.D = [np.ones(n, bool), gate, scv < m200v, scv > m200v]
 
@@ -218,6 +219,7 @@ class World:
                     rec.update(exit=int(ci[x]), ret=100 * ret, excess=100 * (ret - ctrl[k]))
                 for s in secs:
                     recs[s].setdefault(int(ci[i]), []).append(rec)
+        self.recs = recs      # kept for SECTOR_WASHOUT_FORWARD_V1's replay check; nothing here reads it
         self.baskets = {}
         for s in SECTORS:
             ret, exc, worst = (np.full(n, np.nan) for _ in range(3))
