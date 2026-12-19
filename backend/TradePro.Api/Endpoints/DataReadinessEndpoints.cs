@@ -98,8 +98,22 @@ public static class DataReadinessEndpoints
         // their size. NOT "three runs that agree": the first version required
         // agreement within 10% and never fired, because that week the lane
         // grew 84 -> 106 -> 180 as the engine's names were added.
-        if (coveredNewestFirst.Count >= 3 && coveredNewestFirst.Take(3).Min() >= 10)
-            return (0, 0);
+        //
+        // 19 Dec 2026: that guard asked the three NEWEST rows to all be real,
+        // so one 3-symbol fetch from a laptop on a Saturday morning switched it
+        // off. The percentile below then found 969 again in the old rows,
+        // threw away every nightly 234-symbol run since 9 Nov, and reported
+        // "the 21:30 run due 18 Dec has NOT reported" for a run that had
+        // written its row at 21:45. The lane is the three newest REAL runs,
+        // wherever the small fetches sit among them: its size is their median,
+        // and the run graded is the newest one at least half that size.
+        var real = coveredNewestFirst.Where(n => n >= 10).Take(3).OrderBy(n => n).ToList();
+        if (real.Count == 3)
+        {
+            var half = (int)Math.Ceiling(real[1] * 0.5);
+            for (var i = 0; i < coveredNewestFirst.Count; i++)
+                if (coveredNewestFirst[i] >= half) return (i, i);
+        }
 
         // THE BASELINE IS A PERCENTILE, NOT THE MAXIMUM — and that distinction
         // is load-bearing. Using the all-time max broke bars_5m within minutes

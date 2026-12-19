@@ -135,6 +135,28 @@ public class DataReadinessGradingTests
     }
 
     [Fact]
+    public void OneSmallFetchAheadOfARescopedLane_DoesNotBringTheOldSizeBack()
+    {
+        // The real 19 Dec history, newest first: a 3-symbol fetch from a laptop,
+        // the nightly 234-symbol runs (with two small catch-ups among them),
+        // then the 969-symbol runs from before the lane was cut on 9 Nov.
+        // Readiness said the 18 Dec run "has NOT reported"; it had.
+        var history = new List<int> { 3, 234, 234, 234, 234, 234, 234, 229, 10, 224, 4, 220, 216, 211 };
+        history.AddRange(Enumerable.Repeat(969, 46));
+        var (index, ignored) = DataReadinessEndpoints.PickGradedRun(history);
+        Assert.Equal(1, index);      // last night's harvest
+        Assert.Equal(1, ignored);    // the laptop fetch, and only that
+    }
+
+    [Fact]
+    public void ASmallCatchUpAsTheNewestRealRun_IsNotTheLane()
+    {
+        var history = new List<int> { 10, 234, 233, 225 };
+        history.AddRange(Enumerable.Repeat(969, 56));
+        Assert.Equal((1, 1), DataReadinessEndpoints.PickGradedRun(history));
+    }
+
+    [Fact]
     public void EmptyHistory_IsHandled()
     {
         Assert.Equal(-1, DataReadinessEndpoints.PickGradedRun(System.Array.Empty<int>()).Index);
