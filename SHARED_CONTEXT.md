@@ -2865,3 +2865,12 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - Days refused for a daily downtrend did +0.47 pts BETTER than the name's average over 20 sessions; "too extended" days did −0.46 pts. Overlapping days, no t; a lead for a later test, not a finding.
 - Not replayed: earnings, 30-minute highs, news. The forward record from 21 Dec covers those.
 - The live list was rebuilt at 14:48 UTC under amendments 1 and 2: 5 BUY (AAPL, ACN, COST, HD, WMT), 13 WAIT, 6 NO.
+
+## 2026-12-19 (Sat, evening) — DEEP_PULLBACK_V1: FAIL 3 of 5 — the day matters, the fallen name does not
+
+- Owner, on the desk-verdict backtest failing: "it cannot be that u can pick stock on any random day". Exploration on the 15 trend-lane names showed forward returns ordered by depth below the 50-day (+1.78 pts below −8%, −0.65 above +8%). Stated in the gates file as seen-before; then tested on different data.
+- Gates 423970ea, result `strategies/DEEP_PULLBACK_V1_RESULT.md`, harness `backtests/studies/deep_pullback_v1.py`. Point-in-time S&P members 2008–2026, 15,144 entries, 20 sessions.
+- **vs the name's own average: +0.52 pts (t 3.14), both halves. vs every member on the same day: +0.12 pts (t 1.01).** The timing is market-wide: after a sell-off the average member bounces as much as the fallen one.
+- Leads only: a fall of 15% or more (+2.6 pts vs all members, t 1.59, 497 entries); a deep fall in a name still above its 200-day (+0.6, t 1.27); SPY below its 200-day (+0.9 vs own, t 2.79).
+- Limit: 33% of 2008 member-days and 5% of 2024's have no price (dead names), which flatters a buy-the-fall rule.
+- **Reading for candidate finding (my interpretation, not a ruling):** stock-level entry rules have now failed in both directions (pullback signal, deep fall). What moved returns was the market's state on the day. A candidate list should pick names; a separate market-state read should say when.
