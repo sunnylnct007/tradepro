@@ -104,15 +104,18 @@ def test_step_4_three_falling_30_minute_highs_is_wait_with_a_trigger():
     assert run(pullback(), b30=D.Missing("3 of 5 sessions"))["verdict"] == D.UNKNOWN
 
 
-def test_step_5_a_material_headline_or_an_unscored_one_is_wait_and_old_news_is_ignored():
+def test_step_5_a_material_headline_is_wait_old_news_is_ignored_and_unscored_news_does_not_decide():
     c = pullback()
     item = {"title": "AAA cuts guidance", "published_at": "2026-12-18T14:00:00+00:00", "material": True, "error": None, "about": "AAA"}
     v = run(c, news=[item])
     assert v["verdict"] == D.WAIT and "cuts guidance" in v["reason"] and v["level"] is None and not D.logged(v)
     assert run(c, news=[{**item, "published_at": "2026-12-10T14:00:00+00:00"}])["verdict"] == D.BUY
+    # amendment 2: unscored or unread news does not decide; the row says so and goes on
     down = run(c, news=[{**item, "material": None, "error": "provider unavailable"}])
-    assert down["verdict"] == D.WAIT and "news not scored" in down["reason"]
-    assert "news not scored" in run(c, news=D.Missing("AAA headlines could not be read"))["reason"]
+    assert down["verdict"] == D.BUY and "news not scored: 1 headline(s)" in down["news_note"]
+    unread = run(c, news=D.Missing("AAA headlines could not be read"))
+    assert unread["verdict"] == D.BUY and "news not read" in unread["news_note"]
+    assert run(c, news=[item])["news_note"] is None
 
 
 def test_step_6_more_than_two_percent_above_the_50_day_is_wait():

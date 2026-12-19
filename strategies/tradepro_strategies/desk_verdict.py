@@ -68,7 +68,7 @@ def _row(symbol: str, v: str, reason: str, *, step: str, as_of: str | None, clos
             "level": None if level is None else round(level, 2), "level_kind": level_kind,
             "stop": None if stop is None else round(stop, 2),
             "stop_rule": None if stop is None else f"a daily close below {_n(stop)}",
-            "targets": [round(t, 2) for t in targets or []], "book_note": BOOK_NOTE, "evidence": evidence or {}, "verify": verify or {}}
+            "targets": [round(t, 2) for t in targets or []], "book_note": BOOK_NOTE, "news_note": (evidence or {}).get("news_note"), "evidence": evidence or {}, "verify": verify or {}}
 
 
 # ── the columns the owner checks a row against (19 Dec 2026) ────────────────
@@ -204,24 +204,26 @@ def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
                                f"({_n(ih[-3][1])} → {_n(ih[-2][1])} → {_n(x)})",
                     step="4 short-term highs", level=x, level_kind="trigger: a daily close above", **kw)
 
-    # 5 — a news-driven move
+    # 5 — a news-driven move. Unscored or unread news does not decide
+    # (amendment 2): the row says so and goes on.
     try:
         items = news()
+        recent = [i for i in items if not i.get("published_at") or str(i["published_at"])[:10] >= news_since]
+        ev["headlines"] = [{"title": i.get("title"), "published_at": i.get("published_at"), "about": i.get("about"),
+                            "material": i.get("material"), "sentiment": i.get("sentiment")} for i in recent[:8]]
+        bad = next((str(i["error"]) for i in recent if i.get("error")), None)
+        if bad:
+            ev["news"] = {"scored": False, "why": bad}
+            ev["news_note"] = f"news not scored: {len(recent)} headline(s) since {news_since}, read them yourself"
+        else:
+            ev["news"] = {"scored": True, "since": news_since}
+            mat = [i for i in recent if i.get("material")]
+            if mat:
+                return _row(sym, WAIT, f"news-driven move: \"{str(mat[0].get('title'))[:110]}\" ({mat[0].get('about')}, "
+                                       f"{str(mat[0].get('published_at'))[:10]})", step="5 news", **kw)
     except Missing as m:
         ev["news"] = {"scored": False, "why": str(m)}
-        return _row(sym, WAIT, f"news not scored ({m})", step="5 news", **kw)
-    recent = [i for i in items if not i.get("published_at") or str(i["published_at"])[:10] >= news_since]
-    ev["headlines"] = [{"title": i.get("title"), "published_at": i.get("published_at"), "about": i.get("about"),
-                        "material": i.get("material"), "sentiment": i.get("sentiment")} for i in recent[:8]]
-    if any(i.get("error") for i in recent):
-        why = next(str(i["error"]) for i in recent if i.get("error"))
-        ev["news"] = {"scored": False, "why": why}
-        return _row(sym, WAIT, f"news not scored ({why}); {len(recent)} headline(s) since {news_since} to read", step="5 news", **kw)
-    ev["news"] = {"scored": True, "since": news_since}
-    mat = [i for i in recent if i.get("material")]
-    if mat:
-        return _row(sym, WAIT, f"news-driven move: \"{str(mat[0].get('title'))[:110]}\" ({mat[0].get('about')}, "
-                               f"{str(mat[0].get('published_at'))[:10]})", step="5 news", **kw)
+        ev["news_note"] = f"news not read ({m}): check the headlines yourself"
 
     # 6 — too extended
     if v50 > EXTENDED_PCT:

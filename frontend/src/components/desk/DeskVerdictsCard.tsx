@@ -13,11 +13,12 @@ import { Fragment, useEffect, useState } from "react";
 import type React from "react";
 
 import { api } from "../../api/client";
+import { SymbolChartCard } from "./SymbolChartCard";
 
 type Check = { check: string; status: string; why: string };
 type Pt = { on?: string; at?: string; price: number };
 type Row = {
-  symbol: string; verdict: "BUY" | "WAIT" | "NO" | "CANNOT TELL"; label: string; step: string; reason: string;
+  symbol: string; verdict: "BUY" | "WAIT" | "NO" | "CANNOT TELL"; label: string; step: string; reason: string; news_note?: string | null; book_note?: string | null;
   as_of: string | null; close: number | null; level: number | null; level_kind: string | null;
   stop: number | null; stop_rule: string | null; targets: number[]; sector_fund?: string | null;
   /** Facts beside the verdict, for the owner's own check (19 Dec 2026). None of them decides the verdict. */
@@ -141,6 +142,9 @@ function Evidence({ r }: { r: Row }) {
       {!e.earnings_check && r.verdict !== "CANNOT TELL" && r.step.startsWith("1") && (
         <div style={{ ...line, color: "var(--text-dim)" }}>Earnings, 30-minute bars and news were not read: the row was decided at step 1.</div>
       )}
+      <div style={{ marginTop: 10, maxWidth: 1100 }} onClick={(ev) => ev.stopPropagation()}>
+        <SymbolChartCard symbol={r.symbol} height={340} />
+      </div>
     </div>
   );
 }
@@ -233,7 +237,7 @@ export function DeskVerdictsCard() {
       )}
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>
         {a.headline} Six steps in a fixed order, first match wins: daily downtrend, earnings within 2 sessions (both NO); falling
-        30-minute highs, a material headline, more than 2% above the 50-day (all WAIT); then BUY only for an uptrend pullback or the bottom of a
+        30-minute highs, a material headline, more than 2% above the 50-day (all WAIT; when headlines could not be scored the row says so and you read them); then BUY only for an uptrend pullback or the bottom of a
         3-month range. These are judgement rules and have not passed a test; each BUY and each WAIT with a trigger is logged and graded 5 and 20
         sessions later. A missing input gives CANNOT TELL and names what is missing. The columns after Reason are facts for your own check and
         decide nothing. Your live book is not read: this is a signal list, and whether to trade it in the live account is your decision. Click a row for its evidence.
@@ -255,7 +259,10 @@ export function DeskVerdictsCard() {
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{levelText(r) || "—"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap", color: r.stop == null ? "var(--text-dim)" : undefined }}>{stopText(r) || "—"}</td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{r.targets?.length ? r.targets.map((t) => px(t)).join(" then ") : "—"}</td>
-                  <td style={{ ...td, minWidth: 280 }}>{r.reason}</td>
+                  <td style={{ ...td, minWidth: 280 }}>
+                    {r.reason}
+                    {r.news_note && <div style={{ color: WARN, fontSize: 11.5, marginTop: 2 }}>{r.news_note}</div>}
+                  </td>
                   <Facts r={r} td={td} />
                   <td style={{ ...td, whiteSpace: "nowrap", color: r.as_of && r.as_of === sess ? undefined : WARN }}>{r.as_of ? day(r.as_of) : "no bar"}</td>
                 </tr>
