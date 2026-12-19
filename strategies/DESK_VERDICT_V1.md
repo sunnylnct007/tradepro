@@ -181,3 +181,40 @@ candidate for the same reason is the same failure.
   since DATE, read them yourself". A BUY can be given with that note.
 - The note is on every row it applies to, in the desk table and the MCP rows.
 - No verdict had been logged to the forward record before this amendment.
+
+## Amendment 3 — 19 Dec 2026: BUY verdicts are booked in the paper account
+
+The owner: "you book in paper trading", "I will decide if i book trade in
+live or not". Every BUY on the nightly list is bought in the IBKR **paper**
+account, so the rules are judged on real paper fills as well as on the
+forward record. Nothing is prepared for the live account.
+
+**The paper book (kept on the nightly list, `paper_lane`):**
+
+- **Opened:** every BUY on the night's list that is not already open, at that
+  night's close, with the row's stop and its first target. A BUY without a
+  stop or a first target is not booked, and the row says so.
+- **Closed**, checked on each later daily close, first match wins:
+  1. the close is at or below the stop;
+  2. the close is at or above the first target;
+  3. the 20th session after the entry (the forward record's long horizon).
+- A name still open is not opened again while it is open.
+- A night's list that could not be built changes nothing: open trades stay
+  open and are checked on the next list against every close since.
+
+**The orders (strategy id `desk_verdict_ibkr`, the swing playbook's chassis):**
+
+- BUY at the next open (market order, open to 11:00 New York) every name the
+  book opened on last night's close; SELL at the next open every name the book
+  has closed. Each order carries the close it was decided on.
+- $2,000 a trade, 5 open at most, most recent list order first. With the book
+  unreadable nothing is bought, and a held name is sold after 25 sessions.
+- The board `desk-verdict-orders` sets each round trip beside the book's.
+
+**Readings fixed here (mine):** the stop and target are judged on the daily
+close, not intraday; the whole position is sold at the first target (the
+second target is not used); 20 sessions is taken from the forward record.
+
+**Status:** execution practice on judgement rules that FAILED their backtest
+(DESK_VERDICT_BACKTEST_V1, 2 of 5; the rule's own exit ended at the stop on
+63% of entries). Paper account only.
