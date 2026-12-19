@@ -597,14 +597,20 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
             reads[sym] = read_news(sym, limit=NEWS_CAP)
         return reads[sym]
 
+    scores: dict = {}
+
     def scored(sym, about):
+        """Step 5 reads only headlines since `news_since`, so only those are
+        scored; a sector fund is scored once a run, not once per name."""
         from .news_sentiment import score_news
         rd = headlines(sym)
         if rd.failed:
             raise Missing(f"{sym} headlines could not be read")
-        top = rd.items[:8]
-        return [{**raw.to_dict(), "sentiment": s.sentiment, "material": s.material, "error": s.error, "about": about}
-                for raw, s in zip(top, score_news(top))]
+        if sym not in scores:
+            top = [i for i in rd.items if not i.published_at or str(i.published_at)[:10] >= news_since][:8]
+            scores[sym] = [{**raw.to_dict(), "sentiment": s.sentiment, "material": s.material, "error": s.error}
+                           for raw, s in zip(top, score_news(top, symbol=sym))]
+        return [{**x, "about": about} for x in scores[sym]]
 
     def earnings_rows(sym):
         try:
