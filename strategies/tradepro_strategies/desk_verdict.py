@@ -61,13 +61,92 @@ def _n(x: float) -> str:
 
 def _row(symbol: str, v: str, reason: str, *, step: str, as_of: str | None, close: float | None = None,
          level: float | None = None, level_kind: str | None = None, stop: float | None = None,
-         targets: list[float] | None = None, evidence: dict | None = None) -> dict:
+         targets: list[float] | None = None, evidence: dict | None = None, verify: dict | None = None) -> dict:
     return {"symbol": symbol, "verdict": v, "label": LABEL, "step": step, "reason": reason, "as_of": as_of,
             "close": None if close is None else round(close, 2),
             "level": None if level is None else round(level, 2), "level_kind": level_kind,
             "stop": None if stop is None else round(stop, 2),
             "stop_rule": None if stop is None else f"a daily close below {_n(stop)}",
-            "targets": [round(t, 2) for t in targets or []], "evidence": evidence or {}}
+            "targets": [round(t, 2) for t in targets or []], "evidence": evidence or {}, "verify": verify or {}}
+
+
+# ── the columns the owner checks a row against (19 Dec 2026) ────────────────
+# Facts only. None of these decides a verdict; they sit beside it so the owner
+# can check the trend and the news himself before he orders.
+
+def rsi(closes: list[float], n: int = 14) -> float | None:
+    """Wilder's RSI on closes. None with fewer than n + 1 closes."""
+    if len(closes) < n + 1:
+        return None
+    d = [b - a for a, b in zip(closes, closes[1:])]
+    up, dn = sum(max(x, 0.0) for x in d[:n]) / n, sum(max(-x, 0.0) for x in d[:n]) / n
+    for x in d[n:]:
+        up, dn = (up * (n - 1) + max(x, 0.0)) / n, (dn * (n - 1) + max(-x, 0.0)) / n
+    return 100.0 if dn == 0 else round(100 - 100 / (1 + up / dn), 0)
+
+
+def trend_label(sh: list[tuple[int, float]], sl: list[tuple[int, float]]) -> str:
+    """Up: the last swing high and the last swing low are both above the ones
+    before. Down: both below. Anything else is Mixed."""
+    if len(sh) < 2 or len(sl) < 2:
+        return "Not enough swing points"
+    hi, lo = sh[-1][1] - sh[-2][1], sl[-1][1] - sl[-2][1]
+    return "Up" if hi > 0 and lo > 0 else "Down" if hi < 0 and lo < 0 else "Mixed"
+
+
+def technical_facts(closes: list[float], sh, sl, s50: float, s200: float) -> dict:
+    c = closes[-1]
+    below = [p for _, p in sl if p < c]
+    return {"swing_highs": [round(p, 2) for _, p in sh[-2:]], "swing_lows": [round(p, 2) for _, p in sl[-2:]],
+            "trend": trend_label(sh, sl),
+            "pct_vs_50d": round((c / s50 - 1) * 100, 1), "pct_vs_200d": round((c / s200 - 1) * 100, 1),
+            "rsi14": rsi(closes), "move_5d_pct": _change(closes, 5),
+            "swing_low_below_close": round(below[-1], 2) if below else None}
+
+
+def earnings_dates(rows: list[dict] | None, as_of: str) -> dict:
+    """Last and next report from the earnings store's rows for one name.
+    `rows` None = the store could not be read. No next date on the calendar =
+    an estimate 13 weeks after the last report, said to be an estimate."""
+    if rows is None:
+        return {"held": False, "note": "EARNINGS NOT READ: the calendar could not be reached"}
+    from .events import ESTIMATE_GAP_DAYS, one_row_per_print
+    days = sorted({str(r.get("report_date"))[:10] for r in one_row_per_print(rows) if r.get("report_date")})
+    if not days:
+        return {"held": False, "note": "EARNINGS NOT HELD: the calendar has no report for this name"}
+    past, ahead = [d for d in days if d <= as_of], [d for d in days if d > as_of]
+    out = {"held": True, "last": past[-1] if past else None, "next": ahead[0] if ahead else None, "next_estimated": False}
+    if not ahead and past:
+        d = date.fromisoformat(past[-1])
+        while d.isoformat() <= as_of:
+            d += timedelta(days=ESTIMATE_GAP_DAYS)
+        out.update(next=d.isoformat(), next_estimated=True,
+                   note=f"NEXT DATE NOT ON THE CALENDAR: {d.isoformat()} is an estimate, 13 weeks after the {past[-1]} report")
+    return out
+
+
+def held_in(art: dict | None, symbol: str) -> dict:
+    """Shares and short options on the name in the live book artifact."""
+    if art is None:
+        return {"read": False, "note": "the live book could not be read"}
+    sym = symbol.upper()
+    shares = sum(float(r.get("qty") or 0) for r in art.get("equity") or [] if str(r.get("symbol")).upper() == sym)
+    opts = [{"contract": " ".join(str(r.get("contract") or "").split()), "qty": r.get("qty"), "structure": r.get("structure")}
+            for k in ("positions", "calls") for r in art.get(k) or [] if str(r.get("symbol")).upper() == sym]
+    return {"read": True, "book_as_of": art.get("report_date"), "shares": shares, "short_options": opts}
+
+
+def news_fact(items: list[dict] | None, since: str, *, error: str | None = None, cap: int | None = None) -> dict:
+    """Headline count since `since` and the newest one with its link.
+    `items` None = the read failed (never shown as "no news")."""
+    if items is None:
+        return {"read": False, "note": f"NEWS NOT READ: {error or 'the headlines could not be read'}"}
+    recent = sorted((i for i in items if i.get("published_at") and str(i["published_at"])[:10] >= since),
+                    key=lambda i: str(i["published_at"]), reverse=True)
+    top = recent[0] if recent else None
+    return {"read": True, "since": since, "count": len(recent), "at_least": bool(cap and len(items) >= cap),
+            "top": None if top is None else {"title": top.get("title"), "link": top.get("link"),
+                                             "publisher": top.get("publisher"), "published_at": top.get("published_at")}}
 
 
 def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
@@ -96,7 +175,7 @@ def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
                 "range_3m": {"low": round(lo3, 2), "high": round(hi3, 2)},
                 "daily_swing_highs": [{"on": day(i), "price": round(p, 2)} for i, p in sh[-3:]],
                 "daily_swing_lows": [{"on": day(i), "price": round(p, 2)} for i, p in sl[-3:]]}
-    kw = {"as_of": last, "close": c, "evidence": ev}
+    kw = {"as_of": last, "close": c, "evidence": ev, "verify": technical_facts(closes, sh, sl, s50, s200)}
 
     # 1 — daily downtrend
     if len(sh) >= 2 and len(sl) >= 2 and sh[-1][1] < sh[-2][1] and sl[-1][1] < sl[-2][1]:
@@ -351,14 +430,47 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
             closes_cache[sym] = [b["close"] for b in d] if d else None
         return closes_cache[sym]
 
+    NEWS_CAP = 25
+    reads: dict = {}
+
+    def headlines(sym):
+        """One read per name, shared by step 5 and the News column."""
+        if sym not in reads:
+            from .news import read_news
+            reads[sym] = read_news(sym, limit=NEWS_CAP)
+        return reads[sym]
+
     def scored(sym, about):
-        from .news import read_news
         from .news_sentiment import score_news
-        rd = read_news(sym, limit=8)
+        rd = headlines(sym)
         if rd.failed:
             raise Missing(f"{sym} headlines could not be read")
+        top = rd.items[:8]
         return [{**raw.to_dict(), "sentiment": s.sentiment, "material": s.material, "error": s.error, "about": about}
-                for raw, s in zip(rd.items, score_news(rd.items))]
+                for raw, s in zip(top, score_news(top))]
+
+    def earnings_rows(sym):
+        try:
+            r = requests.get(f"{root}/api/earnings-calendar/{sym}", params={"back": 200, "ahead": 200}, headers=hdr, timeout=15)
+            r.raise_for_status()
+            return r.json().get("events") or []
+        except Exception:  # noqa: BLE001 — shown on the row as NOT READ
+            return None
+
+    lane_of = {s: "Trend" for s in TREND_LANE}
+
+    def extras(sym, fund):
+        """The verify columns that need a read. Each failure is named on the row."""
+        out = {"lane": lane_of.get(sym, "Asked for" if symbols else "Core candidates"),
+               "sector_fund": fund, "fund_move_5d_pct": _change(fund_closes(fund), 5) if fund else None,
+               "earnings": earnings_dates(earnings_rows(sym), as_of or today.isoformat()), "held": held_in(art, sym)}
+        try:
+            rd = headlines(sym)
+            out["news"] = news_fact(None, news_since, error="; ".join(rd.errors)[:120]) if rd.failed else \
+                news_fact([i.to_dict() for i in rd.items], news_since, cap=NEWS_CAP)
+        except Exception as exc:  # noqa: BLE001
+            out["news"] = news_fact(None, news_since, error=f"{type(exc).__name__}: {str(exc)[:80]}")
+        return out
 
     rows, not_reached = [], []
     for sym in names:
@@ -396,6 +508,10 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         except Exception as exc:  # noqa: BLE001 — one bad name is named, not hidden, and does not stop the rest
             v = _row(sym, UNKNOWN, f"could not be evaluated: {type(exc).__name__}: {str(exc)[:100]}", step="data", as_of=None)
         v["sector_fund"] = fund
+        try:
+            v["verify"] = {**(v.get("verify") or {}), **extras(sym, fund)}
+        except Exception as exc:  # noqa: BLE001 — the verdict stands; the columns say they were not read
+            v["verify"] = {**(v.get("verify") or {}), "note": f"verify columns not read: {type(exc).__name__}: {str(exc)[:80]}"}
         v["evidence"]["sector"] = {
             "fund": fund,
             **{f"{k}_{n}d_pct": _change(c, n) for k, c in (("fund", fund_closes(fund) if fund else None),

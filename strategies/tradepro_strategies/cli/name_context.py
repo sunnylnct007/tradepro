@@ -36,7 +36,6 @@ import os
 import statistics as st
 
 BASE = os.path.expanduser("~/.tradepro/bar_cache/us_etf")
-EARN_PATH = os.path.expanduser("~/.tradepro/research/earnings_history.json")
 FUND_PATH = os.path.expanduser("~/.tradepro/research/fundamentals.json")
 
 
@@ -45,6 +44,24 @@ def _load(sym: str):
     build_universe._load with BASE_DIR renamed to BASE)."""
     from ..daily_bars import load_daily
     return load_daily(sym)
+
+
+def _earnings(sym: str, today: str) -> dict:
+    """Last and next report from the central earnings store (raw rows, so the
+    reading is the same one the desk verdict rows show)."""
+    from ..desk_verdict import earnings_dates
+    try:
+        import requests
+
+        from ..news import _api_base_and_token
+        base, token = _api_base_and_token()
+        r = requests.get(f"{base.rstrip('/')}/api/earnings-calendar/{sym.upper()}", params={"back": 200, "ahead": 200},
+                         headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=15)
+        r.raise_for_status()
+        rows = r.json().get("events") or []
+    except Exception:  # noqa: BLE001 — said as NOT READ, never as "none"
+        rows = None
+    return earnings_dates(rows, today)
 
 
 def _sma(c, i, n):
@@ -177,29 +194,29 @@ def describe(sym: str, spy) -> None:
     # Measured 28 Aug (EARNINGS_BOUNCE_GATES_V1, commit 512f5af): signals near
     # an earnings event won 59.3% versus 69.6% otherwise. An earnings drop is
     # information; the rule buys noise. So this is a stand-aside flag.
-    try:
-        earn = json.load(open(EARN_PATH)).get(sym) or []
-    except Exception:
-        earn = []
+    # 19 Dec 2026: this read a file on the laptop (~/.tradepro/research/
+    # earnings_history.json) that no server has, so every name answered "none
+    # held" — ACN the day after it reported. It now reads the central earnings
+    # store, the one the pre-trade check and the events calendar use.
+    today = d[-1]
+    e = _earnings(sym, today)
     print("\n  EARNINGS")
-    if not earn:
-        print("    none held for this symbol — proximity CANNOT be checked.")
+    if not e.get("held"):
+        print(f"    {e.get('note')} — proximity CANNOT be checked.")
     else:
-        today = d[-1]
-        past = [x for x in earn if x <= today]
-        nxt = [x for x in earn if x > today]
-        print(f"    last reported {past[-1] if past else 'unknown'}"
-              + (f"   next {nxt[0]}" if nxt else "   next unknown"))
         import datetime as _dt
-        if past:
-            gap = (_dt.date.fromisoformat(today) - _dt.date.fromisoformat(past[-1])).days
+        last, nxt = e.get("last"), e.get("next")
+        print(f"    last reported {last or 'unknown'}   next {nxt or 'unknown'}"
+              + ("  (ESTIMATE: no date on the calendar yet)" if e.get("next_estimated") else ""))
+        if last:
+            gap = (_dt.date.fromisoformat(today) - _dt.date.fromisoformat(last)).days
             if gap <= 5:
                 print(f"    ⚠ reported {gap}d ago — measured: signals near earnings win 59% vs 70%.")
                 print("      An earnings drop is information, not noise. Stand aside.")
         if nxt:
-            gap = (_dt.date.fromisoformat(nxt[0]) - _dt.date.fromisoformat(today)).days
+            gap = (_dt.date.fromisoformat(nxt) - _dt.date.fromisoformat(today)).days
             if gap <= 10:
-                print(f"    ⚠ reports in {gap}d — a hold opened now runs into the print.")
+                print(f"    ⚠ reports in {gap}d{' (estimated date)' if e.get('next_estimated') else ''} — a hold opened now runs into the print.")
 
     # ── FUNDAMENTALS (current snapshot) ──────────────────────────────────
     #

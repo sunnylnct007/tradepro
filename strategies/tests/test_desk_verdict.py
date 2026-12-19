@@ -185,3 +185,75 @@ def test_the_tool_the_job_and_the_follow_up_exist_and_the_spec_is_committed():
     assert "desk_verdicts" not in (root / "cli" / "spread_candidates.py").read_text()
     spec = (root.parent / "DESK_VERDICT_V1.md").read_text()
     assert "not a tested edge" in spec and all(s in spec for s in D.TREND_LANE)
+
+
+# ── the verify columns (19 Dec 2026): facts beside the verdict ──────────────
+
+def test_rsi_extremes_and_short_series():
+    assert D.rsi([float(i) for i in range(1, 40)]) == 100.0
+    assert D.rsi([float(40 - i) for i in range(40)]) == 0.0
+    assert D.rsi([1.0] * 10) is None
+
+
+def test_trend_label_from_the_last_two_swing_points():
+    assert D.trend_label([(1, 10), (9, 12)], [(4, 8), (12, 9)]) == "Up"
+    assert D.trend_label([(1, 12), (9, 10)], [(4, 9), (12, 8)]) == "Down"
+    assert D.trend_label([(1, 10), (9, 12)], [(4, 9), (12, 8)]) == "Mixed"
+    assert D.trend_label([(1, 10)], [(4, 9), (12, 8)]) == "Not enough swing points"
+
+
+def test_every_judged_row_carries_the_technical_facts():
+    v = run(pullback())["verify"]
+    assert {"swing_highs", "swing_lows", "trend", "pct_vs_50d", "pct_vs_200d", "rsi14", "move_5d_pct",
+            "swing_low_below_close"} <= set(v)
+    assert v["pct_vs_200d"] > 0 and v["pct_vs_50d"] <= 0
+    down = run(wave(260, 300, -0.5, amp=14.0))
+    assert down["verdict"] == D.NO and down["verify"]["trend"] == "Down"
+
+
+def test_a_row_without_bars_has_no_facts_to_show():
+    assert D.verdict("AAA", None, as_of=AS_OF, book=None, bars30=None, news=None, news_since=AS_OF)["verify"] == {}
+
+
+def test_earnings_last_and_next_from_the_calendar():
+    rows = [{"report_date": "2026-09-24T00:00:00", "uploaded_at": "2026-09-25"},
+            {"report_date": "2027-01-05T00:00:00", "uploaded_at": "2026-12-18"}]
+    e = D.earnings_dates(rows, AS_OF)
+    assert (e["last"], e["next"], e["next_estimated"]) == ("2026-09-24", "2027-01-05", False)
+
+
+def test_earnings_next_is_an_estimate_when_the_calendar_has_none():
+    e = D.earnings_dates([{"report_date": "2026-10-27T00:00:00", "uploaded_at": "2026-10-28"}], AS_OF)
+    assert e["last"] == "2026-10-27" and e["next"] == "2027-01-26" and e["next_estimated"] is True
+    assert "NOT ON THE CALENDAR" in e["note"]
+
+
+def test_earnings_not_held_and_not_read_are_said_loudly_and_differently():
+    assert "NOT HELD" in D.earnings_dates([], AS_OF)["note"]
+    assert "NOT READ" in D.earnings_dates(None, AS_OF)["note"]
+    assert D.earnings_dates([], AS_OF)["held"] is False
+
+
+def test_held_in_reads_shares_and_short_options_for_the_name_only():
+    art = {"report_date": "2026-12-15", "equity": [{"symbol": "AAA", "qty": 100}, {"symbol": "BBB", "qty": 7}],
+           "positions": [{"symbol": "AAA", "contract": "AAA   270115P00090000", "qty": -1.0, "structure": "naked"}],
+           "calls": [{"symbol": "BBB", "contract": "BBB 270115C00100000", "qty": -1.0, "structure": "short_call"}]}
+    h = D.held_in(art, "aaa")
+    assert h["shares"] == 100 and h["book_as_of"] == "2026-12-15"
+    assert h["short_options"] == [{"contract": "AAA 270115P00090000", "qty": -1.0, "structure": "naked"}]
+    assert D.held_in(art, "CCC")["shares"] == 0 and D.held_in(art, "CCC")["short_options"] == []
+    assert D.held_in(None, "AAA")["read"] is False
+
+
+def test_news_fact_counts_since_the_session_and_keeps_the_newest_link():
+    items = [{"title": "old", "link": "u0", "published_at": "2026-12-10T10:00:00+00:00"},
+             {"title": "first", "link": "u1", "published_at": "2026-12-17T10:00:00+00:00"},
+             {"title": "newest", "link": "u2", "published_at": "2026-12-18T15:00:00+00:00"}]
+    n = D.news_fact(items, "2026-12-17")
+    assert n["count"] == 2 and n["top"]["title"] == "newest" and n["top"]["link"] == "u2"
+    assert D.news_fact([], "2026-12-17") == {"read": True, "since": "2026-12-17", "count": 0, "at_least": False, "top": None}
+
+
+def test_a_failed_news_read_is_never_a_zero_count():
+    n = D.news_fact(None, "2026-12-17", error="yahoo: Timeout")
+    assert n["read"] is False and "NOT READ" in n["note"] and "count" not in n
