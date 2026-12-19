@@ -218,3 +218,31 @@ second target is not used); 20 sessions is taken from the forward record.
 **Status:** execution practice on judgement rules that FAILED their backtest
 (DESK_VERDICT_BACKTEST_V1, 2 of 5; the rule's own exit ended at the stop on
 63% of entries). Paper account only.
+
+## Amendment 4 — 19 Dec 2026: a swing point already broken counts before it is confirmed
+
+Found by the owner's reviewing agent on the first list, and checked against the
+bars. A swing point needs 3 later bars to be confirmed, so the last 3 sessions
+could never be swing points. On the 18 Dec list that gave:
+
+- a stop 0.6% under the close on one BUY, at an old swing low the price had
+  already traded 2% through two sessions earlier;
+- a stop on another BUY that was above the previous session's close;
+- a NO for a daily downtrend on a name that had just rallied 20% through its
+  last swing high.
+
+**The reading, fixed here:** after the last confirmed swing low, if any later
+bar's low is below it, the lowest such low is the latest swing low. After the
+last confirmed swing high, if any later bar's high is above it, the highest
+such high is the latest swing high. A break of a prior low or high is a fact
+on the day it happens; it does not need later bars. An unconfirmed extreme
+that has NOT broken the last confirmed point is still not a swing point.
+
+- Step 1 (daily downtrend), the stop (the latest swing low below the close)
+  and the "level just reclaimed" all use the swing points read this way.
+- The evidence lists mark such a point `unconfirmed`.
+- 30-minute swing highs (step 4) are unchanged.
+
+No verdict had been logged to the forward record before this amendment.
+DESK_VERDICT_BACKTEST_V1 graded the rules before it and is not re-run here;
+its result stands for the old reading only.
