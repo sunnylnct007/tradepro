@@ -246,3 +246,44 @@ that has NOT broken the last confirmed point is still not a swing point.
 No verdict had been logged to the forward record before this amendment.
 DESK_VERDICT_BACKTEST_V1 graded the rules before it and is not re-run here;
 its result stands for the old reading only.
+
+## Amendment 5 — 19 Dec 2026: the NO side is graded too, and the paper book sells at the last target
+
+From a review of the 18 Dec list by the owner's reviewing agents, checked
+against the list itself.
+
+**1. Every NO is logged and graded.** The forward record logged only BUY and
+WAIT-with-a-trigger, so the rule that refuses most names (25 of 58 on 18 Dec)
+could never be shown right or wrong. DESK_VERDICT_BACKTEST_V1 reported, as a
+lead only, that days refused for a daily downtrend did better than the name's
+average. From the 21 Dec session every NO is logged with its step and graded
+exactly as a BUY is (5 and 20 sessions, against SPY and the name's own
+average). The record reports NO as a whole and NO for a daily downtrend on its
+own. The review after 30 graded BUYs is unchanged.
+
+**2. The paper book sells at the last target, not the first.** The first
+target is the 50-day average when it is above the close, and an uptrend
+pullback sits just under it by definition. On the 18 Dec list that gave a
+first target 1.4% above the entry against a stop 11% below it on one BUY. The
+book (amendment 3) now closes on a close at or above the **last** target on
+the row; the stop and session 20 are unchanged. A BUY whose last target is not
+above the close is not booked, as before.
+
+**3. Reward against risk is a fact on every BUY row.** For each target:
+(target − close) ÷ (close − stop). It decides nothing.
+
+**4. A second run on the same close rebuilds that night's entries** from the
+rows as they now stand, so a correction made before the open reaches the
+orders. Entries from earlier nights are never rebuilt.
+
+**5. The name's 5-session move against its sector fund's** is a fact in the
+verify columns, so a name that fell while its sector rose is seen as such.
+
+Not changed, and why:
+
+- **Unconfirmed swing points are already used one way everywhere** (amendment
+  4): for the downtrend call and for the stop alike.
+- **Step 1 still comes before the setups.** A name that would be an "uptrend
+  pullback" at step 7 is NO when its daily highs and lows are both falling.
+  Whether that order is right is what item 1 will now measure.
+- **The live book is still not read** (amendment 1, the owner's ruling).
