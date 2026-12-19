@@ -61,6 +61,11 @@ FOLLOW_UPS = (
     # snapshot, so the snapshot carries the result.
     ("tradepro-bar-cache-reconvention", "tradepro_strategies.cli.bar_cache_reconvention",
      ["--pending", "--symbols", SYMBOLS]),
+    # A false one-day move where two price sources join (19 Dec 2026): a stale
+    # copy of XLU moved 2.8% in a session that never traded that way, and a
+    # "fund fell 5% in 10 days" rule would fire on it. After the rewrite above,
+    # so tonight's conversions are checked too. Fails loudly; changes nothing.
+    ("tradepro-bar-cache-seam-check", "tradepro_strategies.cli.bar_cache_seam_check", ["--symbols", SYMBOLS]),
     # One file of every harvested name's daily history (9 Dec 2026). Readers
     # without the store on disk — the MCP server's backtests — load this
     # instead of ~32,000 monthly partitions. Last, so a failure here costs
