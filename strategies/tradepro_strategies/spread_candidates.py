@@ -27,10 +27,12 @@ from typing import Any
 
 import numpy as np
 
+from . import atr_reach as AR
 from . import spread_check as SC
 
 STRATEGY = "spread_candidates"
 ARTIFACT_UNIVERSE = "spread_candidates"
+INDEX_SYMBOL = "SPY"                   # the index the daily-move reading is set against
 MIN_DTE, MAX_DTE = 14, 60
 MIN_DIST, MAX_DIST = 0.03, 0.25        # short strike 3%–25% below the close
 MAX_LONGS = 4                          # long leg: one of the next 4 quoted strikes down
@@ -523,9 +525,33 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
     from .cli.swing_candidates import ETFS as _ETFS
     funds = set(_ETFS) | set(I.DEFAULTS.get("index_symbols") or [])
 
-    def dress(sym: str, cand: dict, c: np.ndarray) -> None:
+    @lru_cache(maxsize=None)
+    def long_close(sym: str):
+        """12 years of closes for the sector fund or the index; None when not held."""
+        try:
+            b = load_bars(sym, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
+            return None if b is None or len(b) < 250 else b["close"]
+        except Exception:  # noqa: BLE001 — a missing series is "no sector reading", shown as such
+            return None
+
+    def dress(sym: str, cand: dict, c: np.ndarray, bars=None) -> None:
         etf, etf_src = sector_etf_for(sym)
         cand["sector"] = {"etf": etf, "etf_source": etf_src, **(etf_trend(etf) or {"label": None})}
+        # Distance in daily moves (owner, 19 Dec 2026). A fact, never a gate: a
+        # failure here leaves the row without the reading, it does not drop the row.
+        for row in [cand, *cand["choices"]]:
+            try:
+                row["atr_reach"] = AR.reach(bars, right=row["side"], distance_pct=float(row["short_distance_pct"]),
+                                            sessions=int(row["sessions_to_expiry"]),
+                                            fund_close=long_close(etf) if etf and etf != sym else None,
+                                            index_close=long_close(INDEX_SYMBOL) if sym != INDEX_SYMBOL else None)
+                if row["atr_reach"] and row["atr_reach"].get("sector"):
+                    row["atr_reach"]["sector"]["etf"] = etf
+                if row["atr_reach"] and row["atr_reach"].get("index"):
+                    row["atr_reach"]["index"]["symbol"] = INDEX_SYMBOL
+            except Exception as exc:  # noqa: BLE001
+                row["atr_reach"] = None
+                row["atr_reach_note"] = f"daily-move reading not built: {str(exc)[:100]}"
         per_expiry: dict[str, tuple] = {}
         # earnings and events depend on the expiry, and so do the warnings: one read per expiry
         for row in [cand, *cand["choices"]]:
@@ -558,7 +584,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                 out = judge_symbol(sym, q, bars, settled=settled, rule=rule, fx=fx, held=sym in held,
                                    right=right, short_calls=sym in short_calls)
                 if out.get("candidate"):
-                    dress(sym, out["candidate"], bars["close"].to_numpy(float))
+                    dress(sym, out["candidate"], bars["close"].to_numpy(float), bars)
             except Exception as exc:  # noqa: BLE001
                 out = {"symbol": sym, "kind": "error", "not_shown": f"error: {str(exc)[:160]}"}
             outs.append({**out, "side": right})
@@ -618,6 +644,13 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                 "against the break-even price); pop_historical = the share of past start days this distance ended in "
                 "profit; pop_gap_pts = history minus market. The gap is a fact on the row, not a tested signal: when "
                 "volatility is far above normal the history is mostly calmer days.",
+                "atr_reach = the short strike's distance in daily moves: distance_atr is the distance ÷ the 14-session "
+                "average true range (atr_pct). p_touch / p_close_beyond = the share of past days on which a move of that "
+                "many of THAT day's daily moves was traded through / closed beyond within the same number of sessions. "
+                "`sector.same_state` and `index.same_state` count only past days when the sector fund / SPY was in today's "
+                "state (up = above a rising 50-day, down = below a falling one, else mixed); thin = under 5 separate "
+                "windows. daily_range_pct = the name's median daily range in each state; link = how closely its daily "
+                "move follows the fund / SPY over 250 sessions. Facts off daily bars, not a tested signal.",
                 "Warnings are not blocks. Trend, earnings, held names and quote source are for the owner to judge.",
                 "Quotes are the nightly capture. Re-check a row live with spread_check before placing.",
                 "A screen of a rule, not a tested strategy. History is hold-to-expiry on daily bars.",
