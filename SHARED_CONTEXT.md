@@ -2884,3 +2884,12 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - Fits with DEEP_PULLBACK_V1: a weak-market day is a better day than average, but not worth holding cash for.
 - Limit: today's 15 names returned 16.3% a year, which makes waiting look worse than it would on weaker names.
 - Owner's views to test next: good names come back after a fall; names with an abnormal run-up take longer. Owner named TSLA, AAPL, GOOGL as names he is comfortable with.
+
+## 2026-12-19 (Sat, night) — RECOVERY_AFTER_FALL_V1: FAIL 2 of 5 — large names come back slowly; a big run-up did not slow recovery
+
+- Owner's views, tested: "fundamentally good stocks will come back even after fallback"; "some stocks that have weirdly increased like SNDK might struggle a bit and will need more time for reversal".
+- Gates 0b032249, result `strategies/RECOVERY_AFTER_FALL_V1_RESULT.md`, harness `backtests/studies/recovery_after_fall_v1.py`. Point-in-time S&P members 2008–2025; "good" read as the 50 largest by dollar volume on the day (my reading; no point-in-time quality rank is held).
+- **528 large-name falls of 20%: back at the old high 46% within a year, 76% within three, median 325 sessions.** Up a year later 65%; +2.36 pts vs SPY (t 0.36); 19.7% down a further 20%. The rest of the index: the same.
+- **Run-up before the peak: top third regains its high 8.2 pts MORE often within a year than the bottom third**, both halves. The view is not supported at the sizes tested (top third's median run-up +67%; several-hundred-per-cent cases are too few to test).
+- Lead only: large names 30% down, +5.61 pts vs SPY over a year, t 1.55.
+- Limit: dead names missing (32.7% of 2008 member-days), which flatters every recovery share.

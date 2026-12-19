@@ -2244,6 +2244,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "recovery_after_fall_v1",
+   "date": "2026-12-19",
+   "title": "Large names after a 20% fall, and run-up before the peak",
+   "gatesFile": "strategies/RECOVERY_AFTER_FALL_V1.md",
+   "gatesCommit": "0b032249",
+   "resultFile": "strategies/RECOVERY_AFTER_FALL_V1_RESULT.md",
+   "question": "Do large S&P members come back after a 20% fall and beat the index when bought there, and does a big run-up before the peak slow the recovery?",
+   "prediction": "The owner's views: good names come back; names that ran up abnormally take longer.",
+   "headline": "528 large-name falls 2008-2025: 46% back at the old high within a year, 76% within three; +2.36 pts vs SPY over a year (t 0.36). Top run-up third recovers 8.2 pts MORE often than the bottom third",
+   "verdict": "FAIL",
+   "why": "They mostly come back, slowly (median 325 sessions), but buying the fall is not told apart from holding the index, and large names recover no more often than the rest. Run-up before the peak did not slow recovery. Dead names are missing, which flatters every share.",
+   "gates": [
+    {
+     "id": "R1",
+     "test": "at least 300 events in large names",
+     "result": "528 events",
+     "pass": true
+    },
+    {
+     "id": "R2",
+     "test": "large names: mean 252-session excess over SPY above 0, t at least 2.0",
+     "result": "2.36 pts, t 0.36",
+     "pass": false
+    },
+    {
+     "id": "R3",
+     "test": "R2's mean above 0 in both halves",
+     "result": "1.6 / 3.02 pts",
+     "pass": true
+    },
+    {
+     "id": "R4",
+     "test": "top run-up third regains its high within 252 sessions less often than the bottom third by 10 points or more, sign holds in both halves",
+     "result": "8.2 pts (7.6 / 8.6)",
+     "pass": false
+    },
+    {
+     "id": "R5",
+     "test": "no calendar year above 40% of R2's summed excess",
+     "result": "largest year 2025: 41.0%",
+     "pass": false
+    }
+   ]
   }
  ]
 }

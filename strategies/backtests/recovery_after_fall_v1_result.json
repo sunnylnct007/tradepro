@@ -1,0 +1,567 @@
+{
+ "study": "RECOVERY_AFTER_FALL_V1",
+ "gates_file": "strategies/RECOVERY_AFTER_FALL_V1.md",
+ "verdict": "FAIL",
+ "passed": 2,
+ "of": 5,
+ "gates": [
+  {
+   "id": "R1",
+   "test": "at least 300 events in large names",
+   "result": "528 events",
+   "pass": true
+  },
+  {
+   "id": "R2",
+   "test": "large names: mean 252-session excess over SPY above 0, t at least 2.0",
+   "result": "2.36 pts, t 0.36",
+   "pass": false
+  },
+  {
+   "id": "R3",
+   "test": "R2's mean above 0 in both halves",
+   "result": "1.6 / 3.02 pts",
+   "pass": true
+  },
+  {
+   "id": "R4",
+   "test": "top run-up third regains its high within 252 sessions less often than the bottom third by 10 points or more, sign holds in both halves",
+   "result": "8.2 pts (7.6 / 8.6)",
+   "pass": false
+  },
+  {
+   "id": "R5",
+   "test": "no calendar year above 40% of R2's summed excess",
+   "result": "largest year 2025: 41.0%",
+   "pass": false
+  }
+ ],
+ "period": {
+  "from": "2008-01-02",
+  "to": "2025-12-01"
+ },
+ "graded": {
+  "large": {
+   "events": 528,
+   "names": 112,
+   "mean_fall_pct": -25.3,
+   "ret_252_pct": 17.29,
+   "median_ret_252_pct": 12.94,
+   "excess_vs_spy_pts": 2.36,
+   "t_by_quarter": 0.36,
+   "up_pct": 65,
+   "beat_spy_pct": 48,
+   "down_20_more_pct": 19.7,
+   "worst_pct": -97.3,
+   "prices_ended_pct": 0.0,
+   "regained_126_pct": 27,
+   "regained_252_pct": 46,
+   "regained_504_pct": 65,
+   "regained_756_pct": 76,
+   "median_sessions_to_regain": 325.0
+  },
+  "large_first_half": {
+   "events": 247,
+   "names": 81,
+   "mean_fall_pct": -26.7,
+   "ret_252_pct": 11.24,
+   "median_ret_252_pct": 8.94,
+   "excess_vs_spy_pts": 1.6,
+   "t_by_quarter": -0.08,
+   "up_pct": 62,
+   "beat_spy_pct": 49,
+   "down_20_more_pct": 22.3,
+   "worst_pct": -97.3,
+   "prices_ended_pct": 0.0,
+   "regained_126_pct": 16,
+   "regained_252_pct": 36,
+   "regained_504_pct": 57,
+   "regained_756_pct": 70,
+   "median_sessions_to_regain": 395.0
+  },
+  "large_second_half": {
+   "events": 281,
+   "names": 84,
+   "mean_fall_pct": -24.1,
+   "ret_252_pct": 22.6,
+   "median_ret_252_pct": 16.38,
+   "excess_vs_spy_pts": 3.02,
+   "t_by_quarter": 0.53,
+   "up_pct": 68,
+   "beat_spy_pct": 47,
+   "down_20_more_pct": 17.4,
+   "worst_pct": -65.6,
+   "prices_ended_pct": 0.0,
+   "regained_126_pct": 36,
+   "regained_252_pct": 54,
+   "regained_504_pct": 74,
+   "regained_756_pct": 83,
+   "median_sessions_to_regain": 253.5
+  },
+  "runup_thirds_all_members": {
+   "low": {
+    "events": 1337,
+    "names": 468,
+    "mean_fall_pct": -27.1,
+    "ret_252_pct": 18.55,
+    "median_ret_252_pct": 13.64,
+    "excess_vs_spy_pts": 0.82,
+    "t_by_quarter": 0.22,
+    "up_pct": 69,
+    "beat_spy_pct": 46,
+    "down_20_more_pct": 14.9,
+    "worst_pct": -92.7,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 19,
+    "regained_252_pct": 41,
+    "regained_504_pct": 63,
+    "regained_756_pct": 74,
+    "median_sessions_to_regain": 334.0,
+    "median_runup_pct": 9
+   },
+   "mid": {
+    "events": 1324,
+    "names": 483,
+    "mean_fall_pct": -23.9,
+    "ret_252_pct": 16.16,
+    "median_ret_252_pct": 13.41,
+    "excess_vs_spy_pts": -1.89,
+    "t_by_quarter": -0.33,
+    "up_pct": 67,
+    "beat_spy_pct": 45,
+    "down_20_more_pct": 15.8,
+    "worst_pct": -99.7,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 24,
+    "regained_252_pct": 44,
+    "regained_504_pct": 64,
+    "regained_756_pct": 76,
+    "median_sessions_to_regain": 316.0,
+    "median_runup_pct": 34
+   },
+   "high": {
+    "events": 1329,
+    "names": 465,
+    "mean_fall_pct": -24.3,
+    "ret_252_pct": 16.61,
+    "median_ret_252_pct": 12.49,
+    "excess_vs_spy_pts": 0.13,
+    "t_by_quarter": -0.01,
+    "up_pct": 64,
+    "beat_spy_pct": 44,
+    "down_20_more_pct": 17.3,
+    "worst_pct": -98.0,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 33,
+    "regained_252_pct": 49,
+    "regained_504_pct": 66,
+    "regained_756_pct": 78,
+    "median_sessions_to_regain": 282.0,
+    "median_runup_pct": 67
+   }
+  }
+ },
+ "reported": {
+  "all_members": {
+   "events": 4117,
+   "names": 576,
+   "mean_fall_pct": -25.4,
+   "ret_252_pct": 15.97,
+   "median_ret_252_pct": 12.16,
+   "excess_vs_spy_pts": -0.16,
+   "t_by_quarter": 0.38,
+   "up_pct": 65,
+   "beat_spy_pct": 45,
+   "down_20_more_pct": 17.3,
+   "worst_pct": -99.7,
+   "prices_ended_pct": 0.0,
+   "regained_126_pct": 25,
+   "regained_252_pct": 44,
+   "regained_504_pct": 63,
+   "regained_756_pct": 75,
+   "median_sessions_to_regain": 325.0
+  },
+  "rest": {
+   "events": 3589,
+   "names": 540,
+   "mean_fall_pct": -25.4,
+   "ret_252_pct": 15.78,
+   "median_ret_252_pct": 12.11,
+   "excess_vs_spy_pts": -0.53,
+   "t_by_quarter": 0.46,
+   "up_pct": 65,
+   "beat_spy_pct": 45,
+   "down_20_more_pct": 16.9,
+   "worst_pct": -99.7,
+   "prices_ended_pct": 0.0,
+   "regained_126_pct": 24,
+   "regained_252_pct": 44,
+   "regained_504_pct": 63,
+   "regained_756_pct": 75,
+   "median_sessions_to_regain": 325.0
+  },
+  "large_by_runup": {
+   "low": {
+    "events": 135,
+    "names": 64,
+    "mean_fall_pct": -28.2,
+    "ret_252_pct": 17.04,
+    "median_ret_252_pct": 11.95,
+    "excess_vs_spy_pts": -0.06,
+    "t_by_quarter": -1.26,
+    "up_pct": 67,
+    "beat_spy_pct": 44,
+    "down_20_more_pct": 17.8,
+    "worst_pct": -62.6,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 16,
+    "regained_252_pct": 38,
+    "regained_504_pct": 57,
+    "regained_756_pct": 70,
+    "median_sessions_to_regain": 393.0
+   },
+   "mid": {
+    "events": 168,
+    "names": 77,
+    "mean_fall_pct": -23.1,
+    "ret_252_pct": 16.95,
+    "median_ret_252_pct": 17.0,
+    "excess_vs_spy_pts": 0.91,
+    "t_by_quarter": 0.93,
+    "up_pct": 67,
+    "beat_spy_pct": 51,
+    "down_20_more_pct": 20.2,
+    "worst_pct": -65.6,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 24,
+    "regained_252_pct": 48,
+    "regained_504_pct": 67,
+    "regained_756_pct": 76,
+    "median_sessions_to_regain": 278.5
+   },
+   "high": {
+    "events": 215,
+    "names": 81,
+    "mean_fall_pct": -25.2,
+    "ret_252_pct": 19.78,
+    "median_ret_252_pct": 11.92,
+    "excess_vs_spy_pts": 5.0,
+    "t_by_quarter": 0.43,
+    "up_pct": 64,
+    "beat_spy_pct": 48,
+    "down_20_more_pct": 19.1,
+    "worst_pct": -74.6,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 36,
+    "regained_252_pct": 51,
+    "regained_504_pct": 72,
+    "regained_756_pct": 84,
+    "median_sessions_to_regain": 304.5
+   }
+  },
+  "runup_thirds_excess_t": {
+   "low": 0.22,
+   "mid": -0.33,
+   "high": -0.01
+  },
+  "fall_30pct": {
+   "large": {
+    "events": 303,
+    "names": 103,
+    "mean_fall_pct": -34.5,
+    "ret_252_pct": 23.52,
+    "median_ret_252_pct": 19.18,
+    "excess_vs_spy_pts": 5.61,
+    "t_by_quarter": 1.55,
+    "up_pct": 64,
+    "beat_spy_pct": 52,
+    "down_20_more_pct": 21.1,
+    "worst_pct": -98.0,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 17,
+    "regained_252_pct": 31,
+    "regained_504_pct": 54,
+    "regained_756_pct": 66,
+    "median_sessions_to_regain": 487.0
+   },
+   "rest": {
+    "events": 2078,
+    "names": 519,
+    "mean_fall_pct": -34.8,
+    "ret_252_pct": 22.87,
+    "median_ret_252_pct": 18.94,
+    "excess_vs_spy_pts": 2.47,
+    "t_by_quarter": 0.47,
+    "up_pct": 67,
+    "beat_spy_pct": 47,
+    "down_20_more_pct": 19.0,
+    "worst_pct": -99.7,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 13,
+    "regained_252_pct": 30,
+    "regained_504_pct": 52,
+    "regained_756_pct": 66,
+    "median_sessions_to_regain": 483.0
+   }
+  },
+  "fall_40pct": {
+   "large": {
+    "events": 156,
+    "names": 80,
+    "mean_fall_pct": -43.5,
+    "ret_252_pct": 26.99,
+    "median_ret_252_pct": 19.34,
+    "excess_vs_spy_pts": 10.59,
+    "t_by_quarter": 0.66,
+    "up_pct": 65,
+    "beat_spy_pct": 51,
+    "down_20_more_pct": 19.2,
+    "worst_pct": -99.3,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 6,
+    "regained_252_pct": 17,
+    "regained_504_pct": 39,
+    "regained_756_pct": 54,
+    "median_sessions_to_regain": 646.0
+   },
+   "rest": {
+    "events": 1171,
+    "names": 444,
+    "mean_fall_pct": -44.0,
+    "ret_252_pct": 32.74,
+    "median_ret_252_pct": 25.63,
+    "excess_vs_spy_pts": 9.32,
+    "t_by_quarter": -0.28,
+    "up_pct": 70,
+    "beat_spy_pct": 52,
+    "down_20_more_pct": 18.4,
+    "worst_pct": -99.7,
+    "prices_ended_pct": 0.0,
+    "regained_126_pct": 7,
+    "regained_252_pct": 22,
+    "regained_504_pct": 44,
+    "regained_756_pct": 58,
+    "median_sessions_to_regain": 558.5
+   }
+  },
+  "named": {
+   "TSLA": [
+    {
+     "entry": "2021-02-23",
+     "fall_pct": -20.9,
+     "runup_pct": 691,
+     "sessions_to_regain": 168,
+     "ret_252_pct": 17.5,
+     "excess_vs_spy_pts": 5.1
+    },
+    {
+     "entry": "2021-12-13",
+     "fall_pct": -21.4,
+     "runup_pct": 192,
+     "sessions_to_regain": 753,
+     "ret_252_pct": -50.1,
+     "excess_vs_spy_pts": -37.6
+    },
+    {
+     "entry": "2022-12-14",
+     "fall_pct": -60.8,
+     "runup_pct": 64,
+     "sessions_to_regain": 499,
+     "ret_252_pct": 61.6,
+     "excess_vs_spy_pts": 41.7
+    },
+    {
+     "entry": "2024-01-10",
+     "fall_pct": -20.2,
+     "runup_pct": 22,
+     "sessions_to_regain": 209,
+     "ret_252_pct": 72.3,
+     "excess_vs_spy_pts": 48.7
+    },
+    {
+     "entry": "2025-01-02",
+     "fall_pct": -21.0,
+     "runup_pct": 89,
+     "sessions_to_regain": 239,
+     "ret_252_pct": 14.1,
+     "excess_vs_spy_pts": -5.7
+    }
+   ],
+   "AAPL": [
+    {
+     "entry": "2008-01-16",
+     "fall_pct": -20.1,
+     "runup_pct": 145,
+     "sessions_to_regain": 445,
+     "ret_252_pct": -47.9,
+     "excess_vs_spy_pts": -11.0
+    },
+    {
+     "entry": "2009-01-16",
+     "fall_pct": -56.7,
+     "runup_pct": 74,
+     "sessions_to_regain": 181,
+     "ret_252_pct": 161.1,
+     "excess_vs_spy_pts": 122.7
+    },
+    {
+     "entry": "2012-11-07",
+     "fall_pct": -20.2,
+     "runup_pct": 71,
+     "sessions_to_regain": 421,
+     "ret_252_pct": -5.9,
+     "excess_vs_spy_pts": -33.9
+    },
+    {
+     "entry": "2015-08-24",
+     "fall_pct": -21.8,
+     "runup_pct": 55,
+     "sessions_to_regain": 363,
+     "ret_252_pct": 7.7,
+     "excess_vs_spy_pts": -10.3
+    },
+    {
+     "entry": "2018-11-20",
+     "fall_pct": -23.5,
+     "runup_pct": 52,
+     "sessions_to_regain": 222,
+     "ret_252_pct": 50.2,
+     "excess_vs_spy_pts": 30.4
+    },
+    {
+     "entry": "2020-03-12",
+     "fall_pct": -24.1,
+     "runup_pct": 94,
+     "sessions_to_regain": 59,
+     "ret_252_pct": 96.4,
+     "excess_vs_spy_pts": 34.6
+    },
+    {
+     "entry": "2020-09-18",
+     "fall_pct": -20.4,
+     "runup_pct": 164,
+     "sessions_to_regain": 69,
+     "ret_252_pct": 34.5,
+     "excess_vs_spy_pts": 1.4
+    },
+    {
+     "entry": "2022-05-12",
+     "fall_pct": -21.5,
+     "runup_pct": 42,
+     "sessions_to_regain": 265,
+     "ret_252_pct": 21.3,
+     "excess_vs_spy_pts": 14.3
+    },
+    {
+     "entry": "2025-04-03",
+     "fall_pct": -21.5,
+     "runup_pct": 35,
+     "sessions_to_regain": 137,
+     "ret_252_pct": 25.2,
+     "excess_vs_spy_pts": 1.0
+    }
+   ],
+   "GOOGL": [
+    {
+     "entry": "2008-01-22",
+     "fall_pct": -21.2,
+     "runup_pct": 57,
+     "sessions_to_regain": 1179,
+     "ret_252_pct": -48.2,
+     "excess_vs_spy_pts": -14.1
+    },
+    {
+     "entry": "2009-01-22",
+     "fall_pct": -48.5,
+     "runup_pct": 26,
+     "sessions_to_regain": 226,
+     "ret_252_pct": 79.3,
+     "excess_vs_spy_pts": 44.3
+    },
+    {
+     "entry": "2010-05-06",
+     "fall_pct": -20.4,
+     "runup_pct": 95,
+     "sessions_to_regain": 129,
+     "ret_252_pct": 7.0,
+     "excess_vs_spy_pts": -13.6
+    },
+    {
+     "entry": "2011-06-10",
+     "fall_pct": -20.3,
+     "runup_pct": 9,
+     "sessions_to_regain": 138,
+     "ret_252_pct": 11.5,
+     "excess_vs_spy_pts": 6.3
+    },
+    {
+     "entry": "2018-11-19",
+     "fall_pct": -20.1,
+     "runup_pct": 33,
+     "sessions_to_regain": 108,
+     "ret_252_pct": 26.6,
+     "excess_vs_spy_pts": 8.8
+    },
+    {
+     "entry": "2020-03-09",
+     "fall_pct": -20.3,
+     "runup_pct": 35,
+     "sessions_to_regain": 86,
+     "ret_252_pct": 67.7,
+     "excess_vs_spy_pts": 23.9
+    },
+    {
+     "entry": "2022-04-22",
+     "fall_pct": -20.2,
+     "runup_pct": 72,
+     "sessions_to_regain": 441,
+     "ret_252_pct": -13.3,
+     "excess_vs_spy_pts": -10.2
+    },
+    {
+     "entry": "2024-09-06",
+     "fall_pct": -21.1,
+     "runup_pct": 64,
+     "sessions_to_regain": 67,
+     "ret_252_pct": 59.3,
+     "excess_vs_spy_pts": 37.1
+    },
+    {
+     "entry": "2025-03-11",
+     "fall_pct": -20.4,
+     "runup_pct": 47,
+     "sessions_to_regain": 114,
+     "ret_252_pct": 85.6,
+     "excess_vs_spy_pts": 64.4
+    }
+   ]
+  },
+  "large_excess_by_year": {
+   "2008": -5.1,
+   "2009": 9.1,
+   "2010": 5.2,
+   "2011": -8.9,
+   "2012": 24.8,
+   "2013": 17.1,
+   "2014": 2.9,
+   "2015": -7.1,
+   "2016": 4.8,
+   "2017": -18.9,
+   "2018": 7.6,
+   "2019": 0.0,
+   "2020": 3.4,
+   "2021": -4.6,
+   "2022": -2.2,
+   "2023": 10.5,
+   "2024": 0.6,
+   "2025": 10.7
+  }
+ },
+ "member_days_without_a_price_pct": {
+  "2008": 32.7,
+  "2012": 27.5,
+  "2016": 21.3,
+  "2020": 12.7,
+  "2024": 5.2
+ }
+}
