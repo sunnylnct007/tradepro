@@ -2828,3 +2828,9 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Flex after the restart: error 1025 (locked after too many failed attempts).** Before the restart the API was still sending the replaced token and got 1015 (invalid) on each read; three reads were made by hand on 19 Dec, plus whatever the schedules sent. **Do not read `/api/integrations/ibkr/flex/positions` again until the owner says the lock is cleared or a new token is stored and the API restarted.** The live book record stays at 15 Dec, so desk verdicts past step 1 answer CANNOT TELL.
 - The restart workflow carries a basic-auth password in clear text in this public repo. Owner decision: rotate it and move it to a secret.
 - **A replaced token (1015) is now held for 30 minutes like 1012 and 1025** (`IBKRFlexClient.IsTokenRefusal`), and its message names the restart workflow. Before this every read with the stale token asked IBKR again.
+
+## 2026-12-19 (Sat, afternoon) — desk login moved to AWS and replaced; Flex lock is IBKR's
+
+- **The desk's browser login is no longer in the repo.** It lives in the AWS secret `tradepro/desk-login` (eu-west-2). To change it: edit the secret, then run the `aws-set-desk-login` workflow. The host reads the secret itself (ccit-infra #16 gave it access). The password that was in two files here was replaced on 19 Dec about 13:54 UTC and is refused by the live desk. `BASIC_AUTH_HTPASSWD` in GitHub secrets is no longer read by any workflow.
+- `strategies/scripts/smoke-e2e-paper-trading.sh` has no default password: set `TRADEPRO_AUTH_PASS` or be logged in to AWS.
+- **Flex 1025 is not our token.** The token in `tradepro/ibkr-flex` equals the current token on IBKR's Flex Web Service page (active to Nov 2027, service on, no IP restriction), and the API loaded it at 13:01 UTC. Two reads after that both answered 1025. The lock is on IBKR's side; do not read again until the owner says so.
