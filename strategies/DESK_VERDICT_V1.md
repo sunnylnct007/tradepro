@@ -145,3 +145,18 @@ book being readable.
 - Step 3 (earnings) does not need the book and is unchanged.
 - No verdict had been logged to the forward record before this amendment;
   the record starts with the 21 Dec session under the amended rules.
+
+## Amendment 2 — 19 Dec 2026: an unscored news step does not decide
+
+With the book step gone, every remaining row stopped at step 5 as WAIT "news
+not scored": the scorer has never been available where the list is built (it
+needs a local model or an API key, and neither is configured). The owner:
+"verdict cannot tell on all candidates wont help me". A WAIT on every
+candidate for the same reason is the same failure.
+
+- **When the headlines were scored, step 5 works as written.**
+- **When they could not be scored or read, step 5 is skipped.** The row goes
+  on to steps 6 and 7 and carries the note "news not scored: N headline(s)
+  since DATE, read them yourself". A BUY can be given with that note.
+- The note is on every row it applies to, in the desk table and the MCP rows.
+- No verdict had been logged to the forward record before this amendment.
