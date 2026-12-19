@@ -22,8 +22,15 @@ import { SymbolChartCard } from "./SymbolChartCard";
 type Trend = { label: "up" | "pullback" | "neutral" | "bounce" | "down" | "mixed" | null; name?: string; reason?: string;
   slope_50d_pct?: number; slope_200d_pct?: number; vs_20d_pct?: number; vs_50d_pct?: number; vs_200d_pct?: number;
   ret_20d_pct?: number; etf?: string; etf_source?: string; bars_as_of?: string };
+type Shares = { n_days: number; n_independent: number; p_touch: number | null; p_close_beyond: number | null; thin: boolean };
+type ReachGroup = { etf?: string; symbol?: string; state: "up" | "down" | "mixed" | null; state_as_of: string; same_state?: Shares;
+  link: { sessions: number; corr: number; beta: number } | null;
+  daily_range_pct: Record<"up" | "down" | "mixed", number | null> } | null;
+/** The short strike's distance in daily moves: facts off daily bars, not a tested signal. */
+type AtrReach = { atr_pct: number; atr_median_1y_pct: number; distance_pct: number; distance_atr: number; sessions: number;
+  from: string | null; to: string; all_days: Shares; sector: ReachGroup; index: ReachGroup };
 type Cand = {
-  side?: "P" | "C"; timing?: string;
+  side?: "P" | "C"; timing?: string; atr_reach?: AtrReach | null; atr_reach_note?: string;
   pop_implied?: number | null; pop_historical?: number | null; pop_gap_pts?: number | null; breakeven_price?: number;
   trend?: Trend | null; sector?: Trend | null;
   short_mid?: number; long_mid?: number; short_iv?: number | null; long_iv?: number | null;
@@ -239,6 +246,63 @@ function Recheck({ c }: { c: Cand }) {
   );
 }
 
+/** The strike's distance counted in the name's own daily moves, and how often a move that size happened:
+ *  on all days, and on days when the sector fund / the index was in today's state. */
+function DailyMoves({ c }: { c: Cand }) {
+  const r = c.atr_reach;
+  if (!r) return c.atr_reach_note ? <div style={{ color: "var(--text-muted)", marginTop: 6 }}>{c.atr_reach_note}</div> : null;
+  const share = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(0)}%`);
+  const cell = { padding: "2px 12px 2px 0", fontVariantNumeric: "tabular-nums" as const };
+  const STATE: Record<string, string> = { up: "uptrend", down: "downtrend", mixed: "mixed" };
+  const rows: Array<[string, Shares | undefined]> = [["All days", r.all_days]];
+  if (r.sector?.state) rows.push([`Sector ${r.sector.etf ?? ""} in ${STATE[r.sector.state]} (as now)`, r.sector.same_state]);
+  if (r.index?.state) rows.push([`${r.index.symbol ?? "Index"} in ${STATE[r.index.state]} (as now)`, r.index.same_state]);
+  const range = (g: ReachGroup, name: string) => g && (
+    <div>
+      Median daily range when {name} is in an uptrend {g.daily_range_pct.up ?? "—"}%, mixed {g.daily_range_pct.mixed ?? "—"}%, downtrend {g.daily_range_pct.down ?? "—"}%.
+      {g.link && <> Follows {name}: correlation {g.link.corr.toFixed(2)}, moves {g.link.beta.toFixed(1)}% for each 1% ({g.link.sessions} sessions).</>}
+    </div>
+  );
+  return (
+    <div style={{ border: "1px solid var(--border)", borderRadius: 6, padding: "8px 10px", marginTop: 8 }}>
+      <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, color: "var(--text-muted)", marginBottom: 3 }}>
+        Distance in daily moves
+      </div>
+      <div>
+        The short strike is {r.distance_pct}% away, which is <b>{r.distance_atr} daily moves</b>: the average daily range is {r.atr_pct}% of the price
+        over the last 14 sessions (median over the past year {r.atr_median_1y_pct}%). {r.sessions} sessions to expiry.
+      </div>
+      <table style={{ borderCollapse: "collapse", marginTop: 4 }}>
+        <thead>
+          <tr style={{ color: "var(--text-muted)", textAlign: "left" }}>
+            <th style={{ ...cell, fontWeight: 400 }}>Past days counted</th>
+            <th style={{ ...cell, fontWeight: 400 }}>Traded through a strike this far</th>
+            <th style={{ ...cell, fontWeight: 400 }}>Closed beyond it at expiry</th>
+            <th style={{ ...cell, fontWeight: 400 }}>Separate windows</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([name, s]) => (
+            <tr key={name}>
+              <td style={cell}>{name}</td>
+              <td style={cell}>{share(s?.p_touch)}</td>
+              <td style={cell}>{share(s?.p_close_beyond)}</td>
+              <td style={cell}>{s?.n_independent ?? "—"}{s?.thin ? <span style={{ color: WARN }}> (too few to rely on)</span> : null}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ color: "var(--text-dim)", marginTop: 4 }}>
+        {range(r.sector, r.sector?.etf ?? "the sector fund")}
+        {range(r.index, r.index?.symbol ?? "the index")}
+      </div>
+      <div style={{ color: "var(--text-muted)", marginTop: 4 }}>
+        Daily bars {r.from} to {r.to}. Each past day uses its own daily range, so a calm day and a wild day are compared like for like. A fact, not a tested signal.
+      </div>
+    </div>
+  );
+}
+
 /** The expanded row: the trade in one sentence, why this pair, the checks, the evidence. */
 function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
   const usd = (v: number) => `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
@@ -268,6 +332,8 @@ function Detail({ c, top, budget }: { c: Cand; top: Cand; budget: number }) {
           {c.expiries_searched && ` Expiries searched: ${c.expiries_searched.map(day).join(", ")} — the only ones the capture stored.`}
         </div>
       )}
+
+      <DailyMoves c={c} />
 
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
         <div style={box}>
@@ -466,7 +532,7 @@ export function SpreadCandidatesCard() {
                     <td style={td}><TrendCell t={c.trend} /></td>
                     <td style={td}><TrendCell t={c.sector} name={c.sector?.etf} /></td>
                     <td style={td}>{c.short_strike}/{c.long_strike}{c.side ?? "P"} · {day(c.expiry)} ({c.dte}d)</td>
-                    <td style={td}>{c.side === "C" ? "+" : "−"}{c.short_distance_pct}% <span style={{ color: "var(--text-muted)" }}>of {c.spot}{behind && sess ? ` at the ${day(sess)} close` : ""}</span></td>
+                    <td style={td}>{c.side === "C" ? "+" : "−"}{c.short_distance_pct}%{c.atr_reach ? ` · ${c.atr_reach.distance_atr} daily moves` : ""} <span style={{ color: "var(--text-muted)" }}>of {c.spot}{behind && sess ? ` at the ${day(sess)} close` : ""}</span></td>
                     <td style={td}>${c.credit_mid.toFixed(2)} / ${c.credit_natural.toFixed(2)}</td>
                     <td style={td}>{pct(c.credit_share_of_width)}</td>
                     <td style={td}>{c.pop_implied != null ? pct(c.pop_implied) : "–"} / {c.pop_historical != null ? pct(c.pop_historical) : "–"}</td>
