@@ -2064,6 +2064,51 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "owner_history_v1",
+   "date": "2026-12-19",
+   "title": "The owner's own stock executions, 20 May to 18 Dec 2026, against the same names on other days",
+   "gatesFile": "strategies/OWNER_HISTORY_V1.md",
+   "gatesCommit": "8b7925af",
+   "resultFile": "strategies/OWNER_HISTORY_V1_RESULT.md",
+   "question": "Do the owner's own live stock trades show skill in choosing the day, measured against the same name bought on any other day in the period and held as long?",
+   "prediction": "Owner: our own live execution is real evidence of an edge.",
+   "headline": "Not shown. 84 trades in 24 names: 0.41 points worse than a random day in the same names (t -0.37), mean -4.62%, 55% winners. First half +4.10 points, second half -4.70. One name supplied 80% of the net loss.",
+   "verdict": "FAIL (1 of 5)",
+   "why": "August and September beat a random day by 2.7 and 5.0 points; October, half the sample, lost to it by 4.64 and one name decided the total. Winners outnumber losers but the losers were several times larger. Same-day trades are the nearest lead (16 trades, +1.21 points, t 1.85). Options: 80% of contracts closed for a gain, yet assigned stock cost more than all premium kept.",
+   "gates": [
+    {
+     "id": "O1",
+     "test": "at least 30 trades",
+     "result": "84",
+     "pass": true
+    },
+    {
+     "id": "O2",
+     "test": "mean excess above 0 with t at least 2.0",
+     "result": "-0.41 pts, t -0.37",
+     "pass": false
+    },
+    {
+     "id": "O3",
+     "test": "mean return above 0 after commissions, and total net profit above 0",
+     "result": "mean -4.62%, total below 0",
+     "pass": false
+    },
+    {
+     "id": "O4",
+     "test": "no single name more than 40% of total net profit",
+     "result": "total net profit not above 0",
+     "pass": false
+    },
+    {
+     "id": "O5",
+     "test": "mean excess above 0 in each half by entry date",
+     "result": "first +4.10 pts, second -4.70 pts",
+     "pass": false
+    }
+   ]
   }
  ]
 }
