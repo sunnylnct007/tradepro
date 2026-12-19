@@ -1,0 +1,187 @@
+"""Desk verdicts (DESK_VERDICT_V1). Every series and name here is made up."""
+from __future__ import annotations
+
+import json
+import pathlib
+from datetime import date, timedelta
+
+import pandas as pd
+import pytest
+
+from tradepro_strategies import desk_verdict as D
+
+AS_OF = "2026-12-18"
+CLEAR = {"trade": "BUY 10 AAA", "book_as_of": AS_OF, "checks": [
+    {"check": "earnings", "status": "CLEAR", "why": "no AAA earnings up to 2026-12-22"},
+    {"check": "group exposure", "status": "CLEAR", "why": "takes AAA from 0% to 5% of the account; your line is 30%"}]}
+
+
+def bars(closes, spread=0.5):
+    n = len(closes)
+    days = [(date(2026, 12, 18) - timedelta(days=n - 1 - i)).isoformat() for i in range(n)]
+    return [{"date": d, "high": c + spread, "low": c - spread, "close": c} for d, c in zip(days, closes)]
+
+
+def wave(n, start, drift, amp=4.0, period=16):
+    """A zig-zag with a drift per bar: gives clean swing highs and lows."""
+    out = []
+    for i in range(n):
+        ph = i % period
+        tri = ph if ph <= period // 2 else period - ph
+        out.append(start + drift * i + amp * tri / (period // 2))
+    return out
+
+
+def flat30(n=65):
+    return [{"t": f"t{i}", "high": 100.0 + (i % 7) * 0.01 * (1 if i % 2 else -1)} for i in range(n)]
+
+
+def run(closes, *, book=CLEAR, b30=None, news=(), as_of=AS_OF, **kw):
+    def _book(_close):
+        if isinstance(book, Exception):
+            raise book
+        return book
+
+    def _b30():
+        if isinstance(b30, Exception):
+            raise b30
+        return b30 if b30 is not None else flat30()
+
+    def _news():
+        if isinstance(news, Exception):
+            raise news
+        return list(news)
+    return D.verdict("aaa", bars(closes), as_of=as_of, book=_book, bars30=_b30, news=_news, news_since="2026-12-17", **kw)
+
+
+def pullback():
+    """Long rise, then a slide to just under the 50-day; still above the 200-day."""
+    c = [100 + 0.4 * i for i in range(250)]
+    return c + [c[-1] - 1.6 * (i + 1) for i in range(8)]
+
+
+def test_swings_need_bars_on_both_sides_and_take_the_first_of_a_tie():
+    v = [1, 2, 5, 2, 1, 2, 5, 5, 2, 1, 9]
+    assert D.swings(v, 2, high=True) == [(2, 5), (6, 5)]
+    assert D.swings([5, 4, 1, 4, 5], 2, high=False) == [(2, 1)]
+
+
+def test_step_1_a_daily_downtrend_is_no_and_shows_the_swing_points():
+    v = run(wave(260, 300, -0.5, amp=14.0))
+    assert v["verdict"] == D.NO and v["step"].startswith("1") and "highs" in v["reason"] and "→" in v["reason"]
+    assert v["level"] is None and v["label"] == "not proven"
+
+
+def test_step_2_a_stale_book_is_cannot_tell_and_a_stop_or_crowded_group_is_no():
+    c = pullback()
+    stale = {**CLEAR, "checks": [{"check": "book", "status": "CANNOT TELL", "why": "the live book is from 2026-12-15, older than the last close"}, *CLEAR["checks"]]}
+    assert run(c, book=stale)["verdict"] == D.UNKNOWN and "2026-12-15" in run(c, book=stale)["reason"]
+    assert run(c, book=D.Missing("the live book could not be read"))["verdict"] == D.UNKNOWN
+    crowd = {**CLEAR, "checks": [CLEAR["checks"][0], {"check": "group exposure", "status": "CAUTION", "why": "takes the AAA group from 28% to 33% of the account; your line is 30%"}]}
+    v = run(c, book=crowd)
+    assert v["verdict"] == D.NO and v["step"] == "2 book" and "33%" in v["reason"]
+    short = {**CLEAR, "checks": [{"check": "short", "status": "STOP", "why": "opens a short"}, *CLEAR["checks"]]}
+    assert run(c, book=short)["verdict"] == D.NO
+
+
+def test_step_3_earnings_close_is_no_and_an_unconfirmed_date_is_cannot_tell():
+    c = pullback()
+    e = lambda st, why: {**CLEAR, "checks": [{"check": "earnings", "status": st, "why": why}, CLEAR["checks"][1]]}  # noqa: E731
+    v = run(c, book=e("STOP", "AAA reports on 2026-12-21, within 2 sessions"))
+    assert v["verdict"] == D.NO and v["step"] == "3 earnings"
+    assert run(c, book=e("CANNOT TELL", "could not confirm AAA's earnings date"))["verdict"] == D.UNKNOWN
+    assert run(c, book={**CLEAR, "checks": [CLEAR["checks"][1]]})["verdict"] == D.UNKNOWN
+
+
+def test_step_4_three_falling_30_minute_highs_is_wait_with_a_trigger():
+    highs = [100.0] * 65
+    for i, p in ((10, 110.0), (25, 108.0), (40, 106.0)):
+        highs[i] = p
+    v = run(pullback(), b30=[{"t": f"t{i}", "high": h} for i, h in enumerate(highs)])
+    assert v["verdict"] == D.WAIT and v["level"] == 106.0 and "daily close above 106.00" in v["reason"] and D.logged(v)
+    assert run(pullback(), b30=D.Missing("3 of 5 sessions"))["verdict"] == D.UNKNOWN
+
+
+def test_step_5_a_material_headline_or_an_unscored_one_is_wait_and_old_news_is_ignored():
+    c = pullback()
+    item = {"title": "AAA cuts guidance", "published_at": "2026-12-18T14:00:00+00:00", "material": True, "error": None, "about": "AAA"}
+    v = run(c, news=[item])
+    assert v["verdict"] == D.WAIT and "cuts guidance" in v["reason"] and v["level"] is None and not D.logged(v)
+    assert run(c, news=[{**item, "published_at": "2026-12-10T14:00:00+00:00"}])["verdict"] == D.BUY
+    down = run(c, news=[{**item, "material": None, "error": "provider unavailable"}])
+    assert down["verdict"] == D.WAIT and "news not scored" in down["reason"]
+    assert "news not scored" in run(c, news=D.Missing("AAA headlines could not be read"))["reason"]
+
+
+def test_step_6_more_than_two_percent_above_the_50_day_is_wait():
+    v = run([100 + 0.4 * i for i in range(260)])
+    assert v["verdict"] == D.WAIT and v["step"] == "6 extended" and "above the 50-day" in v["reason"]
+
+
+def test_step_7_a_pullback_is_buy_with_level_stop_and_targets_and_missing_data_is_never_buy():
+    c = pullback()
+    v = run(c)
+    assert v["verdict"] == D.BUY and "uptrend pullback" in v["reason"]
+    assert v["level"] == round(c[-1], 2) and v["stop"] < v["close"] and v["stop_rule"].startswith("a daily close below")
+    assert v["targets"][0] == v["evidence"]["sma50"] and v["targets"][-1] <= round(c[-1] * 1.10, 2)
+    assert set(v) >= {"symbol", "verdict", "level", "stop", "targets", "reason", "as_of", "evidence"}
+    assert run(c[-150:])["verdict"] == D.UNKNOWN
+    late = run(c, as_of="2026-12-21")
+    assert late["verdict"] == D.UNKNOWN and "2026-12-21" in late["reason"]
+
+
+def test_step_7_neither_setup_is_wait_no_setup():
+    c = [100 + 0.4 * i for i in range(250)] + [200 - 0.3 * i for i in range(1, 5)] + [199.6, 199.9, 200.2, 200.4]
+    v = run(c)
+    assert v["step"] in ("7 no setup", "6 extended") and v["verdict"] == D.WAIT
+
+
+def test_only_buys_and_waits_with_a_trigger_are_logged_and_only_from_the_start_date():
+    buy = run(pullback())
+    rows = D.log_rows([{**buy, "as_of": "2026-12-21"}, {**buy, "as_of": "2026-12-18"},
+                       {**buy, "as_of": "2026-12-21", "verdict": D.NO}])
+    assert len(rows) == 1 and rows[0]["strategy"] == "desk_verdict" and rows[0]["signalDate"] == "2026-12-21"
+    assert json.loads(rows[0]["detail"])["verdict"] == D.BUY and rows[0]["spot"] == buy["close"]
+
+
+def test_grading_at_5_and_20_sessions_against_spy_and_the_stocks_own_average():
+    days = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2024-06-03", periods=700)]
+    stock = {d: 100.0 + 0.1 * i for i, d in enumerate(days)}
+    spy = {d: 400.0 for d in days}
+    on = days[650]
+    rec = [{"symbol": "AAA", "signalDate": on, "detail": json.dumps({"verdict": "BUY"})},
+           {"symbol": "AAA", "signalDate": days[695], "detail": json.dumps({"verdict": "BUY"})},
+           {"symbol": "AAA", "signalDate": on, "detail": json.dumps({"verdict": "WAIT"})}]
+    g = D.grade(rec, {"AAA": stock}, spy)
+    b5 = g["buy"]["sessions_5"]
+    want = (stock[days[655]] / stock[on] - 1) * 100
+    assert g["buy"]["logged"] == 2 and b5["graded"] == 1 and b5["mean_return_pct"] == round(want, 2)
+    assert b5["mean_vs_spy_pts"] == round(want, 2) and b5["mean_vs_own_average_pts"] < 0
+    assert g["wait_with_trigger"]["sessions_20"]["graded"] == 1
+    assert g["review"] == {"at": 30, "graded_buys": 1, "due": False, "note": g["review"]["note"]} and "1 of 30" in g["review"]["note"]
+
+
+def test_thirty_minute_bars_need_five_complete_sessions_ending_on_the_close():
+    idx = pd.DatetimeIndex([t for d in pd.bdate_range("2026-12-14", "2026-12-18")
+                            for t in pd.date_range(f"{d.date()} 09:30", f"{d.date()} 15:55", freq="5min", tz="America/New_York")]).tz_convert("UTC")
+    df = pd.DataFrame({"high": range(len(idx))}, index=idx)
+    out = D.thirty_minute(df, AS_OF)
+    assert len(out) == 65 and out[0]["t"] == "2026-12-14 09:30" and out[0]["high"] == 5.0
+    with pytest.raises(D.Missing):
+        D.thirty_minute(df[df.index < "2026-12-18"], AS_OF)
+    with pytest.raises(D.Missing):
+        D.thirty_minute(None, AS_OF)
+
+
+def test_the_tool_the_job_and_the_follow_up_exist_and_the_spec_is_committed():
+    import lambda_handler as H
+    from tradepro_strategies.mcp import tools as t
+    root = pathlib.Path(t.__file__).parents[1]
+    assert "desk_verdicts" in H.JOBS and callable(t.desk_verdicts)
+    assert '@instrumented("desk_verdicts")' in (root / "mcp" / "server.py").read_text()
+    from tradepro_strategies.cli import harvest_daily as HD
+    assert ("tradepro-desk-verdicts", "tradepro_strategies.cli.desk_verdicts") in [(n, m) for n, m, _ in HD.FOLLOW_UPS]
+    # not behind the Lambda candidate lists: that chain is near its 900 s ceiling
+    assert "desk_verdicts" not in (root / "cli" / "spread_candidates.py").read_text()
+    spec = (root.parent / "DESK_VERDICT_V1.md").read_text()
+    assert "not a tested edge" in spec and all(s in spec for s in D.TREND_LANE)

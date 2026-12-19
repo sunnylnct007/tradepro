@@ -42,6 +42,7 @@ import { DeskRightRail } from "../components/desk/DeskRightRail";
 import { SymbolDetailRail } from "../components/desk/SymbolDetailRail";
 import { HarvestView } from "../components/desk/HarvestView";
 import { OptionsDesk } from "../components/desk/OptionsDesk";
+import { DeskVerdictsCard } from "../components/desk/DeskVerdictsCard";
 import { SpreadCandidatesCard } from "../components/desk/SpreadCandidatesCard";
 import { StrangleDecisionsView } from "../components/desk/StrangleDecisionsView";
 import { OmsOrders } from "./OmsOrders";
@@ -262,6 +263,7 @@ export function Desk() {
               backwards — the owner read the latter in a chat message on
               1 Nov and had nowhere to see it for the week that followed. */}
           <ActionBoard />
+          <DeskVerdictsCard />
           <SpreadCandidatesCard />
           <CandidatesView onOpenSymbol={onSearchSelectSymbol} />
         </>

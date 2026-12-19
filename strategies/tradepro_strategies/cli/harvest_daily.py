@@ -61,6 +61,11 @@ FOLLOW_UPS = (
     # Every harvested name scored for the trade-fit panel + the sector-leaders
     # list (29 Nov 2026) — here because it needs the warm disk and no 900 s cap.
     ("tradepro-trade-fit-scan", "tradepro_strategies.cli.trade_fit_scan", ["--push"]),
+    # Desk verdicts (19 Dec 2026): one BUY / WAIT / NO per candidate. Here, not
+    # behind the Lambda candidate lists: that chain already uses 739 of its
+    # 900 s (18 Dec run). It reads the latest published core-candidates list
+    # and says on the artifact which close that list is from.
+    ("tradepro-desk-verdicts", "tradepro_strategies.cli.desk_verdicts", ["--push", "--budget-seconds", "600"]),
     # Names not yet in the one price convention (raw close + dividend factor)
     # are rewritten a few a night and recorded (9 Dec 2026): 93 of 220 were
     # never converted and nothing converted a new harvest member. Before the
