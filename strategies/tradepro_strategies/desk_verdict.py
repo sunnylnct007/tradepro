@@ -40,6 +40,94 @@ TARGET_CAP_PCT = 10.0
 MIN_DAILY = 200
 
 
+# ── the owner's candidate lists, kept in TradePro (19 Dec 2026) ─────────────
+# The owner keeps two watchlists in IBKR under his LIVE login. The desk logs
+# in as the paper user and cannot see them, and his ruling is that the less
+# the desk connects to the live login the better. So the lists are held here,
+# in settings-kv, and edited on the desk. The names are data, not code: this
+# repository is public and they are never written into it.
+LISTS_KEY = "desk_verdict_lists"
+SEMIS_FUNDS = ("SMH", "SOXX")
+SEMIS_GAUGE = "SMH"
+MAX_LIST_NAMES = 150
+
+
+def parse_lists(value) -> list[dict]:
+    """settings-kv value -> [{"name", "lane", "symbols"}]. Anything that is
+    not a list of plausible tickers is dropped, not guessed at."""
+    import re
+    raw = value.get("lists") if isinstance(value, dict) else value
+    out = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        syms = list(dict.fromkeys(str(x).strip().upper() for x in item.get("symbols") or []
+                                  if re.fullmatch(r"[A-Za-z][A-Za-z0-9.\-]{0,9}", str(x).strip())))
+        if syms:
+            out.append({"name": str(item.get("name") or "list")[:60], "lane": str(item.get("lane") or "Trend")[:20], "symbols": syms})
+    return out
+
+
+def read_lists(base: str, token: str | None) -> tuple[list[dict] | None, str | None]:
+    """(lists, note). None = could not be read; [] = nothing stored."""
+    import requests
+    try:
+        r = requests.get(f"{base.rstrip('/')}/api/settings-kv/{LISTS_KEY}", timeout=15,
+                         headers={"Authorization": f"Bearer {token}"} if token else {})
+        if r.status_code == 404:
+            return [], f"no candidate lists stored (settings {LISTS_KEY})"
+        r.raise_for_status()
+        v = r.json().get("value")
+        return parse_lists(json.loads(v) if isinstance(v, str) else v), None
+    except Exception as exc:  # noqa: BLE001
+        return None, f"the candidate lists could not be read ({str(exc)[:80]})"
+
+
+def stored_names() -> tuple[list[str], str]:
+    """(names, note) for the harvest: finds the API itself and never raises.
+    A read that failed says NOT READ, so the harvest can say its scope is short."""
+    try:
+        from .cli.push_to_api import load_credentials
+        base, token = load_credentials()
+        lists, note = read_lists(base, token)
+        if lists is None:
+            return [], f"NOT READ ({note})"
+        return list(candidates_from(lists)), note or "read"
+    except Exception as exc:  # noqa: BLE001
+        return [], f"NOT READ ({str(exc)[:80]})"
+
+
+def candidates_from(lists: list[dict]) -> dict[str, str]:
+    """symbol -> lane, in list order. A name on two lists carries both lanes.
+    Nothing of the owner's live book is read (amendment 1)."""
+    out: dict[str, list[str]] = {}
+    for li in lists:
+        for s in li["symbols"]:
+            out.setdefault(s, [])
+            if li["lane"] not in out[s]:
+                out[s].append(li["lane"])
+    return {s: " + ".join(v) for s, v in list(out.items())[:MAX_LIST_NAMES]}
+
+
+def semis_switch(own_trend: str | None, gauge: list[dict] | None) -> dict:
+    """The playbook's switch for a semiconductor or memory name (19 Dec 2026):
+    ON when the name's own daily chart makes higher highs and higher lows AND
+    the semiconductor fund makes higher highs. Half size while the fund is
+    below its 50-day. A fact beside the verdict; it decides no step."""
+    if not gauge or len(gauge) < WINDOW:
+        return {"on": None, "note": f"{SEMIS_GAUGE} bars not read: the switch cannot be told"}
+    sh = swings([float(b["high"]) for b in gauge[-WINDOW:]], DAILY_K, high=True)
+    closes = [float(b["close"]) for b in gauge]
+    if len(sh) < 2 or own_trend in (None, "Not enough swing points"):
+        return {"on": None, "note": "not enough swing points to tell"}
+    fund_up, own_up = sh[-1][1] > sh[-2][1], own_trend == "Up"
+    below50 = closes[-1] < sum(closes[-50:]) / 50
+    return {"on": own_up and fund_up, "size": "half" if below50 else "full",
+            "note": f"{'ON' if own_up and fund_up else 'OFF'}: own chart {'makes' if own_up else 'does not make'} higher highs and lows; "
+                    f"{SEMIS_GAUGE} highs {_n(sh[-2][1])} → {_n(sh[-1][1])}; {SEMIS_GAUGE} is {'below' if below50 else 'above'} its 50-day"
+                    f"{' (half size)' if below50 else ''}"}
+
+
 class Missing(Exception):
     """A step's input could not be read. The message names the item."""
 
@@ -364,11 +452,18 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
     root = base.rstrip("/")
     start = clock()
 
-    source = {"core_candidates": None, "trend_lane": len(TREND_LANE)}
+    stored, lists_note = read_lists(root, token)
     if symbols:
-        names = [s.upper() for s in symbols]
-        source = {"asked_for": names}
+        on_lists = candidates_from(stored or [])
+        lane_of = {x.upper(): on_lists.get(x.upper(), "Asked for") for x in symbols}
+        source = {"asked_for": list(lane_of)}
+    elif stored:
+        lane_of = candidates_from(stored)
+        source = {"lists": [{"name": li["name"], "lane": li["lane"], "names": len(li["symbols"])} for li in stored],
+                  "held": "in TradePro settings, edited on the desk; not read from IBKR", "outliers": "not built"}
     else:
+        # the list as it was before the owner's lists were stored
+        source = {"core_candidates": None, "trend_lane": len(TREND_LANE), "lists_note": lists_note}
         core = []
         try:
             a = (requests.get(f"{root}/api/today-setups/core_candidates/latest", headers=hdr, timeout=30).json() or {}).get("artifact") or {}
@@ -376,7 +471,8 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
             source["core_candidates"], source["core_candidates_as_of"] = len(core), a.get("bars_as_of")
         except Exception as exc:  # noqa: BLE001 — said on the artifact; the trend lane is still judged
             source["core_candidates_note"] = f"core candidates not read ({str(exc)[:80]})"
-        names = list(dict.fromkeys([*core, *TREND_LANE]))
+        lane_of = {**{c: "Core candidates" for c in core}, **{t: "Trend" for t in TREND_LANE}}
+    names = list(lane_of)
 
     def daily(sym, days=420):
         df = loader(sym, "1d", days)
@@ -402,6 +498,7 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
     except Exception:  # noqa: BLE001 — the stated default (2 sessions) stands
         pass
 
+    smh = daily(SEMIS_GAUGE)
     urows = _rows()["symbols"]
     closes_cache: dict[str, list[float] | None] = {}
 
@@ -438,12 +535,9 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         except Exception:  # noqa: BLE001 — shown on the row as NOT READ
             return None
 
-    lane_of = {s: "Trend" for s in TREND_LANE}
-
     def extras(sym, fund):
         """The verify columns that need a read. Each failure is named on the row."""
-        out = {"lane": lane_of.get(sym, "Asked for" if symbols else "Core candidates"),
-               "sector_fund": fund, "fund_move_5d_pct": _change(fund_closes(fund), 5) if fund else None,
+        out = {"lane": lane_of.get(sym, "Asked for"), "sector_fund": fund, "fund_move_5d_pct": _change(fund_closes(fund), 5) if fund else None,
                "earnings": earnings_dates(earnings_rows(sym), as_of or today.isoformat())}
         try:
             rd = headlines(sym)
@@ -488,6 +582,8 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         v["sector_fund"] = fund
         try:
             v["verify"] = {**(v.get("verify") or {}), **extras(sym, fund)}
+            if fund in SEMIS_FUNDS and v["verify"].get("trend"):
+                v["verify"]["semis_switch"] = semis_switch(v["verify"].get("trend"), smh)
         except Exception as exc:  # noqa: BLE001 — the verdict stands; the columns say they were not read
             v["verify"] = {**(v.get("verify") or {}), "note": f"verify columns not read: {type(exc).__name__}: {str(exc)[:80]}"}
         v["evidence"]["sector"] = {

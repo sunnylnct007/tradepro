@@ -346,6 +346,23 @@ def harvest_symbols(store_dir: "str | os.PathLike | None" = None) -> list[str]:
         if ok:
             out.setdefault(sym.upper(), None)
 
+    # THE DESK VERDICT LISTS (19 Dec 2026) — the same fault, headed off this
+    # time. The owner's candidate lists are held in settings-kv and judged
+    # nightly; 13 of their 58 names had the harvest switch off on the day they
+    # were stored, and a name without current bars can only answer CANNOT TELL.
+    try:
+        from .desk_verdict import stored_names
+        dv, dv_note = stored_names()
+    except Exception as exc:  # noqa: BLE001 — the harvest must still run on the committed universe
+        dv, dv_note = [], f"NOT READ ({str(exc)[:80]})"
+    if "NOT READ" in dv_note:
+        import sys
+        print(f"harvest_symbols: desk verdict lists incomplete — {dv_note}", file=sys.stderr)
+    for sym in dv:
+        ok, _ = _instrument_ok(sym)
+        if ok:
+            out.setdefault(sym.upper(), None)
+
     # MARKET AND SECTOR GAUGES (16 Nov 2026). Owner, on a tech sell-off with
     # AMD still in the rotation: "can u also harvest SMH and monitor that".
     # The rotation board shows these beside the holdings; they are watched,

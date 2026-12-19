@@ -65,7 +65,7 @@ FOLLOW_UPS = (
     # behind the Lambda candidate lists: that chain already uses 739 of its
     # 900 s (18 Dec run). It reads the latest published core-candidates list
     # and says on the artifact which close that list is from.
-    ("tradepro-desk-verdicts", "tradepro_strategies.cli.desk_verdicts", ["--push", "--budget-seconds", "600"]),
+    ("tradepro-desk-verdicts", "tradepro_strategies.cli.desk_verdicts", ["--push", "--budget-seconds", "1200"]),
     # Names not yet in the one price convention (raw close + dividend factor)
     # are rewritten a few a night and recorded (9 Dec 2026): 93 of 220 were
     # never converted and nothing converted a new harvest member. Before the

@@ -14,9 +14,33 @@ level, a stop, a target and a one-line reason.
 
 ## Candidates
 
-The names on the nightly `core_candidates` list, plus the trend-lane names of
-SWING_PLAYBOOK_V1: AAPL, XOM, PG, ACN, MSFT, JNJ, KO, WMT, COST, JPM, CVX, HD,
-V, MA, MRK.
+From 19 Dec 2026 (evening): the owner's two candidate lists.
+
+- The lists are **held in TradePro**, in settings under `desk_verdict_lists`,
+  and edited on the desk (Candidates, "Edit lists"). They were copied once
+  from the owner's IBKR watchlists "TradePro-Screen" (lane Trend) and "HiVol
+  Swing Universe" (lane HiVol). The desk does not read IBKR for them: the
+  watchlists sit under the owner's live login, the desk logs in as the paper
+  user and sees only "Favorites", and the owner's ruling is "recreate the
+  list in tradepro. less we connect to prod better it is". The names are data
+  and are not written in this public repository.
+- A name added on the desk is harvested and judged from the next nightly run
+  (`universe.harvest_symbols` reads the same setting).
+- The owner's open positions are **not** added: the list does not read the
+  live book (amendment 1).
+- When no lists are stored, the list is what it was before: the nightly
+  `core_candidates` names plus the trend-lane names of SWING_PLAYBOOK_V1
+  (AAPL, XOM, PG, ACN, MSFT, JNJ, KO, WMT, COST, JPM, CVX, HD, V, MA, MRK).
+- **Outliers list: not built.**
+
+### Semis switch (a fact on the row, not a step)
+
+For a name whose sector fund is SMH or SOXX, the row shows the playbook's
+switch: **ON** when the name's own trend label is Up (higher highs and higher
+lows) and SMH's latest daily swing high is above the one before; otherwise
+OFF. **Half size** while SMH closes below its 50-day average. The builder's
+reading: the owner listed the switch under what to build on, not among the
+verdict steps, so it is shown beside the verdict and changes none.
 
 ## Inputs
 
@@ -79,7 +103,7 @@ of them changes a verdict.
 
 | Column | What it holds |
 |---|---|
-| Lane | Trend (the playbook's trend-lane names), Core candidates, or Asked for |
+| Lane | the lane of the list the name is on (Trend, HiVol, or both), or Asked for; with the semis switch where it applies |
 | Last 2 daily swing highs, last 2 daily swing lows | the same swing points the steps use (63 sessions, 3 bars each side) |
 | Trend | Up when the last swing high and the last swing low are both above the ones before; Down when both are below; otherwise Mixed |
 | Close vs 50-day and 200-day | per cent |
@@ -88,15 +112,12 @@ of them changes a verdict.
 | Stop | the row's stop when it has one; otherwise the latest daily swing low below the close, shown as a reference |
 | Earnings | last and next report from the central earnings store. "EARNINGS NOT HELD" when the store has no report for the name; "NOT READ" when the store could not be reached. When the store has no upcoming date, the next date is 13 weeks after the last report and is marked as an estimate |
 | News | number of headlines since the previous session's date and the newest one with its link. The read stops at 25 headlines, shown as "25+". A failed read says "NEWS NOT READ", never 0 |
-| Already held | shares and short options on the name in the live book, with the book's date |
 
 The desk has an **Export CSV** button with every column, and
 `desk_verdicts` returns the same `verify` block on each row.
 
-Not built yet from the owner's revised spec of the same day: candidates from
-the owner's IBKR watchlists ("HiVol Swing Universe", "TradePro-Screen"), his
-open positions and an outliers list; the Semis lane and its switch on SMH.
-Until then the candidate source is unchanged.
+Not built yet from the owner's revised spec of the same day: the outliers list.
+The "Already held" column was removed with amendment 1.
 
 ## Forward record
 
