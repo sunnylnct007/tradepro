@@ -2797,3 +2797,12 @@ Branch `feat/swing-playbook-paper`. PR #636 (the evening's work) is merged.
 - **Shadow books did not publish on 17 and 18 Dec, so relative drop bought nothing on 18 Dec.** `relative_drop.open[].sessions_held` was a numpy int once the book had open trades; the publish raised `TypeError` and the step died without a record (it writes no run_log row). Fixed: the value is a plain int, and `shadow_books.build()` now passes every book through JSON, so a value that cannot be published fails that one book by name. A crashed follow-up step was only in the Fargate log; the nightly job now writes one `harvest-daily` run_log row naming any failed step.
 
 
+
+## 2026-12-20 (Sun) — owner's own executions tested; Flex token replaced
+
+- **OWNER_HISTORY_V1: FAIL, 1 of 5** (`strategies/OWNER_HISTORY_V1_RESULT.md`; gates 8b7925af). 84 live stock trades, 20 May–18 Dec, 24 names, from a broker trade report the owner supplied. Against the same name bought on any other day and held as long: −0.41 points (t −0.37). Mean −4.62%, 55% winners; first half +4.10 points, second half −4.70. Aug–Sep beat a random day (t 2.8, 3.6); October, half the sample, lost to it (t −2.8). One name supplied 80% of the net loss. Nearest lead: 16 same-day trades, +1.21 points, t 1.85. Options: 80% of closed contracts made cash, but assigned stock cost more than all premium kept.
+- **The report and per-trade detail are PRIVATE**: `~/.cache/tradepro/owner_history/` on the Mac, never in the repo. The committed JSON and result carry counts and percentages only. Do not add names, strikes or amounts to them.
+- **`/api/marketdata/candles` excludes its `to` day.** Ask for the day after the last session wanted. (Cost a wrong first run: open positions went unpriced.)
+- **The broker's realised figure on an assigned sale includes the option premium.** Cross-check lot matching on exchange closes only.
+- **Flex token replaced by the owner 19 Dec 12:13 UTC** in `tradepro/ibkr-flex`. The API reads that secret once at start-up, so it kept sending the old token (now error 1015, invalid) until its next restart. The nightly Python read takes the secret fresh each run. Still one read at a time: refused reads count toward the lockout.
+- AWS SSO for `infoccit-admin` was renewed 19 Dec.

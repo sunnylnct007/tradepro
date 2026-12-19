@@ -1,0 +1,288 @@
+{
+ "study": "owner_history_v1",
+ "window": [
+  "2026-05-20",
+  "2026-12-18"
+ ],
+ "passed": 1,
+ "of": 5,
+ "gates": [
+  {
+   "id": "O1",
+   "test": "at least 30 trades",
+   "result": "84",
+   "pass": true
+  },
+  {
+   "id": "O2",
+   "test": "mean excess above 0 with t at least 2.0",
+   "result": "-0.41 pts, t -0.37",
+   "pass": false
+  },
+  {
+   "id": "O3",
+   "test": "mean return above 0 after commissions, and total net profit above 0",
+   "result": "mean -4.62%, total below 0",
+   "pass": false
+  },
+  {
+   "id": "O4",
+   "test": "no single name more than 40% of total net profit",
+   "result": "total net profit not above 0",
+   "pass": false
+  },
+  {
+   "id": "O5",
+   "test": "mean excess above 0 in each half by entry date",
+   "result": "first +4.10 pts, second -4.70 pts",
+   "pass": false
+  }
+ ],
+ "graded": {
+  "trades": 84,
+  "mean_return_pct": -4.62,
+  "median_return_pct": 0.82,
+  "won_pct": 55,
+  "return_on_all_money_put_in_pct": -6.74,
+  "with_a_comparison": 82,
+  "mean_excess_pts": -0.41,
+  "t": -0.37
+ },
+ "cross_check": {
+  "matched_vs_broker_realised_difference_pct": 0.0,
+  "closes_without_an_entry_in_the_report": 0
+ },
+ "reported": {
+  "long": {
+   "trades": 67,
+   "mean_return_pct": -5.88,
+   "median_return_pct": 0.33,
+   "won_pct": 52,
+   "return_on_all_money_put_in_pct": -7.81,
+   "with_a_comparison": 65,
+   "mean_excess_pts": -0.64,
+   "t": -0.46
+  },
+  "short": {
+   "trades": 17,
+   "mean_return_pct": 0.34,
+   "median_return_pct": 0.85,
+   "won_pct": 65,
+   "return_on_all_money_put_in_pct": 0.08,
+   "with_a_comparison": 17,
+   "mean_excess_pts": 0.48,
+   "t": 0.79
+  },
+  "same_day": {
+   "trades": 16,
+   "mean_return_pct": 1.22,
+   "median_return_pct": 1.17,
+   "won_pct": 69,
+   "return_on_all_money_put_in_pct": 0.96,
+   "with_a_comparison": 16,
+   "mean_excess_pts": 1.21,
+   "t": 1.85
+  },
+  "overnight_or_longer": {
+   "trades": 66,
+   "mean_return_pct": -5.89,
+   "median_return_pct": 0.32,
+   "won_pct": 52,
+   "return_on_all_money_put_in_pct": -8.21,
+   "with_a_comparison": 66,
+   "mean_excess_pts": -0.8,
+   "t": -0.59
+  },
+  "still_partly_open_marked_at_the_last_close": {
+   "trades": 9,
+   "mean_return_pct": -24.95,
+   "median_return_pct": -17.64,
+   "won_pct": 22,
+   "return_on_all_money_put_in_pct": -20.91,
+   "with_a_comparison": 9,
+   "mean_excess_pts": -6.68,
+   "t": -1.46
+  },
+  "fully_closed": {
+   "trades": 75,
+   "mean_return_pct": -2.18,
+   "median_return_pct": 0.97,
+   "won_pct": 59,
+   "return_on_all_money_put_in_pct": -3.93,
+   "with_a_comparison": 73,
+   "mean_excess_pts": 0.37,
+   "t": 0.34
+  },
+  "long_entry_below_previous_close": {
+   "trades": 57,
+   "mean_return_pct": -5.8,
+   "median_return_pct": 0.31,
+   "won_pct": 51,
+   "return_on_all_money_put_in_pct": -7.19,
+   "with_a_comparison": 57,
+   "mean_excess_pts": -0.64,
+   "t": -0.43
+  },
+  "long_entry_above_previous_close": {
+   "trades": 8,
+   "mean_return_pct": -5.6,
+   "median_return_pct": 1.59,
+   "won_pct": 62,
+   "return_on_all_money_put_in_pct": -10.74,
+   "with_a_comparison": 8,
+   "mean_excess_pts": -0.67,
+   "t": -0.15
+  },
+  "spy_above_200d": {
+   "trades": 77,
+   "mean_return_pct": -5.34,
+   "median_return_pct": 0.85,
+   "won_pct": 56,
+   "return_on_all_money_put_in_pct": -7.55,
+   "with_a_comparison": 75,
+   "mean_excess_pts": -0.73,
+   "t": -0.65
+  },
+  "spy_below_200d": {
+   "trades": 7,
+   "mean_return_pct": 3.29,
+   "median_return_pct": -1.48,
+   "won_pct": 43,
+   "return_on_all_money_put_in_pct": 0.95,
+   "with_a_comparison": 7,
+   "mean_excess_pts": 3.08,
+   "t": 0.65
+  },
+  "by_month": {
+   "2026-05": {
+    "trades": 2,
+    "mean_return_pct": -9.38,
+    "median_return_pct": -9.38,
+    "won_pct": 50,
+    "return_on_all_money_put_in_pct": 1.14,
+    "with_a_comparison": 0,
+    "mean_excess_pts": null,
+    "t": null
+   },
+   "2026-06": {
+    "trades": 2,
+    "mean_return_pct": -27.36,
+    "median_return_pct": -27.36,
+    "won_pct": 50,
+    "return_on_all_money_put_in_pct": -33.37,
+    "with_a_comparison": 2,
+    "mean_excess_pts": 9.46,
+    "t": null
+   },
+   "2026-08": {
+    "trades": 12,
+    "mean_return_pct": 1.94,
+    "median_return_pct": 3.41,
+    "won_pct": 75,
+    "return_on_all_money_put_in_pct": -1.33,
+    "with_a_comparison": 12,
+    "mean_excess_pts": 2.66,
+    "t": 2.78
+   },
+   "2026-09": {
+    "trades": 18,
+    "mean_return_pct": 3.22,
+    "median_return_pct": 2.47,
+    "won_pct": 78,
+    "return_on_all_money_put_in_pct": 3.08,
+    "with_a_comparison": 18,
+    "mean_excess_pts": 4.97,
+    "t": 3.62
+   },
+   "2026-10": {
+    "trades": 42,
+    "mean_return_pct": -9.96,
+    "median_return_pct": -4.24,
+    "won_pct": 43,
+    "return_on_all_money_put_in_pct": -13.3,
+    "with_a_comparison": 42,
+    "mean_excess_pts": -4.64,
+    "t": -2.8
+   },
+   "2026-11": {
+    "trades": 3,
+    "mean_return_pct": 8.93,
+    "median_return_pct": -0.58,
+    "won_pct": 33,
+    "return_on_all_money_put_in_pct": -0.32,
+    "with_a_comparison": 3,
+    "mean_excess_pts": 8.97,
+    "t": 0.86
+   },
+   "2026-12": {
+    "trades": 5,
+    "mean_return_pct": -0.87,
+    "median_return_pct": -1.48,
+    "won_pct": 40,
+    "return_on_all_money_put_in_pct": 1.45,
+    "with_a_comparison": 5,
+    "mean_excess_pts": -1.16,
+    "t": -0.52
+   }
+  },
+  "names_traded": 24,
+  "three_most_traded_names": {
+   "share_of_trades_pct": 61,
+   "block": {
+    "trades": 51,
+    "mean_return_pct": -5.75,
+    "median_return_pct": 0.66,
+    "won_pct": 55,
+    "return_on_all_money_put_in_pct": -8.07,
+    "with_a_comparison": 51,
+    "mean_excess_pts": -2.22,
+    "t": -1.53
+   },
+   "everything_else": {
+    "trades": 33,
+    "mean_return_pct": -2.88,
+    "median_return_pct": 0.85,
+    "won_pct": 55,
+    "return_on_all_money_put_in_pct": -3.46,
+    "with_a_comparison": 31,
+    "mean_excess_pts": 2.57,
+    "t": 1.65
+   }
+  },
+  "spy_over_the_same_spans_long_trades_mean_pct": -1.58,
+  "entry_fill_vs_that_sessions_close_bp": {
+   "n": 82,
+   "mean": -50.2,
+   "median": -26.8
+  },
+  "stock_delivered_by_assignment_entered_on_an_exchange": {
+   "trades": 3,
+   "mean_return_pct": 8.92,
+   "median_return_pct": 11.15,
+   "won_pct": 100,
+   "return_on_all_money_put_in_pct": 7.6,
+   "with_a_comparison": 3,
+   "mean_excess_pts": 3.34,
+   "t": 0.78
+  },
+  "assigned_stock": {
+   "positions": 3,
+   "mean_return_from_the_strike_pct": -27.85,
+   "mean_return_from_the_assignment_days_close_pct": 12.23
+  },
+  "options": {
+   "contracts_closed": 108,
+   "opened_by_selling": 98,
+   "opened_by_buying": 10,
+   "contracts_still_open_not_measured": 35,
+   "closed_for_a_cash_gain_pct": 80,
+   "assigned": 6,
+   "expired_worthless": 4,
+   "net_option_cash_as_share_of_premium_sold_pct": 13.4,
+   "same_with_assigned_stock_marked_at_that_days_close_pct": -3.7,
+   "note": "per contract, legs of a spread counted separately; assigned stock marked at the assignment day's close"
+  },
+  "names_without_stored_bars": 2
+ },
+ "as_of_utc": "2026-12-19T12:12:21+00:00"
+}
