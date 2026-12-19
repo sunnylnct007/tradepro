@@ -4,6 +4,8 @@ Version 1.0 · 19 Dec 2026 · Owner request: "we need the correlation of index
 and sector to the stock, along with VWAP, ORB, RSI — all the different
 technicals".
 Status: test only. Committed before any model is fitted.
+Revised the same day, before any model was fitted: the "Overseas" feature
+group was added by the owner's revised handover.
 
 ## 0. Why this is different from what is already on the register
 
@@ -41,6 +43,7 @@ instead of at the close.
 | Sector fund (`GICS_SECTOR_ETF`) | close vs 50/200-day; 10-day return; RSI(14); relative strength vs SPY (20-day); share of members meeting E-DIP that day (breadth) |
 | Stock | RSI(2), RSI(14); distance to 20/50/200-day in ATR units; 20-day σ; ATR%; 5-day and 20-day return; gap at open; volume ÷ 20-day average; days since and to earnings; relative strength vs sector (20-day); 60-day correlation and beta to sector fund and to SPY |
 | Correlation context | stock-to-sector 60-day correlation; sector-to-SPY 60-day correlation; whether the stock's dip is with its sector (sector 5-day return ≤ −2%) or alone |
+| Overseas (semis/memory names) | same-day Asian semis basket return (closes ~06:30 UTC, before the US open); its 5-day return; SK Hynix / Samsung / TSMC / Tokyo Electron / Advantest individual moves; ASML (Europe, open during the US pre-market) |
 | Intraday (stage 2 only) | opening range (first 15 and 30 min) break up/down; price vs session VWAP at 10:00, 10:30, 11:00; stock vs sector-fund VWAP alignment; QQQ vs its VWAP; first-hour relative volume |
 
 No fundamentals in V1 (FUNDAMENTAL_RANKS_V1: none of nine passed). No news

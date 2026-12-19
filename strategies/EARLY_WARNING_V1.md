@@ -2,6 +2,8 @@
 
 Version 1.0 · 19 Dec 2026 · Owner request.
 Status: test only. Committed before any number is computed.
+Revised the same day, before any number was computed: the "Overseas lead
+(Asia)" alarm was added by the owner's revised handover.
 
 ## 0. Why
 
@@ -74,6 +76,7 @@ examples:
 | Forward pricing — futures | NQ (or ES) overnight move ≤ −1% on ≥ 2 of the last 5 sessions (overnight = 16:00 → 09:30 ET; from futures bars if held, else QQQ/SPY open vs prior close as the proxy, labelled) |
 | Forward pricing — VIX futures curve | front-month VIX future above the second month (backwardation) on 2 consecutive closes (CBOE settlement history; if not held, VIX > VIX3M as the proxy, labelled) |
 | Forward pricing — option skew | SPY (and XLK where quotes exist) 25-delta put IV minus at-the-money IV rises ≥ 3 vol points in 10 sessions (DoltHub chains, 2019 → only: graded on that window, reported separately) |
+| Overseas lead (Asia) | for SMH/memory names: SK Hynix and Samsung (KRX) both down ≥ 3% on ≥ 2 of the last 5 sessions, or the KRX/TWSE/TSE semis basket (ASIA_LEAD_V1) 5-day return ≤ −6%, while SMH is still within 5% of its high |
 | Forward pricing — sector implied vol | sector fund 30-day implied vol (or, where no chain, its options-implied proxy) jumps ≥ 30% relative in 10 sessions while the fund is still within 5% of its high (the options market pricing risk before price moves) |
 | Combination (pre-named) | trend (close < 50-day) and breadth (< 50% above 50-day) and relative strength (≤ −5 vs SPY), same day |
 
