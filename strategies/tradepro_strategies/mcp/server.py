@@ -536,6 +536,15 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_intraday_setups())
 
     @mcp.tool()
+    @instrumented("get_sector_washout_candidates")
+    def get_sector_washout_candidates() -> str:
+        """Sector-washout PAPER forward test: market gate, each sector fund's
+        trigger conditions, today's triggers and names, open/closed paper
+        baskets and the record against the fixed bars. "market gate off" when
+        SPY is not above its 200-day average. A list; no orders."""
+        return _json(t.get_sector_washout_candidates())
+
+    @mcp.tool()
     @instrumented("get_relative_drop_orders")
     def get_relative_drop_orders() -> str:
         """Relative-drop PAPER orders (IBKR paper only, $2,000 a trade, at most

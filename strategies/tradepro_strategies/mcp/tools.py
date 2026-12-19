@@ -4758,9 +4758,21 @@ def simulate_signals(strategy: str = "all", days: int | None = None) -> dict:
     """
     from .. import signal_replay as R
     token = os.environ.get("TRADEPRO_API_TOKEN")
-    names = sorted(R.STRATEGY_MODULES) if strategy in ("", "all") else [strategy]
+    names = [*sorted(R.STRATEGY_MODULES), "sector_washout"] if strategy in ("", "all") else [strategy]
     out = []
     for n in names:
+        if n == "sector_washout":
+            # Baskets, cool-down and excess are the feed's own grading, recomputed
+            # nightly from the candidate log; the generic replay takes a name once
+            # only and has no baskets (SECTOR_WASHOUT_FORWARD_V1 §8 note 9).
+            w = get_sector_washout_candidates()
+            out.append({"strategy": n, "error": w.get("error")} if not w.get("ok") else
+                       {"strategy": n, "signal_bar": w.get("signal_bar"), "stale": w.get("stale"),
+                        "record": w.get("record"), "open_baskets": w.get("open_baskets"),
+                        "closed_baskets": w.get("closed_baskets"),
+                        "graded_by": "the feed, from get_candidate_log('sector_washout') and current bars; "
+                                     "entry = official close of the trigger date, 0.05% a side"})
+            continue
         try:
             out.append(R.run(n, _api_base(), token, days=days))
         except Exception as exc:  # noqa: BLE001
@@ -4794,6 +4806,7 @@ def get_strategy_rules(strategy: str | None = None) -> dict:
     from ..signals import momentum_pullback as mom
     from ..momentum_rotation import Params as _RotParams
     from .. import relative_drop as _rd
+    from ..signals import sector_washout as _sw
     from ..paper.strategies import momentum_rotation as prot
     from ..paper.strategies.relative_drop import RelativeDropStrategy as _rdp
     rot = _RotParams()
@@ -4901,6 +4914,23 @@ def get_strategy_rules(strategy: str | None = None) -> dict:
             "not_in_the_rule": ["NO STOP and NO TARGET, as studied"],
             "gates_file": "RELATIVE_DROP_BOOK_V1.md",
             "paper": "relative_drop_ibkr on IBKR paper, every 15 minutes in the US session; record: get_relative_drop_orders",
+        },
+        "sector_washout": {
+            "also_known_as": "Sector washout — paper forward test (I2/sw/a1.b2.c3.d3 of SECTOR_WASHOUT_V1, frozen)",
+            "direction": "long only; paper list, no orders",
+            "entry": [
+                f"sector fund close below its {_sw.FUND_MA}-day average and its {_sw.DROP_WINDOW}-session return <= {100*_sw.FUND_DROP:.0f}%",
+                f">= {_sw.MIN_BREADTH} S&P members of the sector meet the live swing dip that day (and >= {_sw.MIN_PRICED} are priced)",
+                f"SPY close above its {_sw.MARKET_MA}-day average; no open paper basket in the sector",
+                f"buy the dipping members, up to {_sw.MAX_NAMES}, largest {_sw.DV_WINDOW}-session median dollar volume first, equal weight, at the close",
+            ],
+            "exit": [f"each name by the live swing exit: close >= 20-day mean, or close <= entry x {1-_sw.SW.STOP_PCT:.2f}, or {_sw.SW.MAX_HOLD} sessions"],
+            "constants": {"funds": list(_sw.FUNDS), "fund_ma": _sw.FUND_MA, "drop_window": _sw.DROP_WINDOW, "fund_drop": _sw.FUND_DROP,
+                          "min_breadth": _sw.MIN_BREADTH, "min_priced": _sw.MIN_PRICED, "max_names": _sw.MAX_NAMES,
+                          "cost_per_side": _sw.COST, "smh_names": sorted(_sw.SMH_NAMES)},
+            "not_in_the_rule": ["no options variant", "the three shadow variants are logged only"],
+            "gates_file": "SECTOR_WASHOUT_FORWARD_V1.md",
+            "paper": "nightly list after the close; record: get_sector_washout_candidates, get_candidate_log('sector_washout')",
         },
         "momentum_pullback": {
             "also_known_as": "Momentum",
@@ -6239,6 +6269,24 @@ def get_relative_drop_orders() -> dict:
     if not art:
         return _err("get_relative_drop_orders", "never published — this is NOT an empty book")
     return {"_source": "live://today-setups/relative-drop-orders", "fetched_at": _now_iso(), "ok": True, **art}
+
+
+def get_sector_washout_candidates() -> dict:
+    """The sector-washout PAPER forward test (SECTOR_WASHOUT_FORWARD_V1): the
+    market gate, every sector fund's trigger conditions on the last settled
+    session, today's triggers and the names to buy on paper, open and closed
+    paper baskets, and the record against the spec's fixed bars. When SPY is
+    not above its 200-day average the headline says "market gate off" and
+    there are no candidates. A list; no orders."""
+    try:
+        d = _get("/api/today-setups/sector_washout/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_sector_washout_candidates", str(e))
+    art = d.get("artifact") or {}
+    if not art:
+        return _err("get_sector_washout_candidates", "never published — this is NOT 'no triggers'")
+    return {"_source": "api://today-setups/sector_washout/latest", "fetched_at": _now_iso(), "ok": True,
+            **_freshness(d), **art}
 
 
 def get_market_movers(limit: int = 25) -> dict:

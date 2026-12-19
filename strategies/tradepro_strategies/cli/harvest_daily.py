@@ -49,6 +49,9 @@ SYMBOLS = "<symbols>"
 
 FOLLOW_UPS = (
     ("tradepro-harvest-scope", "tradepro_strategies.cli.harvest_scope", ["--symbols", SYMBOLS, "--push"]),
+    # The sector-washout paper feed (19 Dec 2026): before the evaluation, whose
+    # mail carries its line. It rebuilds the S&P member bars file it reads.
+    ("tradepro-sector-washout", "tradepro_strategies.cli.sector_washout", ["--push"]),
     ("tradepro-daily-evaluation", "tradepro_strategies.cli.daily_evaluation", ["--push", "--email"]),
     ("tradepro-shadow-books", "tradepro_strategies.cli.shadow_books", ["--push"]),
     ("tradepro-sector-stress", "tradepro_strategies.cli.sector_stress", ["--push"]),
