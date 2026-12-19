@@ -31,6 +31,8 @@ type Row = {
     news?: { scored: boolean; why?: string; since?: string };
     sector?: Record<string, number | string | null>;
     stop_note?: string | null;
+    /** (target − close) ÷ (close − stop) for each target; a fact, decides nothing. */
+    reward_to_risk?: number[] | null;
   };
 };
 type Verify = {
@@ -48,7 +50,7 @@ type Block = { logged: number; sessions_5: Horizon; sessions_20: Horizon };
 type Art = {
   as_of_utc: string; bars_as_of: string | null; headline: string; label: string; rows: Row[];
   counts: Record<string, number>; not_reached?: string[];
-  forward_record?: { starts: string; note?: string; buy?: Block; wait_with_trigger?: Block; review?: { note: string } };
+  forward_record?: { starts: string; note?: string; buy?: Block; wait_with_trigger?: Block; no?: Block; no_daily_downtrend?: Block; review?: { note: string } };
   paper_lane?: PaperBook;
 };
 type PaperTrade = { symbol: string; entry_date: string; entry_price: number; stop_close_at_or_below: number; target: number;
@@ -63,7 +65,7 @@ function PaperBookNote({ b }: { b: PaperBook }) {
   return (
     <div style={{ fontSize: 12, marginTop: 6, lineHeight: 1.55, border: "1px solid var(--border)", borderRadius: 6, padding: "6px 10px" }}>
       <b>Paper account.</b> Each BUY is bought in the IBKR paper account at the next open, $2,000 a trade, 5 open at most, and sold on a close at or
-      below the stop, a close at or above the first target, or session 20. Nothing is placed in the live account.
+      below the stop, a close at or above the last target, or session 20. Nothing is placed in the live account.
       <div>
         Open ({b.open.length}): {b.open.length === 0 ? "none" : b.open.map((t) => {
           const p = pctOf(t);
@@ -151,7 +153,8 @@ function Evidence({ r }: { r: Row }) {
   const line = { marginTop: 3 };
   return (
     <div>
-      <div><b>Decided at step:</b> {r.step}. {r.level_kind && r.level != null ? `Level is a ${r.level_kind} ${px(r.level)}. ` : ""}{r.stop_rule ? `Stop: ${r.stop_rule}${e.stop_note ? ` (${e.stop_note})` : ""}.` : ""}</div>
+      <div><b>Decided at step:</b> {r.step}. {r.level_kind && r.level != null ? `Level is a ${r.level_kind} ${px(r.level)}. ` : ""}{r.stop_rule ? `Stop: ${r.stop_rule}${e.stop_note ? ` (${e.stop_note})` : ""}.` : ""}
+        {e.reward_to_risk?.length ? ` Reward against risk: ${e.reward_to_risk.map((x, i) => `${x} to 1 at target ${i + 1}`).join(", ")}.` : ""}</div>
       {e.sma50 != null && (
         <div style={line}><b>Averages:</b> close {px(r.close)} · 50-day {px(e.sma50)} ({pct(e.pct_vs_50d)}) · 200-day {px(e.sma200)} · 3-month range {px(e.range_3m?.low)} to {px(e.range_3m?.high)}</div>
       )}
@@ -396,6 +399,8 @@ export function DeskVerdictsCard() {
           <b>Forward record</b> (from the {day(fr.starts)} session): {fr.review?.note ?? fr.note}
           {rec("BUY", fr.buy)}
           {rec("WAIT with a trigger", fr.wait_with_trigger)}
+          {rec("NO", fr.no)}
+          {rec("NO for a daily downtrend", fr.no_daily_downtrend)}
         </div>
       )}
     </div>

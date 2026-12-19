@@ -352,14 +352,17 @@ def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
     why = (f"uptrend pullback: close {_n(c)} is above the 200-day ({_n(s200)}) and {abs(v50):.1f}% below the 50-day ({_n(s50)})"
            if pullback else f"bottom of the range: close {_n(c)} is {vlow:.1f}% above the 3-month low ({_n(lo3)})")
     ev["stop_note"] = stop_note.strip(" ()") or None
+    # a fact, decides nothing (amendment 5): what each target pays against what the stop risks
+    ev["reward_to_risk"] = [round((t - c) / (c - stop), 2) for t in targets] if stop < c else None
     return _row(sym, BUY, why + stop_note, step="7 setup", level=level, level_kind=kind, stop=stop, targets=targets, **kw)
 
 
 # ── the forward record ──────────────────────────────────────────────────────
 
 def logged(v: dict) -> bool:
-    """A BUY, or a WAIT that carries a trigger level."""
-    return v["verdict"] == BUY or (v["verdict"] == WAIT and v.get("level") is not None)
+    """A BUY, a WAIT that carries a trigger level, or a NO (amendment 5: the
+    side that refuses most names is graded too)."""
+    return v["verdict"] in (BUY, NO) or (v["verdict"] == WAIT and v.get("level") is not None)
 
 
 def log_rows(rows: list[dict]) -> list[dict]:
@@ -393,14 +396,16 @@ def _own_average(series: dict[str, float], on: str, h: int) -> float | None:
 def grade(record: list[dict], closes_of: dict[str, dict[str, float]], spy: dict[str, float]) -> dict:
     """Pure. `record`: candidate-log rows. `closes_of[sym]`, `spy`: date -> close."""
     out = {}
-    for kind in (BUY, WAIT):
+    kinds = (("buy", BUY, None), ("wait_with_trigger", WAIT, None), ("no", NO, None),
+             ("no_daily_downtrend", NO, "1 daily downtrend"))
+    for key, kind, step in kinds:
         rows = []
         for r in record:
             try:
                 d = json.loads(r.get("detail") or "{}")
             except (TypeError, ValueError):
                 d = {}
-            if d.get("verdict") == kind:
+            if d.get("verdict") == kind and (step is None or d.get("step") == step):
                 rows.append((str(r.get("symbol")).upper(), str(r.get("signalDate") or r.get("signal_date"))[:10]))
         block = {"logged": len(rows)}
         for h in HORIZONS:
@@ -416,7 +421,7 @@ def grade(record: list[dict], closes_of: dict[str, dict[str, float]], spy: dict[
                                       "mean_vs_spy_pts": mean([g[1] for g in got]),
                                       "mean_vs_own_average_pts": mean(own),
                                       "won_pct": round(100 * sum(g[0] > 0 for g in got) / len(got)) if got else None}
-        out["buy" if kind == BUY else "wait_with_trigger"] = block
+        out[key] = block
     n = out["buy"][f"sessions_{HORIZONS[-1]}"]["graded"]
     out["review"] = {"at": REVIEW_AT, "graded_buys": n, "due": n >= REVIEW_AT,
                      "note": (f"review due: {n} BUY verdicts graded at {HORIZONS[-1]} sessions" if n >= REVIEW_AT else
@@ -433,20 +438,23 @@ PAPER_KEEP = 300
 
 def paper_lane(prev: dict | None, rows: list[dict], bars_of: Callable[[str], list[dict] | None], as_of: str) -> dict:
     """Tonight's paper book from last night's: BUY rows opened at the close,
-    open trades closed on a stop, the first target or session 20. Pure.
+    open trades closed on a stop, the last target or session 20. Pure.
 
     Shaped as a swing-playbook lane (candidates / open / closed) so the same
-    order chassis reads it. Safe to run twice on one close."""
+    order chassis reads it. A second run on one close rebuilds that night's
+    entries from the rows (amendment 5); earlier nights' are never rebuilt."""
     prev = prev or {}
     closed = list(prev.get("closed") or [])
     open_: list[dict] = []
     for t in prev.get("open") or []:
+        if t["entry_date"] == as_of:
+            continue                                  # tonight's own entry: rebuilt from the rows below
         bars = bars_of(t["symbol"]) or []
         after = [b for b in bars if t["entry_date"] < b["date"] <= as_of]
         done = None
         for n, b in enumerate(after, 1):
             why = ("stop: closed at or below it" if b["close"] <= t["stop_close_at_or_below"] else
-                   "first target reached at the close" if b["close"] >= t["target"] else
+                   "target reached at the close" if b["close"] >= t["target"] else
                    f"session {PAPER_HOLD}" if n >= PAPER_HOLD else None)
             if why:
                 done = {k: t[k] for k in ("symbol", "fund", "entry_date", "entry_price", "stop_close_at_or_below", "target")}
@@ -465,13 +473,13 @@ def paper_lane(prev: dict | None, rows: list[dict], bars_of: Callable[[str], lis
         if r.get("verdict") != BUY or r.get("as_of") != as_of:
             continue
         sym, close, stop = r["symbol"], r.get("close"), r.get("stop")
-        target = (r.get("targets") or [None])[0]
+        target = (r.get("targets") or [None])[-1]      # the last target (amendment 5)
         if sym in earlier:
             not_booked[sym] = "already open in the paper book"
         elif close is None or stop is None or target is None:
-            not_booked[sym] = "no stop or no first target on the row"
+            not_booked[sym] = "no stop or no target on the row"
         elif not stop < close < target:
-            not_booked[sym] = f"the close {close} is not between the stop {stop} and the first target {target}"
+            not_booked[sym] = f"the close {close} is not between the stop {stop} and the last target {target}"
         elif sym not in tonight:
             open_.append({"symbol": sym, "fund": r.get("sector_fund"), "entry_date": as_of, "entry_price": close,
                           "stop_close_at_or_below": stop, "target": target, "sessions_held": 0, "last_close": close, "note": None})
@@ -485,7 +493,7 @@ def paper_lane(prev: dict | None, rows: list[dict], bars_of: Callable[[str], lis
                         "up": sum(x > 0 for x in trips),
                         "note": "the book trades the close; under 20 closed trades this is a count, not a result"},
             "rules": {"open": "every BUY on the night's list not already open, at that close",
-                      "close": f"a close at or below the stop; a close at or above the first target; session {PAPER_HOLD}",
+                      "close": f"a close at or below the stop; a close at or above the last target; session {PAPER_HOLD}",
                       "account": "IBKR PAPER only; strategy id desk_verdict_ibkr; orders at the next open"}}
 
 
@@ -667,6 +675,8 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         v["sector_fund"] = fund
         try:
             v["verify"] = {**(v.get("verify") or {}), **extras(sym, fund)}
+            a5, f5 = v["verify"].get("move_5d_pct"), v["verify"].get("fund_move_5d_pct")
+            v["verify"]["vs_fund_5d_pts"] = None if a5 is None or f5 is None else round(a5 - f5, 2)
             if fund in SEMIS_FUNDS and v["verify"].get("trend"):
                 v["verify"]["semis_switch"] = semis_switch(v["verify"].get("trend"), smh)
         except Exception as exc:  # noqa: BLE001 — the verdict stands; the columns say they were not read

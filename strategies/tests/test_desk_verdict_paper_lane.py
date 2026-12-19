@@ -20,10 +20,10 @@ def bars(*closes, start=19):
     return [{"date": f"2026-12-{start + i:02d}", "high": c, "low": c, "close": c} for i, c in enumerate(closes)]
 
 
-def test_every_buy_is_opened_at_the_close_with_its_stop_and_first_target():
+def test_every_buy_is_opened_at_the_close_with_its_stop_and_last_target():
     out = D.paper_lane(None, [buy("AAA"), buy("WWW", verdict=D.WAIT)], lambda s: None, FRI)
     (t,) = out["open"]
-    assert (t["symbol"], t["entry_date"], t["entry_price"], t["stop_close_at_or_below"], t["target"]) == ("AAA", FRI, 100.0, 96.0, 104.0)
+    assert (t["symbol"], t["entry_date"], t["entry_price"], t["stop_close_at_or_below"], t["target"]) == ("AAA", FRI, 100.0, 96.0, 110.0)   # the LAST target
     assert [c["symbol"] for c in out["candidates"]] == ["AAA"] and out["signal_bar"] == FRI
 
 
@@ -40,12 +40,12 @@ def test_running_twice_on_one_close_changes_nothing():
 
 def test_closed_on_the_stop_the_first_target_or_session_twenty_first_match_wins():
     prev = D.paper_lane(None, [buy("STP"), buy("TGT"), buy("OLD"), buy("RUN")], lambda s: None, FRI)
-    series = {"STP": bars(99, 95.9, 120), "TGT": bars(101, 104.0, 90), "RUN": bars(101, 102),
+    series = {"STP": bars(99, 95.9, 120), "TGT": bars(101, 104.0, 110.0, 90), "RUN": bars(101, 102),
               "OLD": [{"date": f"2027-01-{i:02d}", "high": 100, "low": 100, "close": 100.5} for i in range(1, 26)]}
     out = D.paper_lane(prev, [], series.get, "2027-01-25")
     got = {x["symbol"]: x for x in out["closed"]}
     assert got["STP"]["exit_date"] == "2026-12-20" and got["STP"]["exit_reason"].startswith("stop") and got["STP"]["ret_pct"] == -4.1
-    assert got["TGT"]["exit_reason"].startswith("first target") and got["TGT"]["exit_price"] == 104.0
+    assert got["TGT"]["exit_reason"].startswith("target") and got["TGT"]["exit_price"] == 110.0   # 104 (the first target) did not sell it
     assert got["OLD"]["sessions"] == 20 and got["OLD"]["exit_reason"] == "session 20"
     assert [t["symbol"] for t in out["open"]] == ["RUN"] and out["open"][0]["sessions_held"] == 2
     assert out["summary"]["closed"] == 3 and out["candidates"] == []
@@ -96,3 +96,13 @@ def test_a_book_from_another_night_buys_nothing(monkeypatch):
     book = D.paper_lane(None, [buy("AAA", close=50.0, stop=48.0, targets=(52.0,), as_of="2026-12-17")], lambda s: None, "2026-12-17")
     s = lane(monkeypatch, art(book, signal="2026-12-17"), cls=M.DeskVerdictStrategy)
     assert s.on_bar(bar("AAA")) == [] and "2026-12-18" in s._todays()["error"]
+
+
+def test_a_second_run_on_one_close_rebuilds_that_nights_entries_but_never_an_earlier_nights():
+    once = D.paper_lane(None, [buy("NEW", targets=(101.0, 104.0)), buy("GONE")], lambda s: None, FRI)
+    again = D.paper_lane(once, [buy("NEW", stop=95.0, targets=(101.0, 108.0))], lambda s: [{"date": FRI, "close": 100.0}], FRI)
+    (t,) = again["open"]
+    assert (t["symbol"], t["stop_close_at_or_below"], t["target"]) == ("NEW", 95.0, 108.0)      # corrected before the open
+    later = D.paper_lane(again, [buy("NEW", stop=90.0, targets=(120.0,), as_of="2026-12-21")],
+                         lambda s: [{"date": FRI, "close": 100.0}, {"date": "2026-12-21", "close": 101.0}], "2026-12-21")
+    assert later["open"][0]["stop_close_at_or_below"] == 95.0 and later["open"][0]["entry_date"] == FRI
