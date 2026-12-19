@@ -1989,6 +1989,81 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "swing_playbook_v1",
+   "date": "2026-12-19",
+   "title": "Owner's sector momentum swing playbook: the fast lane and the trend lane on daily closes, point-in-time members",
+   "gatesFile": "strategies/SWING_PLAYBOOK_V1.md",
+   "gatesCommit": "6a67bdc0",
+   "resultFile": "strategies/SWING_PLAYBOOK_V1_RESULT.md",
+   "question": "Do the parts of the owner's swing playbook that can be written as rules on daily closes (pullback in a leader with the market and sector switches on, 5-day exits; and buying steady large caps on weakness) beat holding the same names?",
+   "prediction": "Owner playbook, from the owner's own fills: quick swings in leaders of a rising sector pay; steady large caps bought on weakness pay.",
+   "headline": "Both fail. Fast lane: 12,161 trades, mean -0.02%, 0.14 points worse than the same names' ordinary 5-session return (t -2.74). Trend lane: 7,027 trades, mean +0.64%, excess -0.11 points (t -0.97).",
+   "verdict": "FAIL (fast lane 1 of 5, trend lane 2 of 5)",
+   "why": "The mechanical parts carry no edge by themselves. Stops checked on the close lose 3.95% on average, and the switch-off exit closes 29% of trades at a loss. The 5-minute entry, the intraday stop, the earnings setup and the news switch are not in daily closes; only the forward log tests the playbook as traded.",
+   "gates": [
+    {
+     "id": "FL1",
+     "test": "mean >= +0.5% and excess >= +0.3 pts with t >= 2.0",
+     "result": "mean -0.02%, excess -0.14 pts, t -2.74",
+     "pass": false
+    },
+    {
+     "id": "FL2",
+     "test": "both halves: excess > 0 and t >= 1.5",
+     "result": "2008-2016 -0.19 pts (t -1.29); 2017 on -0.09 pts (t -2.46)",
+     "pass": false
+    },
+    {
+     "id": "FL3",
+     "test": "no year > 40% of total excess",
+     "result": "total excess negative",
+     "pass": false
+    },
+    {
+     "id": "FL4",
+     "test": "either switch OFF has a lower mean than both ON",
+     "result": "both ON -0.01%; either OFF +0.05%",
+     "pass": false
+    },
+    {
+     "id": "FL5",
+     "test": ">= 300 trades",
+     "result": "12,161",
+     "pass": true
+    },
+    {
+     "id": "TL1",
+     "test": "excess >= +0.5 pts with t >= 2.0",
+     "result": "-0.11 pts, t -0.97",
+     "pass": false
+    },
+    {
+     "id": "TL2",
+     "test": "both halves: excess > 0 and t >= 1.5",
+     "result": "2008-2016 -0.14 pts (t -0.92); 2017 on -0.08 pts (t -0.43)",
+     "pass": false
+    },
+    {
+     "id": "TL3",
+     "test": "no year > 40% of total excess",
+     "result": "total excess negative",
+     "pass": false
+    },
+    {
+     "id": "TL4",
+     "test": "<= 10% of trades ever 20% below entry",
+     "result": "4.6%; worst trade -70.7%",
+     "pass": true
+    },
+    {
+     "id": "TL5",
+     "test": ">= 200 trades",
+     "result": "7,027",
+     "pass": true
+    }
+   ]
   }
  ]
 }
