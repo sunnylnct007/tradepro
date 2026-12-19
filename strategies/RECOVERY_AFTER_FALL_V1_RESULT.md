@@ -3,7 +3,7 @@
 **Verdict: FAIL, 2 of 5 gates.** Large names mostly do come back after a 20% fall, but slowly, and buying the
 fall did not beat holding the index by a margin that can be told from chance. A big run-up before the peak did
 not slow the recovery: the names that had run up most regained their highs slightly more often, not less.
-Gates: `strategies/RECOVERY_AFTER_FALL_V1.md` (4c046c0a), written first.
+Gates: `strategies/RECOVERY_AFTER_FALL_V1.md` (0b032249), written first.
 
 Run 19 Dec 2026. Point-in-time S&P 500 members, events 2008-01-02 to 2025-12-01, 4,117 events in 576 names,
 of which 528 in the 50 largest by dollar volume on the day (112 names). Held 252 sessions, dividends included,
