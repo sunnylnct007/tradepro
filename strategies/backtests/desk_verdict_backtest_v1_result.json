@@ -1,0 +1,463 @@
+{
+ "study": "DESK_VERDICT_BACKTEST_V1",
+ "gates_file": "strategies/DESK_VERDICT_BACKTEST_V1.md",
+ "verdict": "FAIL",
+ "passed": 2,
+ "of": 5,
+ "gates": [
+  {
+   "id": "B1",
+   "test": "at least 150 entries",
+   "result": "1301 entries",
+   "pass": true
+  },
+  {
+   "id": "B2",
+   "test": "20-session excess vs SPY above 0, t at least 2.0",
+   "result": "0.15 pts, t 1.52",
+   "pass": false
+  },
+  {
+   "id": "B3",
+   "test": "20-session excess vs the name's own average above 0, t at least 2.0",
+   "result": "0.14 pts, t 0.53",
+   "pass": false
+  },
+  {
+   "id": "B4",
+   "test": "B3's mean above 0 in both halves",
+   "result": "0.03 / 0.25 pts",
+   "pass": true
+  },
+  {
+   "id": "B5",
+   "test": "no name above 40% of the summed excess vs own average",
+   "result": "largest share 48.7%",
+   "pass": false
+  }
+ ],
+ "period": {
+  "from": "2007-01-23",
+  "to": "2026-11-19",
+  "split": "2017-01-01"
+ },
+ "set_a": {
+  "names": [
+   "AAPL",
+   "XOM",
+   "PG",
+   "ACN",
+   "MSFT",
+   "JNJ",
+   "KO",
+   "WMT",
+   "COST",
+   "JPM",
+   "CVX",
+   "HD",
+   "V",
+   "MA",
+   "MRK"
+  ],
+  "not_read": [],
+  "all": {
+   "n": 1301,
+   "entry_dates": 1020,
+   "sessions_5": {
+    "mean_return_pct": 0.34,
+    "won_pct": 55,
+    "excess_vs_spy_pts": -0.02,
+    "t_vs_spy": -0.18,
+    "excess_vs_own_average_pts": 0.03,
+    "t_vs_own": -0.47
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.38,
+    "won_pct": 59,
+    "excess_vs_spy_pts": 0.15,
+    "t_vs_spy": 1.52,
+    "excess_vs_own_average_pts": 0.14,
+    "t_vs_own": 0.53
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.86,
+    "won_pct": 36,
+    "excess_vs_own_average_pts": -0.11,
+    "t_vs_own": -0.77,
+    "median_hold": 9.0,
+    "ended_pct": {
+     "stop": 63,
+     "target": 32,
+     "time": 6
+    }
+   }
+  },
+  "first_half": {
+   "n": 638,
+   "entry_dates": 504,
+   "sessions_5": {
+    "mean_return_pct": 0.41,
+    "won_pct": 55,
+    "excess_vs_spy_pts": 0.01,
+    "t_vs_spy": 0.11,
+    "excess_vs_own_average_pts": 0.1,
+    "t_vs_own": 0.08
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.26,
+    "won_pct": 57,
+    "excess_vs_spy_pts": 0.2,
+    "t_vs_spy": 1.67,
+    "excess_vs_own_average_pts": 0.03,
+    "t_vs_own": -0.09
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.8,
+    "won_pct": 36,
+    "excess_vs_own_average_pts": -0.19,
+    "t_vs_own": -0.84,
+    "median_hold": 9.0,
+    "ended_pct": {
+     "stop": 63,
+     "target": 30,
+     "time": 6
+    }
+   }
+  },
+  "second_half": {
+   "n": 663,
+   "entry_dates": 516,
+   "sessions_5": {
+    "mean_return_pct": 0.28,
+    "won_pct": 55,
+    "excess_vs_spy_pts": -0.05,
+    "t_vs_spy": -0.37,
+    "excess_vs_own_average_pts": -0.03,
+    "t_vs_own": -0.81
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.5,
+    "won_pct": 60,
+    "excess_vs_spy_pts": 0.1,
+    "t_vs_spy": 0.57,
+    "excess_vs_own_average_pts": 0.25,
+    "t_vs_own": 0.82
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.92,
+    "won_pct": 37,
+    "excess_vs_own_average_pts": -0.03,
+    "t_vs_own": -0.25,
+    "median_hold": 9.0,
+    "ended_pct": {
+     "stop": 62,
+     "target": 33,
+     "time": 5
+    }
+   }
+  },
+  "pullback_entries": {
+   "n": 974,
+   "entry_dates": 787,
+   "sessions_5": {
+    "mean_return_pct": 0.31,
+    "won_pct": 56,
+    "excess_vs_spy_pts": -0.03,
+    "t_vs_spy": -0.76,
+    "excess_vs_own_average_pts": -0.01,
+    "t_vs_own": -0.78
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.23,
+    "won_pct": 58,
+    "excess_vs_spy_pts": 0.13,
+    "t_vs_spy": 1.2,
+    "excess_vs_own_average_pts": -0.04,
+    "t_vs_own": 0.03
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.85,
+    "won_pct": 39,
+    "excess_vs_own_average_pts": -0.19,
+    "t_vs_own": -1.17,
+    "median_hold": 10.0,
+    "ended_pct": {
+     "stop": 60,
+     "target": 34,
+     "time": 6
+    }
+   }
+  },
+  "range_low_entries": {
+   "n": 327,
+   "entry_dates": 296,
+   "sessions_5": {
+    "mean_return_pct": 0.43,
+    "won_pct": 51,
+    "excess_vs_spy_pts": 0.0,
+    "t_vs_spy": 0.28,
+    "excess_vs_own_average_pts": 0.15,
+    "t_vs_own": 0.01
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.83,
+    "won_pct": 61,
+    "excess_vs_spy_pts": 0.2,
+    "t_vs_spy": 0.73,
+    "excess_vs_own_average_pts": 0.69,
+    "t_vs_own": 1.35
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.88,
+    "won_pct": 28,
+    "excess_vs_own_average_pts": 0.14,
+    "t_vs_own": 0.21,
+    "median_hold": 6.0,
+    "ended_pct": {
+     "stop": 72,
+     "target": 23,
+     "time": 5
+    }
+   }
+  },
+  "other_verdicts_20_sessions_vs_own_average": {
+   "NO downtrend": {
+    "days": 18578,
+    "mean_pts": 0.47
+   },
+   "WAIT too extended": {
+    "days": 29638,
+    "mean_pts": -0.46
+   },
+   "WAIT no setup": {
+    "days": 15132,
+    "mean_pts": 0.11
+   },
+   "BUY (every BUY day)": {
+    "days": 10754,
+    "mean_pts": 0.31
+   }
+  },
+  "entries_by_name": {
+   "AAPL": 83,
+   "XOM": 100,
+   "PG": 92,
+   "ACN": 81,
+   "MSFT": 87,
+   "JNJ": 90,
+   "KO": 93,
+   "WMT": 97,
+   "COST": 84,
+   "JPM": 86,
+   "CVX": 85,
+   "HD": 79,
+   "V": 73,
+   "MA": 84,
+   "MRK": 87
+  }
+ },
+ "set_b_reported": {
+  "names": 24,
+  "not_read": [],
+  "all": {
+   "n": 2003,
+   "entry_dates": 1432,
+   "sessions_5": {
+    "mean_return_pct": 0.33,
+    "won_pct": 54,
+    "excess_vs_spy_pts": -0.05,
+    "t_vs_spy": -0.29,
+    "excess_vs_own_average_pts": -0.01,
+    "t_vs_own": -1.11
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.37,
+    "won_pct": 59,
+    "excess_vs_spy_pts": 0.16,
+    "t_vs_spy": 1.9,
+    "excess_vs_own_average_pts": 0.04,
+    "t_vs_own": -0.2
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.92,
+    "won_pct": 36,
+    "excess_vs_own_average_pts": -0.07,
+    "t_vs_own": -0.47,
+    "median_hold": 9.0,
+    "ended_pct": {
+     "stop": 62,
+     "target": 32,
+     "time": 5
+    }
+   }
+  }
+ },
+ "buy_names_on_18_dec_reported": {
+  "AAPL": {
+   "n": 83,
+   "entry_dates": 83,
+   "sessions_5": {
+    "mean_return_pct": 1.3,
+    "won_pct": 61,
+    "excess_vs_spy_pts": 0.45,
+    "t_vs_spy": 1.3,
+    "excess_vs_own_average_pts": 0.76,
+    "t_vs_own": 1.77
+   },
+   "sessions_20": {
+    "mean_return_pct": 2.92,
+    "won_pct": 66,
+    "excess_vs_spy_pts": 1.37,
+    "t_vs_spy": 1.91,
+    "excess_vs_own_average_pts": 0.74,
+    "t_vs_own": 0.83
+   },
+   "rule_exit": {
+    "mean_return_pct": 2.07,
+    "won_pct": 43,
+    "excess_vs_own_average_pts": 0.45,
+    "t_vs_own": 0.62,
+    "median_hold": 8.0,
+    "ended_pct": {
+     "stop": 55,
+     "target": 41,
+     "time": 4
+    }
+   }
+  },
+  "ACN": {
+   "n": 81,
+   "entry_dates": 81,
+   "sessions_5": {
+    "mean_return_pct": -0.21,
+    "won_pct": 51,
+    "excess_vs_spy_pts": -0.32,
+    "t_vs_spy": -0.76,
+    "excess_vs_own_average_pts": -0.5,
+    "t_vs_own": -1.02
+   },
+   "sessions_20": {
+    "mean_return_pct": 0.45,
+    "won_pct": 53,
+    "excess_vs_spy_pts": -0.48,
+    "t_vs_spy": -0.89,
+    "excess_vs_own_average_pts": -0.7,
+    "t_vs_own": -0.96
+   },
+   "rule_exit": {
+    "mean_return_pct": -0.07,
+    "won_pct": 35,
+    "excess_vs_own_average_pts": -0.73,
+    "t_vs_own": -1.13,
+    "median_hold": 5.0,
+    "ended_pct": {
+     "stop": 65,
+     "target": 32,
+     "time": 2
+    }
+   }
+  },
+  "COST": {
+   "n": 84,
+   "entry_dates": 84,
+   "sessions_5": {
+    "mean_return_pct": -0.13,
+    "won_pct": 54,
+    "excess_vs_spy_pts": -0.03,
+    "t_vs_spy": -0.08,
+    "excess_vs_own_average_pts": -0.5,
+    "t_vs_own": -1.3
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.6,
+    "won_pct": 58,
+    "excess_vs_spy_pts": 0.69,
+    "t_vs_spy": 1.18,
+    "excess_vs_own_average_pts": 0.09,
+    "t_vs_own": 0.14
+   },
+   "rule_exit": {
+    "mean_return_pct": 1.17,
+    "won_pct": 40,
+    "excess_vs_own_average_pts": -0.12,
+    "t_vs_own": -0.19,
+    "median_hold": 12.0,
+    "ended_pct": {
+     "stop": 60,
+     "target": 36,
+     "time": 5
+    }
+   }
+  },
+  "HD": {
+   "n": 79,
+   "entry_dates": 79,
+   "sessions_5": {
+    "mean_return_pct": 0.26,
+    "won_pct": 52,
+    "excess_vs_spy_pts": -0.2,
+    "t_vs_spy": -0.69,
+    "excess_vs_own_average_pts": -0.07,
+    "t_vs_own": -0.17
+   },
+   "sessions_20": {
+    "mean_return_pct": 0.29,
+    "won_pct": 51,
+    "excess_vs_spy_pts": -0.93,
+    "t_vs_spy": -1.66,
+    "excess_vs_own_average_pts": -1.02,
+    "t_vs_own": -1.44
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.51,
+    "won_pct": 34,
+    "excess_vs_own_average_pts": -0.46,
+    "t_vs_own": -0.82,
+    "median_hold": 7.0,
+    "ended_pct": {
+     "stop": 63,
+     "target": 29,
+     "time": 8
+    }
+   }
+  },
+  "WMT": {
+   "n": 97,
+   "entry_dates": 97,
+   "sessions_5": {
+    "mean_return_pct": 0.41,
+    "won_pct": 53,
+    "excess_vs_spy_pts": 0.16,
+    "t_vs_spy": 0.45,
+    "excess_vs_own_average_pts": 0.13,
+    "t_vs_own": 0.45
+   },
+   "sessions_20": {
+    "mean_return_pct": 1.56,
+    "won_pct": 60,
+    "excess_vs_spy_pts": 0.44,
+    "t_vs_spy": 0.73,
+    "excess_vs_own_average_pts": 0.43,
+    "t_vs_own": 0.71
+   },
+   "rule_exit": {
+    "mean_return_pct": 0.4,
+    "won_pct": 31,
+    "excess_vs_own_average_pts": -0.55,
+    "t_vs_own": -0.95,
+    "median_hold": 11.0,
+    "ended_pct": {
+     "stop": 67,
+     "target": 29,
+     "time": 4
+    }
+   }
+  }
+ },
+ "not_replayed": [
+  "earnings within 2 sessions",
+  "30-minute swing highs",
+  "news"
+ ],
+ "cost_pct_round_trip": 0.1
+}

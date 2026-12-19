@@ -2109,6 +2109,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "desk_verdict_backtest_v1",
+   "date": "2026-12-19",
+   "title": "Desk-verdict BUY rules on daily bars, 15 trend-lane names",
+   "gatesFile": "strategies/DESK_VERDICT_BACKTEST_V1.md",
+   "gatesCommit": "cb24b6a2",
+   "resultFile": "strategies/DESK_VERDICT_BACKTEST_V1_RESULT.md",
+   "question": "Is a desk-verdict BUY day better than any other day in the same names?",
+   "prediction": "None stated; the 12 Dec pullback test found no edge.",
+   "headline": "1301 entries 2007-2026: 20-session excess vs SPY +0.15 pts (t 1.52), vs the name's own average +0.14 pts (t 0.53)",
+   "verdict": "FAIL",
+   "why": "A BUY day was not distinguishable from any other day in the same names; one name carries 48.7% of the excess. Days refused for a downtrend did better than average.",
+   "gates": [
+    {
+     "id": "B1",
+     "test": "at least 150 entries",
+     "result": "1301 entries",
+     "pass": true
+    },
+    {
+     "id": "B2",
+     "test": "20-session excess vs SPY above 0, t at least 2.0",
+     "result": "0.15 pts, t 1.52",
+     "pass": false
+    },
+    {
+     "id": "B3",
+     "test": "20-session excess vs the name's own average above 0, t at least 2.0",
+     "result": "0.14 pts, t 0.53",
+     "pass": false
+    },
+    {
+     "id": "B4",
+     "test": "B3's mean above 0 in both halves",
+     "result": "0.03 / 0.25 pts",
+     "pass": true
+    },
+    {
+     "id": "B5",
+     "test": "no name above 40% of the summed excess vs own average",
+     "result": "largest share 48.7%",
+     "pass": false
+    }
+   ]
   }
  ]
 }
