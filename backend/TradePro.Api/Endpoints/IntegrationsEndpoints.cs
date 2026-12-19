@@ -1209,6 +1209,68 @@ public static class IntegrationsEndpoints
         })
         .WithName("ProbeIBKRFields");
 
+        // GET /api/integrations/ibkr/probe-news — does THIS session serve news?
+        //
+        // Read-only. With no `path` it tries a fixed list of candidate paths
+        // for one symbol and returns each raw answer; with `path` it tries
+        // that one (news / fundamentals prefixes only, see the client guard).
+        // A 404 or an empty body means "not served on this path", never "IBKR
+        // has no news".
+        app.MapGet("/integrations/ibkr/probe-news", async (
+            IBKRClient ibkr,
+            Microsoft.Extensions.Options.IOptions<TradePro.Api.Providers.IBKR.IBKROptions> opts,
+            CancellationToken ct,
+            string? symbol, string? path, int maxChars = 3000) =>
+        {
+            var sym = string.IsNullOrWhiteSpace(symbol) ? "AAPL" : symbol.Trim().ToUpperInvariant();
+            maxChars = Math.Clamp(maxChars, 200, 20000);
+            long? conid = null;
+            string? conidError = null;
+            try { conid = await ibkr.ResolveConidAsync(sym, "STK", ct); }
+            catch (Exception ex) { conidError = ex.Message; }
+            var c = conid?.ToString() ?? "0";
+            var paths = !string.IsNullOrWhiteSpace(path)
+                ? new[] { path!.Replace("{conid}", c, StringComparison.OrdinalIgnoreCase) }
+                : new[]
+                {
+                    "iserver/news/sources",
+                    "iserver/news/briefing",
+                    "iserver/news/top",
+                    "iserver/news/portfolio",
+                    $"iserver/news?conid={c}",
+                    $"iserver/news/{c}",
+                    "news/sources",
+                    "news/briefing",
+                    "news/top",
+                    $"news/{c}",
+                    "news2/meta?bundle=true",
+                    $"news2/search?query=conid:{c}&lang=en&tzone=",
+                    $"fundamentals/landing/{c}?widgets=news",
+                    $"fundamentals/news/{c}",
+                    $"iserver/fundamentals/{c}/news",
+                    "fyi/unreadnumber",
+                    "fyi/settings",
+                };
+            var results = new List<object>();
+            foreach (var p in paths)
+            {
+                var r = await ibkr.GetNewsProbeRawAsync(p, maxChars, ct);
+                results.Add(new { path = p, httpStatus = r.HttpStatus, error = r.Error,
+                                  bodyChars = r.Body?.Length ?? 0, body = r.Body });
+            }
+            return Results.Ok(new
+            {
+                enabled = ibkr.IsEnabled,
+                account = opts.Value.IsLiveMode ? "LIVE" : "PAPER",
+                symbol = sym, conid, conidError,
+                note = "Raw IBKR answers. A 404 or empty body means this path is not served on "
+                     + "this session; it does not mean IBKR has no news.",
+                results,
+                fetchedAtUtc = DateTimeOffset.UtcNow,
+            });
+        })
+        .WithName("ProbeIBKRNews");
+
         // GET /api/integrations/ibkr/diagnose-fills — WHY is the OMS blind?
         //
         // Row counts cannot separate the three causes of an empty read: IBKR
