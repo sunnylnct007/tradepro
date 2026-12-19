@@ -2819,3 +2819,11 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Forward record**: candidate-log strategy `desk_verdict`, every BUY and every WAIT with a trigger, from the 21 Dec session. Graded at 5 and 20 sessions against SPY and the stock's own two-year average. Review at 30 BUY verdicts graded at 20 sessions.
 - **Expected on the first nights**: with the live book at 15 Dec, rows past step 1 answer CANNOT TELL until a newer Flex statement is read. With the news scorer down, rows reaching step 5 answer WAIT "news not scored".
 - **Unverified**: the first production run (Mon 21 Dec night), and whether the day's 5-minute bars are complete when the harvest follow-ups run. If they are not, step 4 answers CANNOT TELL and the step must move later.
+
+## 2026-12-19 (Sat, later) — Flex still locked; the API restart workflow was broken
+
+- **Desk verdicts merged (#640) and deployed.** First production run is Monday 21 Dec night.
+- **The API container restarts only when the backend image changes** (redeploy has had no `--force-recreate` since 25 Nov). A frontend or strategies merge leaves it running. Anything the API reads once at start-up, such as the `tradepro/ibkr-flex` secret, needs the `aws-restart-api` workflow.
+- **`aws-restart-api` had been restarting nothing and going green**: an unquoted `(` in an `echo` stopped the host script before the restart. Fixed in #641; the job now fails when the host command fails. First real restart: 19 Dec about 13:00 UTC.
+- **Flex after the restart: error 1025 (locked after too many failed attempts).** Before the restart the API was still sending the replaced token and got 1015 (invalid) on each read; three reads were made by hand on 19 Dec, plus whatever the schedules sent. **Do not read `/api/integrations/ibkr/flex/positions` again until the owner says the lock is cleared or a new token is stored and the API restarted.** The live book record stays at 15 Dec, so desk verdicts past step 1 answer CANNOT TELL.
+- The restart workflow carries a basic-auth password in clear text in this public repo. Owner decision: rotate it and move it to a secret.
