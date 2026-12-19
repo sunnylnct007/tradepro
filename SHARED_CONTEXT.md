@@ -2856,3 +2856,12 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Amendment 2 (same PR):** unscored or unread news no longer forces WAIT; the row carries "news not scored: N headline(s) since DATE, read them yourself" and goes on. Cause found: the news scorer has never been available in the cloud. It defaults to a local Ollama model and falls back to nothing; no `ANTHROPIC_API_KEY` is configured for the jobs or the MCP server. Owner decision pending on giving it a key.
 - Preview on the 18 Dec close under both amendments (local, not published): 5 BUY (uptrend pullbacks), 13 WAIT (11 too extended, 2 no setup), 6 NO (daily downtrend).
 - Verdict rows now open to the price chart, like the spread rows.
+
+## 2026-12-19 (Sat, evening) — DESK_VERDICT_BACKTEST_V1: FAIL 2 of 5
+
+- Owner asked how the desk-verdict BUY rules backtest. Gates cb24b6a2, result `strategies/DESK_VERDICT_BACKTEST_V1_RESULT.md`, harness `backtests/studies/desk_verdict_backtest_v1.py` (calls the live `desk_verdict.verdict` for every past day).
+- 15 trend-lane names, 2007–2026, 1,301 entries, 20 sessions: +0.15 pts vs SPY (t 1.52), +0.14 pts vs the same name's average (t 0.53). One name carries 48.7% of the excess.
+- The rule's own exit: 63% of entries end at the stop, 36% end up, −0.11 pts vs the name's average.
+- Days refused for a daily downtrend did +0.47 pts BETTER than the name's average over 20 sessions; "too extended" days did −0.46 pts. Overlapping days, no t; a lead for a later test, not a finding.
+- Not replayed: earnings, 30-minute highs, news. The forward record from 21 Dec covers those.
+- The live list was rebuilt at 14:48 UTC under amendments 1 and 2: 5 BUY (AAPL, ACN, COST, HD, WMT), 13 WAIT, 6 NO.
