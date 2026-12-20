@@ -2981,3 +2981,18 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Yahoo London data has two faults, both handled in the harness:** adjusted closes omit the distributions of EQQQ.L and IBTL.L (rebuild from close + dividends), and runs of days are priced in dollars (drop closes more than 10% from the 251-session median of fund ÷ proxy). Do not use Yahoo `.L` adjusted closes raw.
 - **Decision rule: paper-hold variant A at the core share from the 31 Dec 2026 month-end, recorded monthly; the owner decides on live money after 3 months. The paper hold is NOT built yet.**
 - A-band (reset only outside 20–30%) did as well with 17 resets against 83; not the graded variant, not selected.
+
+## 2026-12-20 (Sun, evening) — FOUR-ASSET CORE runs as real orders on IBKR PAPER from Mon 21 Dec (owner changed the plan)
+
+- Strategy id **`four_asset_core_gbp`**. CSP1, EQQQ, IBTL, SGLN at 25% each of the core, market orders in the London session, through the order book (`/api/oms/orders`) so the risk gates run. Held whatever the market light says.
+- **The core size is the owner's and is in settings `four_asset_core` (`core_gbp`, `start`), not in the repo.** No size set = nothing bought, and the record says so.
+- Lane: `python -m tradepro_strategies.cli.four_asset_core` (Fargate `four_asset_core_tick`, 08:10–16:40 London, twice an hour). `--record` publishes only. `--distribution EQQQ 41.20` logs a cash distribution and buys the line furthest below 25%.
+- Record: board `four-asset-core`, MCP `get_four_asset_core`. Monthly ledger line on the last weekday after the London close: value, gain, weights, distributions, the 20–30% band reading (report only), issues. State in settings `four_asset_core_state`.
+- **Orders and quotes go by contract id.** EQQQ and SGLN are also US tickers of other instruments; the symbol search prefers a US listing. Ids are in `broker_ticker_map` for IBKR_PAPER (the lane writes them) and in `four_asset_core.LINES`.
+- New API reads: `GET /api/integrations/ibkr/ledger` (cash by currency, base currency), `conid_override` on the IBKR quote, `Conid` on the guarded one-off order (used for the pound conversion).
+- **NOT BUILT: sending the quarterly reset.** The record shows the trades a reset would make. The first registered reset is the 31 Dec quarter-end, ten days after the purchase. Build before 4 Jan or tell the owner it is skipped.
+- Distributions are not read from IBKR: EQQQ and IBTL pay cash, and someone must log each one with `--distribution`.
+- Review end of March 2027. Other paper lanes stay on IBKR paper; nothing moves to T212.
+- **Measured 20 Dec on the paper account:** its base currency is POUNDS (pound cash about 252k, dollar cash about −38k: the US lanes run on borrowed dollars). `account-summary`'s "cash" and "netLiquidation" are pounds, not dollars. No conversion is needed for the core.
+- **IBKR quotes and fills these London lines in PENCE** (CSP1 read 61750). `four_asset_core.to_pounds` settles the unit and refuses a reading that is not within 5x of the line's rough pound price, so a 100-fold sizing error cannot be sent.
+- Record-only run published the board on 20 Dec 15:53 UTC: 0 issues, nothing held. **The order path for a London line is untested until Monday's open**: first tick 08:10 London.
