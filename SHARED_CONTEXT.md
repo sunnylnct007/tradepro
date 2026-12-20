@@ -2929,6 +2929,17 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Effect once the key is in: step 5 of the desk verdicts starts deciding.** A headline the scorer marks material since the previous session gives WAIT "news-driven move". Expect more WAITs and fewer BUYs than today's list.
 - IBKR per-name news still answers 503 on the paper session (probed 19:03 UTC Sat); re-test in Monday's session before wiring it as a source. Portfolio headlines and the Briefing column do answer.
 
+## 2026-12-20 (Sun) — NEWS_IBKR_V1: IBKR is the first headline source; route not yet proven on a weekday
+
+- Owner spec committed as `strategies/NEWS_IBKR_V1.md`. **Step 1 (weekday re-test) is still to run: Mon 21 Dec, 14:30–21:00 UTC,** `tradepro-news-ibkr-retest <five names>`; paste its table here.
+- **Built against the Web API (route A) before the re-test, so it starts serving the moment IBKR answers 200.** `GET /api/integrations/ibkr/news/{symbol}` (`IBKRClient.GetNewsAsync`) and `GET /api/integrations/ibkr/market-news?category=briefing|top|portfolio`. Read-only, paper session.
+- The per-name parser is written from the `portfolio` item shape; the per-name path has never answered 200. A 200 in an unknown shape is `ok=false` with the body's first characters. **If Monday's bodies differ, fix `IBKRNews.ParseItems`.**
+- After a per-name failure the API does not ask IBKR again for 10 minutes (a desk run asks for about 60 names). `fresh=true` asks regardless.
+- `news.read_news` order is now **IBKR, Finnhub, Yahoo** (was Yahoo, Finnhub). `news_read.note` says when IBKR failed and which feed filled in; each item carries `feed`, `source_code`, `source_label`. Duplicates (same headline within 10 minutes) are dropped.
+- Desk verdict rows show the news source; `get_market_news` has categories `briefing` and `top`; the desk right rail shows the Briefing column or the reason it could not be read.
+- **Measured Sun 20 Dec: `iserver/news/briefing` answered 503 (it answered 200 on Sat 19 Dec).** Per-name and `top` 503 both days. `portfolio` 200 both days.
+- Not built: Gateway route B, article bodies. Build B only if Monday's per-name read is still 503.
+
 ## 2026-12-19 (Sat, night) — desk verdicts amendment 5, from two agent reviews of the 18 Dec list
 
 - **NO verdicts are logged and graded from 21 Dec** (5 and 20 sessions, vs SPY and the name's own average), as a whole and for "daily downtrend" on its own. The forward record now measures whether step 1 is right to refuse a name that would be an uptrend pullback at step 7.

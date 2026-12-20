@@ -1271,6 +1271,66 @@ public static class IntegrationsEndpoints
         })
         .WithName("ProbeIBKRNews");
 
+        // GET /api/integrations/ibkr/news/{symbol} — IBKR headlines for one
+        // name (NEWS_IBKR_V1). ok=false always carries a reason; an empty list
+        // with ok=true means IBKR was read and had nothing. `fresh=true` asks
+        // IBKR even when the route was marked down a moment ago.
+        app.MapGet("/integrations/ibkr/news/{symbol}", async (
+            string symbol, IBKRClient ibkr,
+            Microsoft.Extensions.Options.IOptions<TradePro.Api.Providers.IBKR.IBKROptions> opts,
+            CancellationToken ct, int limit = 20, bool fresh = false) =>
+        {
+            var sym = (symbol ?? "").Trim().ToUpperInvariant();
+            var account = opts.Value.IsLiveMode ? "LIVE" : "PAPER";
+            object Fail(string reason, long? conid, int status) => new
+            {
+                ok = false, reason, source = "ibkr", symbol = sym, conid, httpStatus = status, account,
+                count = 0, items = Array.Empty<object>(), fetchedAtUtc = DateTimeOffset.UtcNow,
+            };
+            if (sym.Length is 0 or > 15 || !sym.All(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or ' '))
+                return Results.BadRequest(Fail("symbol must be letters, digits, '.', '-' or a space", null, 0));
+            long? conid;
+            try { conid = await ibkr.ResolveConidAsync(sym, "STK", ct); }
+            catch (Exception ex) { return Results.Ok(Fail("the IBKR contract id could not be read: " + ex.Message, null, 0)); }
+            if (conid is null) return Results.Ok(Fail("IBKR has no contract id for this symbol", null, 0));
+            var r = await ibkr.GetNewsAsync(conid.Value, limit, fresh, ct);
+            if (!r.Ok) return Results.Ok(Fail(r.Reason ?? "failed", conid, r.HttpStatus));
+            return Results.Ok(new
+            {
+                ok = true, reason = (string?)null, source = "ibkr", symbol = sym, conid, httpStatus = r.HttpStatus, account,
+                count = r.Items.Count, items = r.Items, fetchedAtUtc = DateTimeOffset.UtcNow,
+            });
+        })
+        .WithName("IBKRNewsForSymbol");
+
+        // GET /api/integrations/ibkr/market-news?category=briefing|top|portfolio
+        // briefing = the Briefing.com market column (full text); top = IBKR's
+        // top headlines; portfolio = headlines for the PAPER session's holdings.
+        app.MapGet("/integrations/ibkr/market-news", async (
+            IBKRClient ibkr, CancellationToken ct, string? category, int limit = 30) =>
+        {
+            var cat = string.IsNullOrWhiteSpace(category) ? "briefing" : category.Trim().ToLowerInvariant();
+            if (cat == "briefing")
+            {
+                var b = await ibkr.GetNewsBriefingAsync(ct);
+                return Results.Ok(new
+                {
+                    ok = b.Ok, reason = b.Reason, source = "ibkr", category = cat, httpStatus = b.HttpStatus,
+                    title = b.Title, text = b.Text, provider = b.Provider, sourceCode = b.SourceCode,
+                    publishedAt = b.PublishedAt, fetchedAtUtc = DateTimeOffset.UtcNow,
+                });
+            }
+            if (cat is not ("top" or "portfolio"))
+                return Results.BadRequest(new { ok = false, reason = "category must be briefing, top or portfolio" });
+            var r = cat == "top" ? await ibkr.GetNewsTopAsync(limit, ct) : await ibkr.GetNewsPortfolioAsync(limit, ct);
+            return Results.Ok(new
+            {
+                ok = r.Ok, reason = r.Reason, source = "ibkr", category = cat, httpStatus = r.HttpStatus,
+                count = r.Items.Count, items = r.Items, fetchedAtUtc = DateTimeOffset.UtcNow,
+            });
+        })
+        .WithName("IBKRMarketNews");
+
         // GET /api/integrations/ibkr/watchlists — the session user's watchlists;
         // with ?id=N, that list's instruments. Read-only. `body` is IBKR's own
         // JSON when it parses, otherwise the raw text in `raw`.

@@ -12,6 +12,16 @@ from tradepro_strategies import news
 from tradepro_strategies.news import NewsItem
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def ibkr_quiet(monkeypatch):
+    """These tests are about Yahoo and Finnhub; IBKR (the first source since
+    NEWS_IBKR_V1) answers "read, nothing" unless a test says otherwise."""
+    monkeypatch.setattr(news, "_ibkr", lambda s, l, a: ([], None))
+
+
 def _item(t="Nvidia slides"):
     return NewsItem(title=t, publisher="Reuters", link=None,
                     published_at="2026-11-20T15:00:00+00:00", thumbnail=None)
@@ -22,15 +32,15 @@ def test_every_source_down_is_a_failure_with_reasons(monkeypatch):
     monkeypatch.setattr(news, "_finnhub", lambda s, l, a: ([], "finnhub via api: HTTP 502"))
     r = news.read_news("NVDA")
     assert r.failed and r.items == []
-    assert r.errors == ["yahoo: YFDataException: down", "finnhub via api: HTTP 502"]
+    assert r.errors == ["finnhub via api: HTTP 502", "yahoo: YFDataException: down"]
 
 
-def test_yahoo_down_falls_through_to_finnhub(monkeypatch):
-    monkeypatch.setattr(news, "_fetch_yahoo", lambda s, l, a: ([], "yahoo: down"))
-    monkeypatch.setattr(news, "_finnhub", lambda s, l, a: ([_item()], None))
+def test_finnhub_down_falls_through_to_yahoo(monkeypatch):
+    monkeypatch.setattr(news, "_finnhub", lambda s, l, a: ([], "finnhub via api: HTTP 502"))
+    monkeypatch.setattr(news, "_fetch_yahoo", lambda s, l, a: ([_item()], None))
     r = news.read_news("NVDA")
-    assert not r.failed and r.source == "finnhub" and len(r.items) == 1
-    assert r.errors == ["yahoo: down"]      # the failed source is still named
+    assert not r.failed and r.source == "yahoo" and len(r.items) == 1
+    assert r.errors == ["finnhub via api: HTTP 502"]      # the failed source is still named
 
 
 def test_a_quiet_source_is_not_a_failure(monkeypatch):

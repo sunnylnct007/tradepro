@@ -41,6 +41,8 @@ type Verify = {
   swing_low_below_close?: number | null; sector_fund?: string | null; fund_move_5d_pct?: number | null;
   earnings?: { held: boolean; last?: string | null; next?: string | null; next_estimated?: boolean; note?: string };
   news?: { read: boolean; since?: string; count?: number; at_least?: boolean; note?: string;
+           /** The feed: "IBKR · Dow Jones" or "Finnhub". source_note says when IBKR failed and another feed filled in. */
+           source?: string | null; source_note?: string | null;
            top?: { title: string; link: string | null; publisher: string | null; published_at: string | null } | null };
   semis_switch?: { on: boolean | null; size?: "half" | "full"; note: string };
   note?: string;
@@ -113,7 +115,7 @@ const newsText = (v?: Verify) => {
   const n = v?.news;
   if (!n) return "not read";
   if (!n.read) return n.note ?? "NEWS NOT READ";
-  return `${n.count}${n.at_least ? "+" : ""} since ${n.since}${n.top ? `: ${n.top.title}` : ""}`;
+  return `${n.count}${n.at_least ? "+" : ""} since ${n.since}${n.top ? `: ${n.top.title}` : ""}${n.source ? ` [${n.source}]` : ""}`;
 };
 
 const CSV: Array<[string, (r: Row) => string | number | null | undefined]> = [
@@ -128,6 +130,7 @@ const CSV: Array<[string, (r: Row) => string | number | null | undefined]> = [
   ["Earnings last", (r) => r.verify?.earnings?.last], ["Earnings next", (r) => r.verify?.earnings?.next],
   ["Earnings note", (r) => (r.verify?.earnings?.held ? (r.verify.earnings.next_estimated ? "next date is an ESTIMATE" : "") : earnText(r.verify))],
   ["News count", (r) => (r.verify?.news?.read ? `${r.verify.news.count}${r.verify.news.at_least ? "+" : ""}` : newsText(r.verify))],
+  ["News source", (r) => r.verify?.news?.source], ["News source note", (r) => r.verify?.news?.source_note],
   ["Top headline", (r) => r.verify?.news?.top?.title], ["Headline link", (r) => r.verify?.news?.top?.link],
   ["As of", (r) => r.as_of],
 ];
@@ -214,6 +217,8 @@ function Facts({ r, td }: { r: Row; td: React.CSSProperties }) {
           <>
             {n.count}{n.at_least ? "+" : ""} headline{n.count === 1 ? "" : "s"}
             {n.top && <>: {n.top.link ? <a href={n.top.link} target="_blank" rel="noopener noreferrer">{n.top.title}</a> : n.top.title}</>}
+            {n.source && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{n.source}</div>}
+            {n.source_note && <div style={{ fontSize: 11, color: WARN }}>{n.source_note}</div>}
           </>
         )}
       </td>

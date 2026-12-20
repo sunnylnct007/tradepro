@@ -1047,9 +1047,31 @@ def income_ledger() -> dict:
 
 
 def get_market_news(category: str = "general", limit: int = 20) -> dict:
-    """Market-wide headlines (Finnhub general news via the TradePro API): the
-    macro tape — Fed, IPOs, sector moves — that one stock's feed misses. A
-    failed read returns ok=false with the reason, never an empty list."""
+    """Market-wide news through the TradePro API. `briefing` is the
+    Briefing.com market column from IBKR, full text (NEWS_IBKR_V1); `top` is
+    IBKR's top headlines; any other category is Finnhub's (general, forex,
+    crypto, merger). A failed read returns ok=false with the reason, never an
+    empty list."""
+    cat = (category or "general").strip().lower()
+    if cat in ("briefing", "top"):
+        src = f"live://market_news/{cat}"
+        try:
+            d = _get("/api/integrations/ibkr/market-news", params={"category": cat, "limit": max(1, min(limit, 100))})
+        except Exception as e:  # noqa: BLE001
+            return _err("get_market_news", str(e), category=cat)
+        if not d.get("ok"):
+            return {"_source": src, "fetched_at": _now_iso(), "ok": False, "category": cat, "items": [],
+                    "error": f"IBKR {cat} could not be read — this is NOT 'no news': {d.get('reason') or 'no reason given'}"}
+        if cat == "briefing":
+            return {"_source": src, "fetched_at": _now_iso(), "ok": True, "category": cat,
+                    "source_label": "IBKR · " + (d.get("provider") or "Briefing.com"), "source_code": d.get("sourceCode"),
+                    "title": d.get("title"), "published_at": d.get("publishedAt"), "text": d.get("text"),
+                    "note": None if d.get("publishedAt") else "IBKR sent no time with this column; read the first line for its date"}
+        items = [{"headline": r.get("headline"), "source": r.get("provider") or r.get("sourceCode"),
+                  "source_code": r.get("sourceCode"), "source_label": "IBKR · " + (r.get("provider") or r.get("sourceCode") or "source not named"),
+                  "id": r.get("id"), "url": r.get("link"), "related": r.get("symbol"), "published_at": r.get("publishedAt"),
+                  "_source": f"{src}/items[{i}]"} for i, r in enumerate(d.get("items") or [])]
+        return {"_source": src, "fetched_at": _now_iso(), "ok": True, "category": cat, "count": len(items), "items": items}
     try:
         d = _get("/api/integrations/finnhub/market-news", params={"category": category})
     except Exception as e:  # noqa: BLE001

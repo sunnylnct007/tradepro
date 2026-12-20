@@ -1118,6 +1118,100 @@ public sealed class IBKRClient
         catch (Exception ex) { return (0, null, ex.Message); }
     }
 
+    // ─── News (NEWS_IBKR_V1, read-only) ─────────────────────────────
+    //
+    // Per-name headlines: GET /iserver/news?conid=N. On 19 and 20 Dec 2026 (a
+    // weekend) this answered 503, "server id not found" until a snapshot had
+    // been read for the conid. So: one try, one snapshot read and retry on
+    // that message, and after a failure no further IBKR call for
+    // NewsDownFor: a desk run asks for ~60 names and must not send 120
+    // requests at a route that is down. The reason and the retry time are
+    // returned on every skipped call, never an empty list.
+    private static readonly TimeSpan NewsDownFor = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan NewsCacheFor = TimeSpan.FromMinutes(3);
+    private static readonly ConcurrentDictionary<string, (DateTime UntilUtc, string Reason, int Status)> _newsDown = new();
+    private static readonly ConcurrentDictionary<long, (DateTime AtUtc, IBKRNewsRead Read)> _newsCache = new();
+
+    private static string? NewsSkip(string route, out int status)
+    {
+        status = 0;
+        if (!_newsDown.TryGetValue(route, out var d) || d.UntilUtc <= DateTime.UtcNow) return null;
+        status = d.Status;
+        return $"{d.Reason}; not asked again until {d.UntilUtc:HH:mm} UTC";
+    }
+
+    private async Task<(int Status, string? Body)> NewsGetAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            using var resp = await SendWithAuthAsync(HttpMethod.Get, path, null, ct);
+            var text = await resp.Content.ReadAsStringAsync(ct);
+            return ((int)resp.StatusCode, text.Length > 400_000 ? text[..400_000] : text);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { return (0, ex.Message); }
+    }
+
+    /// <summary>Headlines for one conid, newest first. <paramref name="fresh"/>
+    /// skips the cache and the "route is down" memory (the weekday re-test).</summary>
+    public async Task<IBKRNewsRead> GetNewsAsync(long conid, int limit = 20, bool fresh = false, CancellationToken ct = default)
+    {
+        if (!_options.IsEnabled) return new IBKRNewsRead(false, "IBKR disabled", 0, Array.Empty<IBKRNewsItem>());
+        limit = Math.Clamp(limit, 1, 100);
+        if (!fresh)
+        {
+            if (_newsCache.TryGetValue(conid, out var c) && DateTime.UtcNow - c.AtUtc < NewsCacheFor)
+                return c.Read with { Items = c.Read.Items.Take(limit).ToList() };
+            if (NewsSkip("name", out var st) is { } skip) return new IBKRNewsRead(false, skip, st, Array.Empty<IBKRNewsItem>());
+        }
+        var path = $"v1/api/iserver/news?conid={conid}";
+        var (status, body) = await NewsGetAsync(path, ct);
+        if (status == 503 && (body ?? "").Contains("server id not found", StringComparison.OrdinalIgnoreCase))
+        {
+            await GetSnapshotRawAsync(conid, "31", ct);   // takes a line and gives it back
+            (status, body) = await NewsGetAsync(path, ct);
+        }
+        var read = IBKRNews.Outcome(status, body, 100);
+        if (read.Ok)
+        {
+            _newsDown.TryRemove("name", out _);
+            _newsCache[conid] = (DateTime.UtcNow, read);
+            if (_newsCache.Count > 2000) _newsCache.Clear();
+        }
+        else if (status is 0 or >= 500)
+        {
+            _newsDown["name"] = (DateTime.UtcNow + NewsDownFor, read.Reason ?? "failed", status);
+            _log.LogWarning("IBKR per-name news failed for conid {Conid}: {Reason}", conid, read.Reason);
+        }
+        return read with { Items = read.Items.Take(limit).ToList() };
+    }
+
+    /// <summary>Market-wide top headlines: GET /iserver/news/top.</summary>
+    public async Task<IBKRNewsRead> GetNewsTopAsync(int limit = 20, CancellationToken ct = default)
+    {
+        if (!_options.IsEnabled) return new IBKRNewsRead(false, "IBKR disabled", 0, Array.Empty<IBKRNewsItem>());
+        var (status, body) = await NewsGetAsync("v1/api/iserver/news/top", ct);
+        return IBKRNews.Outcome(status, body, limit);
+    }
+
+    /// <summary>Headlines for the session's own holdings: GET /iserver/news/portfolio.
+    /// This is the PAPER session's book.</summary>
+    public async Task<IBKRNewsRead> GetNewsPortfolioAsync(int limit = 50, CancellationToken ct = default)
+    {
+        if (!_options.IsEnabled) return new IBKRNewsRead(false, "IBKR disabled", 0, Array.Empty<IBKRNewsItem>());
+        var (status, body) = await NewsGetAsync("v1/api/iserver/news/portfolio", ct);
+        return IBKRNews.Outcome(status, body, limit);
+    }
+
+    /// <summary>The Briefing.com market column: GET /iserver/news/briefing.
+    /// Answered 200 on Sat 19 Dec and 503 on Sun 20 Dec 2026.</summary>
+    public async Task<IBKRBriefing> GetNewsBriefingAsync(CancellationToken ct = default)
+    {
+        if (!_options.IsEnabled) return new IBKRBriefing(false, "IBKR disabled", 0, null, null, null, null, null);
+        var (status, body) = await NewsGetAsync("v1/api/iserver/news/briefing", ct);
+        return IBKRNews.ParseBriefing(status, body);
+    }
+
     /// <summary>
     /// The session user's own watchlists — GET /iserver/watchlists?SC=USER_WATCHLIST,
     /// or one list's contents with GET /iserver/watchlist?id=N. Read-only.

@@ -523,8 +523,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("get_news_with_sentiment")
     def get_news_with_sentiment(symbol: str, limit: int = 8) -> str:
-        """Recent headlines + LLM-scored sentiment per headline.
-        7-day rolling summary included. Cite individual headlines as
+        """Recent headlines + LLM-scored sentiment per headline. IBKR is the
+        main feed; each item carries `source_label` ("IBKR · Dow Jones",
+        "Finnhub"). `news_read.note` says when IBKR failed and another feed
+        filled in. 7-day rolling summary included. Cite individual headlines as
         `live://news/<symbol>/items[<i>]`."""
         return _json(t.get_news_with_sentiment(symbol, limit))
 
@@ -825,10 +827,12 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @mcp.tool()
     @instrumented("get_market_news")
     def get_market_news(category: str = "general", limit: int = 20) -> str:
-        """Market-wide headlines (Fed, IPOs, sector moves) — the macro tape a
-        single stock's feed misses. category: general | forex | crypto | merger.
-        ok=false with a reason means the feed could NOT be read; that is not
-        the same as a quiet day. Cite as `live://market_news/<category>/items[<i>]`."""
+        """Market-wide news. category `briefing` = the Briefing.com market
+        column from IBKR, full text in `text` (read this first for the day's
+        market); `top` = IBKR top headlines; general | forex | crypto | merger
+        = Finnhub headlines. ok=false with a reason means the feed could NOT
+        be read; that is not the same as a quiet day. Cite as
+        `live://market_news/<category>` or `.../items[<i>]`."""
         return _json(t.get_market_news(category, limit))
 
     @mcp.tool()

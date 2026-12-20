@@ -10,9 +10,8 @@
  * EquityCurveCard). The history only goes back to when capture shipped, so
  * longer windows simply show what exists — never padded/fabricated.
  *
- * Bottom: a "news coming soon" stub. There's no readily-available news feed
- * source on the frontend, so per the no-fabrication rule we render a stub
- * rather than invent items.
+ * Bottom: the Briefing.com market column read from IBKR (NEWS_IBKR_V1). A
+ * read that fails shows the reason, never an empty column.
  *
  * Mobile: the page stacks this rail BELOW the work-area (see Desk.tsx grid),
  * and the rail can be collapsed to reclaim vertical space.
@@ -153,16 +152,64 @@ export function DeskRightRail() {
         </>
       )}
 
-      {/* News / activity — no frontend source yet, honest stub. */}
-      <div style={{ borderTop: "1px solid #1b2233", paddingTop: 8 }}>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
-          News & Activity
-        </div>
-        <div style={{ fontSize: 11, color: "var(--text-muted)", fontStyle: "italic" }}>
-          News feed coming soon.
-        </div>
-      </div>
+      <MarketColumn />
     </aside>
+  );
+}
+
+/** The market column: IBKR's Briefing.com piece, the same one the owner reads
+ *  in IBKR. Re-read every 15 minutes. */
+function MarketColumn() {
+  type B = Awaited<ReturnType<typeof api.ibkrBriefing>>;
+  const [b, setB] = useState<B | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      api.ibkrBriefing()
+        .then((r) => { if (live) { setB(r); setErr(null); } })
+        .catch((e) => { if (live) setErr(e instanceof Error ? e.message : String(e)); });
+    };
+    load();
+    const t = setInterval(load, 15 * 60_000);
+    return () => { live = false; clearInterval(t); };
+  }, []);
+
+  const failed = err ?? (b && !b.ok ? b.reason ?? "no reason given" : null);
+  const text = b?.ok ? b.text ?? "" : "";
+  const long = text.length > 600;
+  return (
+    <div style={{ borderTop: "1px solid #1b2233", paddingTop: 8 }}>
+      <div style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
+        Market column
+      </div>
+      {!b && !err && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Reading…</div>}
+      {failed && (
+        <div style={{ fontSize: 11, color: "#d29922" }}>
+          The IBKR market column could not be read: {failed}. This is not a quiet day.
+        </div>
+      )}
+      {b?.ok && (
+        <>
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 2 }}>{b.title || "Untitled"}</div>
+          <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 6 }}>
+            IBKR · {b.provider ?? b.sourceCode ?? "Briefing.com"}
+            {b.publishedAt ? ` · ${new Date(b.publishedAt).toLocaleString()}` : ` · read ${new Date(b.fetchedAtUtc).toLocaleTimeString()}`}
+          </div>
+          <div style={{ fontSize: 11, lineHeight: 1.45, whiteSpace: "pre-wrap", color: "var(--text-dim)" }}>
+            {open || !long ? text : `${text.slice(0, 600)}…`}
+          </div>
+          {long && (
+            <button type="button" onClick={() => setOpen((o) => !o)}
+              style={{ marginTop: 4, fontSize: 11, background: "none", border: "none", color: "#6ea3ff", cursor: "pointer", padding: 0 }}>
+              {open ? "Show less" : "Show all"}
+            </button>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
