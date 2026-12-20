@@ -150,3 +150,34 @@ reusable for later questions), `backtests/context_model_v1_result.json`,
   top three reasons), paper forward test first.
 - FAIL → the conclusion is recorded: combining index, sector and stock
   technicals does not rank trades better than the regime rule alone.
+
+## 11. Clarifications of 20 Dec 2026 (committed before any model is fitted; gates and feature list unchanged)
+
+From the owner's note:
+
+1. M3 is LightGBM with max_depth 3 (num_leaves 8), 200 trees, learning_rate 0.05, min_data_in_leaf 200. No tuning.
+2. Stage 1 (daily) runs first. Stage 2 only if stage 1 passes.
+3. The Kronos forecast is not a feature in V1. If KRONOS_ZEROSHOT_V1 passes, adding it is CONTEXT_MODEL_V2, registered separately.
+4. Reported, not gated: the model score at the close before each of the owner's stock and fund entries since 1 July 2026, split into winners and losers (close 10 sessions after the entry above the entry price). Read from the private report on the owner's Mac; only counts and averages are committed. Entries in names outside the point-in-time cache, or after its last bar, are counted and not scored.
+
+How the spec is read where it left a choice (fixed now):
+
+- **Events.** One event per name per family while no earlier event of that family is inside its 10-session hold. Entry at the close of the signal day, exit at the close 10 sessions later, 2 × the house cost, as the swing studies. Both families are pooled in one model; results are also shown by family.
+- **Walk-forward ranking.** Scores are ranked within each out-of-sample year. Top fifth = top quintile.
+- **M2.** Missing values take the training-set median with a "missing" flag; standardised on the training set; L2 strength C = 1.0.
+- **M0, M1, M1b.** Applied as filters to the same events: M0 = SPY regime trend with medium or high volatility; M1 = M0 and the sector fund below its 50-day; M1b = dip-family events where the fund's 10-day return is −5% or less, the fund is below its 50-day, at least 3 sector members meet the dip condition that day and SPY is above its 200-day.
+- **t statistics.** Clustered by entry date, as `regime_regrade_v1.clustered_t`. Differences use the two clustered standard errors.
+- **C5.** A year's share is its summed top-quintile excess over the total across years.
+- **C6.** Median over every calendar week in the out-of-sample years, weeks with no event counted as zero.
+- **Partial dependence** is reported as mean realised excess and mean model score by bucket of each named variable over the out-of-sample events.
+
+Data limits found before the run:
+
+- The point-in-time cache holds open, close and volume for members, not high or low. ATR for stocks is built from open and close: the largest of |close − prior close|, |open − prior close| and |close − open|. Funds and SPY have full bars.
+- Earnings dates are held for 244 names, mostly from late 2020. "Days since and to earnings" is blank elsewhere and the model is told it is blank. This is a gap, reported with its coverage.
+- XLRE (from 2015) and XLC (from 2018) did not exist earlier: sector-fund features are blank before then.
+- Overseas features are set for the semiconductor names only (the SMH list of SECTOR_WASHOUT_V1) and blank elsewhere.
+- VIX is the cash index from the overseas snapshot.
+- 2026 is a part year: the cache ends on 2 Dec 2026 and an event needs 10 sessions after it.
+- **Label.** M2 and M3 are both fitted to the binary label (excess above 0) and ranked by predicted probability; the continuous excess is used only for grading.
+- **Dataset file.** The event × feature table is written to the private cache on the Mac (`~/.cache/tradepro/context_model_v1/`), not to the repository, if it is larger than 5 MB.
