@@ -2289,6 +2289,93 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "context_model_v1",
+   "date": "2026-12-20",
+   "title": "Index, sector and stock context together, as a model (logistic and LightGBM)",
+   "gatesFile": "strategies/CONTEXT_MODEL_V1.md",
+   "gatesCommit": "96a43309",
+   "resultFile": "strategies/CONTEXT_MODEL_V1_RESULT.md",
+   "question": "Do index, sector and stock technicals read together rank dip and pullback entries better than the SPY regime rule alone?",
+   "prediction": "The owner's view: we look at more correlations than most, so the combination should carry an edge.",
+   "headline": "34,982 walk-forward events 2014-2026: logistic top fifth +0.66 pts (t 2.53), LightGBM +0.50 (t 1.39); the plain regime rule makes +0.41 and the sector-washout rule +1.95. Logistic 1 of 6 gates, LightGBM 0 of 6",
+   "verdict": "FAIL",
+   "why": "The models sort entries a little but their best fifth is no better than the regime rule (+0.25 and +0.09 pts over it, t under 1). What they learned is market state: breadth, VIX and index trend carry almost all the weight. Both lose in 2018, 2022 and March 2020. Stage 2 not run.",
+   "gates": [
+    {
+     "id": "M2 C1",
+     "test": "top fifth mean excess at least +1.0 pts, clustered t at least 2.0",
+     "result": "0.656 pts, t 2.53",
+     "pass": false
+    },
+    {
+     "id": "M2 C2",
+     "test": "top minus bottom fifth at least +1.5 pts, t at least 2.0",
+     "result": "1.344 pts, t 5.54",
+     "pass": false
+    },
+    {
+     "id": "M2 C3",
+     "test": "2021 onward: top fifth excess above 0, t at least 1.5",
+     "result": "0.431 pts, t 0.8",
+     "pass": false
+    },
+    {
+     "id": "M2 C4",
+     "test": "top fifth beats M0 by +0.5 pts (t 2.0) and is at least M1b's mean excess",
+     "result": "vs M0 0.247 pts, t 0.87; M1b mean 1.95",
+     "pass": false
+    },
+    {
+     "id": "M2 C5",
+     "test": "positive in 70% of years, no year above 30% of total excess",
+     "result": "76.9% of years positive; largest year 33.2%",
+     "pass": false
+    },
+    {
+     "id": "M2 C6",
+     "test": "median at least 3 top-fifth events a week",
+     "result": "median 3.0 a week",
+     "pass": true
+    },
+    {
+     "id": "M3 C1",
+     "test": "top fifth mean excess at least +1.0 pts, clustered t at least 2.0",
+     "result": "0.499 pts, t 1.39",
+     "pass": false
+    },
+    {
+     "id": "M3 C2",
+     "test": "top minus bottom fifth at least +1.5 pts, t at least 2.0",
+     "result": "0.731 pts, t 2.65",
+     "pass": false
+    },
+    {
+     "id": "M3 C3",
+     "test": "2021 onward: top fifth excess above 0, t at least 1.5",
+     "result": "0.707 pts, t 0.55",
+     "pass": false
+    },
+    {
+     "id": "M3 C4",
+     "test": "top fifth beats M0 by +0.5 pts (t 2.0) and is at least M1b's mean excess",
+     "result": "vs M0 0.09 pts, t 0.31; M1b mean 1.95",
+     "pass": false
+    },
+    {
+     "id": "M3 C5",
+     "test": "positive in 70% of years, no year above 30% of total excess",
+     "result": "69.2% of years positive; largest year 48.3%",
+     "pass": false
+    },
+    {
+     "id": "M3 C6",
+     "test": "median at least 3 top-fifth events a week",
+     "result": "median 2.0 a week",
+     "pass": false
+    }
+   ]
   }
  ]
 }

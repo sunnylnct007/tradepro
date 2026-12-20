@@ -2948,3 +2948,12 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - A second run on the same close rebuilds that night's paper entries from the rows; earlier nights are never rebuilt.
 - **Checked and not a fault:** "readiness says all 234 current while F, GM, KMI, SMCI stop on 9 Nov". Those names are on the owner's verdict lists stored on 19 Dec and were outside the harvest until #650 added the lists to its scope the same day. Friday's harvest predates that. First harvest that covers them: Monday 21 Dec night. EMB has never been stored. **Verify on Tuesday that all five have bars.**
 - Reviewers' points left for the owner: step 1 before step 7 (AAPL would be a BUY at step 7); a BUY the session after an earnings report (the check looks forward only); the rotation engine is in cash (SPY below its 200-day) while this list gives BUYs; the 3× credit spread exit from the 5 Dec exit study still awaits approval.
+
+## 2026-12-20 (Sun) — CONTEXT_MODEL_V1 stage 1: FAIL (logistic 1 of 6, LightGBM 0 of 6)
+
+- 48,258 dip and pullback events on point-in-time S&P members, 53 features (index, sector fund, stock, correlation, overseas for semis), walk-forward 2014-2026. Result: `strategies/CONTEXT_MODEL_V1_RESULT.md`.
+- **Neither model's top fifth beats the plain SPY regime rule**: logistic +0.66 pts (t 2.53), LightGBM +0.50 (t 1.39), M0 +0.41, sector-washout near-miss +1.95 on 788 events. Stage 2 (intraday) not run.
+- What the models learned is market state: breadth, VIX and QQQ/SPY trend carry almost all the weight. Sector-wide dips beat lone dips by about half a point, as before.
+- The owner's 59 scorable entries since July: winners at the 33rd percentile of model score, losers at the 28th. No separation.
+- Harness: `backtests/studies/context_model_v1.py` (`build` in the desk venv, `fit` in a venv with lightgbm and scikit-learn; the desk venv has neither). The event table is in `~/.cache/tradepro/context_model_v1/` on the Mac (13.6 MB), not in the repo.
+- KRONOS_ZEROSHOT_V1 (gates 17487d84, branch `study/kronos-zeroshot-v1`) is running on the Mac; CONTEXT_MODEL_V2 is open only if it passes.
