@@ -402,6 +402,13 @@ export const api = {
   // Free-form key-value settings (migration 011_settings_kv.sql).
   // Each row has metadata (label, description, value_type, min/max,
   // allowed_values) so the UI renders the right input automatically.
+  /** The Briefing.com market column from IBKR (NEWS_IBKR_V1). ok=false carries
+   *  the reason; it is never an empty column. */
+  ibkrBriefing: () =>
+    get<{
+      ok: boolean; reason: string | null; title: string | null; text: string | null;
+      provider: string | null; sourceCode: string | null; publishedAt: string | null; fetchedAtUtc: string;
+    }>("/api/integrations/ibkr/market-news?category=briefing"),
   settingsKv: () =>
     get<{
       settings: Array<{

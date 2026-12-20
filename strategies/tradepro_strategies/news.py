@@ -1,6 +1,9 @@
 """Per-symbol news headlines (no sentiment scoring — that's Phase 6).
 
-Pulled from Yahoo's news feed via yfinance.Ticker.news. Returns the
+Source order (NEWS_IBKR_V1, 20 Dec 2026): IBKR through the TradePro API,
+then Finnhub, then Yahoo. See read_news().
+
+The Yahoo reader pulls from Yahoo's news feed via yfinance.Ticker.news. Returns the
 most recent N items so a user can see *what's been said* about a
 symbol alongside the rule-based verdict, without the system pretending
 to interpret the news.
@@ -29,6 +32,18 @@ class NewsItem:
     link: str | None
     published_at: str | None
     thumbnail: str | None
+    # NEWS_IBKR_V1: which feed served the headline (ibkr | finnhub | yahoo),
+    # IBKR's item id and its source code (DJ-N, REUTERS, BZ...).
+    id: str | None = None
+    source_code: str | None = None
+    feed: str | None = None
+
+    @property
+    def source_label(self) -> str | None:
+        """What the desk shows: "IBKR · Dow Jones", "Finnhub", "Yahoo"."""
+        if self.feed == "ibkr":
+            return "IBKR · " + (self.publisher or self.source_code or "source not named")
+        return FEED_NAMES.get(self.feed or "")
 
     def to_dict(self) -> dict:
         return {
@@ -37,7 +52,14 @@ class NewsItem:
             "link": self.link,
             "published_at": self.published_at,
             "thumbnail": self.thumbnail,
+            "id": self.id,
+            "source_code": self.source_code,
+            "feed": self.feed,
+            "source_label": self.source_label,
         }
+
+
+FEED_NAMES = {"ibkr": "IBKR", "finnhub": "Finnhub", "yahoo": "Yahoo"}
 
 
 def _epoch_to_iso(epoch) -> str | None:
@@ -228,9 +250,99 @@ class NewsRead:
         """Nothing came back AND at least one source could not be read."""
         return not self.items and bool(self.errors)
 
+    @property
+    def note(self) -> str | None:
+        """Says so when IBKR, the main source, failed and another feed filled in."""
+        ibkr = next((e for e in self.errors if e.startswith("ibkr")), None)
+        if ibkr and self.items and self.source != "ibkr":
+            return f"IBKR news could not be read ({ibkr[:140]}); headlines are from {FEED_NAMES.get(self.source or '', self.source)}"
+        return None
+
+    @property
+    def label(self) -> str | None:
+        """Source line for the desk: the feed, and for IBKR its providers."""
+        if not self.items:
+            return None
+        if self.source != "ibkr":
+            return FEED_NAMES.get(self.source or "", self.source)
+        names: list[str] = []
+        for i in self.items:
+            n = i.publisher or i.source_code
+            if n and n not in names:
+                names.append(n)
+        return "IBKR · " + ", ".join(names[:4]) + (" and others" if len(names) > 4 else "") if names else "IBKR"
+
     def to_dict(self) -> dict:
-        return {"source": self.source, "errors": self.errors, "failed": self.failed,
-                "count": len(self.items)}
+        return {"source": self.source, "label": self.label, "note": self.note, "errors": self.errors,
+                "failed": self.failed, "count": len(self.items)}
+
+
+def _ibkr(symbol: str, limit: int, max_age_days: int) -> tuple[list[NewsItem], str | None]:
+    """IBKR headlines through the TradePro API (NEWS_IBKR_V1), the same feed
+    the owner reads on screen. The API holds the one IBKR session; every IBKR
+    call stays in IBKRClient.cs. A failed read returns the reason."""
+    sym = (symbol or "").strip().upper()
+    if not sym or any(c in sym for c in "^=/") or sym.endswith(".L"):
+        return [], None          # a Yahoo-style index or London ticker: not asked of IBKR's US lookup
+    try:
+        import requests
+        from urllib.parse import quote
+
+        base, token = _api_base_and_token()
+        r = requests.get(f"{base.rstrip('/')}/api/integrations/ibkr/news/{quote(sym)}",
+                         params={"limit": max(1, min(limit, 100))},
+                         headers={"Authorization": f"Bearer {token}"} if token else {},
+                         timeout=30)
+        if r.status_code != 200:
+            return [], f"ibkr via api: HTTP {r.status_code}"
+        d = r.json()
+        if not d.get("ok"):
+            return [], f"ibkr: {d.get('reason') or 'failed with no reason given'}"
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat()
+        out = []
+        for row in d.get("items") or []:
+            at = row.get("publishedAt")
+            if not row.get("headline") or (at and str(at) < cutoff[:19]):
+                continue
+            out.append(NewsItem(title=row["headline"], publisher=row.get("provider") or row.get("sourceCode"),
+                                link=row.get("link"), published_at=at, thumbnail=None,
+                                id=row.get("id"), source_code=row.get("sourceCode"), feed="ibkr"))
+        return out[:limit], None
+    except Exception as exc:  # noqa: BLE001
+        return [], f"ibkr via api: {type(exc).__name__}: {str(exc)[:120]}"
+
+
+DEDUPE_WINDOW_MINUTES = 10
+
+
+def _when(item: NewsItem) -> datetime | None:
+    try:
+        ts = datetime.fromisoformat(str(item.published_at).replace("Z", "+00:00"))
+        return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+    except (ValueError, TypeError):
+        return None
+
+
+def dedupe(items: list[NewsItem], window_minutes: int = DEDUPE_WINDOW_MINUTES) -> list[NewsItem]:
+    """One row per story: the same headline (letters and digits only, case
+    ignored) within `window_minutes` is the same item. The first one wins, so
+    put the preferred feed first. Two undated copies of a headline also match;
+    a dated and an undated copy do not."""
+    kept: list[NewsItem] = []
+    seen: dict[str, list[datetime | None]] = {}
+    for it in items:
+        key = "".join(ch for ch in (it.title or "").lower() if ch.isalnum())
+        if not key:
+            continue
+        ts = _when(it)
+        twin = any((ts is None and t is None) or
+                   (ts is not None and t is not None and abs((ts - t).total_seconds()) <= window_minutes * 60)
+                   for t in seen.get(key, []))
+        if twin:
+            continue
+        seen.setdefault(key, []).append(ts)
+        kept.append(it)
+    return kept
 
 
 def _finnhub_via_api(symbol: str, limit: int, days: int) -> tuple[list[NewsItem], str | None]:
@@ -297,15 +409,19 @@ def _finnhub(symbol: str, limit: int, max_age_days: int) -> tuple[list[NewsItem]
 
 
 def read_news(symbol: str, limit: int = 8, max_age_days: int = 14) -> NewsRead:
-    """Yahoo, then Finnhub. Returns the first source with headlines, and the
-    errors of every source that could not be read."""
+    """IBKR, then Finnhub, then Yahoo (NEWS_IBKR_V1). Returns the first source
+    with headlines, and the errors of every source that could not be read, so
+    a fallback is never passed off as the main feed."""
     errors: list[str] = []
-    for name, fn in (("yahoo", _fetch_yahoo), ("finnhub", _finnhub)):
+    for name, fn in (("ibkr", _ibkr), ("finnhub", _finnhub), ("yahoo", _fetch_yahoo)):
         items, err = fn(symbol, limit, max_age_days)
         if err:
             errors.append(err)
         if items:
-            return NewsRead(items, name, errors)
+            for it in items:
+                if it.feed is None:
+                    it.feed = name
+            return NewsRead(dedupe(items), name, errors)
     return NewsRead([], None, errors)
 
 

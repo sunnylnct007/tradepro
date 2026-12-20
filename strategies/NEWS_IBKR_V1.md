@@ -1,0 +1,90 @@
+# NEWS_IBKR_V1: IBKR as the main news source
+
+Owner spec, 20 Dec 2026. Builds on the read-only news probe (#644), the 19 Dec
+SHARED_CONTEXT entry "IBKR news is on the Web API", and DESK_VERDICT_V1
+amendment 2 (unscored news is a note, not a WAIT).
+
+Does not change: every IBKR call goes through `IBKRClient.cs`; the Web API
+comes first, the Gateway second.
+
+## Why
+
+The owner reads IBKR's news on screen. TradePro should read the same feed, so
+the desk and the owner see the same headlines. Before this, per-name headlines
+came from Yahoo and Finnhub, and Yahoo was down on 20 Dec.
+
+## What the probe showed (paper session)
+
+| Path | Sat 19 Dec | Sun 20 Dec |
+|---|---|---|
+| `iserver/news/portfolio` | 200, 34 headlines for the session's holdings | 200 |
+| `iserver/news/briefing` | 200, Briefing.com market column, full text | 503 |
+| `iserver/news/sources` | 200, 16 source codes | 200 |
+| `iserver/news?conid=N` | 503 ("server id not found" before a snapshot read) | 503 |
+| `iserver/news/top` | 503 | 503 |
+| article bodies | no path found | not tried |
+
+## Step 1: weekday re-test (decides the route)
+
+Run `tradepro-news-ibkr-retest` with five names between 14:30 and 21:00 UTC on
+a trading day. It asks IBKR afresh for each name, for the top headlines and
+for the Briefing column, and prints status, headline count, source codes and
+newest time. Record the table in SHARED_CONTEXT.
+
+## Step 2: per-name headlines
+
+Route A, the Web API (built 20 Dec, not yet seen answering 200):
+
+- `IBKRClient.GetNewsAsync(conid, limit)` and `GET /api/integrations/ibkr/news/{symbol}`.
+- On "server id not found" it reads one snapshot for the conid and tries once more.
+- After a failure it does not ask IBKR again for 10 minutes; calls in that
+  time return the same reason and the retry time.
+- The parser is written against the `portfolio` item shape. A 200 body in a
+  shape it does not know is a failure with the body's first characters, not an
+  empty list.
+
+Route B, only if route A still answers 503 on a weekday: the existing IB
+Gateway with a new read-only client id, `reqNewsProviders` then
+`reqHistoricalNews`, providers listed from the account and not hard-coded.
+Same Python schema and the same fallback. Not built.
+
+Either route:
+
+- Each item keeps id, source code, published time, headline and link if any.
+- Python reads IBKR first, then Finnhub, then Yahoo. Finnhub fills in only
+  when IBKR fails or has nothing, and the read says which feed served and why
+  IBKR did not.
+- Duplicates are removed by headline and time (within 10 minutes).
+- The desk shows the source ("IBKR · Dow Jones" or "Finnhub").
+- A failed read is `ok=false` with a reason, never a quiet day.
+
+## Step 3: market column
+
+- `get_market_news` category `briefing` serves `iserver/news/briefing` (title,
+  full text, time when IBKR sends one). Category `top` serves IBKR's top
+  headlines. `general` stays as it was.
+- The desk's right rail shows the column, or the reason it could not be read.
+
+## Step 4: article text
+
+Route B only (`reqNewsArticle`), and only for headlines the scorer marks
+material. Route A has no body path. Not built.
+
+## Step 5: scoring
+
+IBKR's own `sentiment` field was 0.0 on every row and is ignored. Headlines
+are scored by the existing scorer.
+
+## Out of scope
+
+- FYI alerts on the live account. News reads use the paper session.
+- Any verdict rule. News stays a fact column; NEWS_SHOCK_GATES_V1 is the study
+  for whether news should gate a verdict.
+
+## Done when
+
+- `get_news_with_sentiment` for a US name on a weekday shows IBKR headlines with source codes.
+- Finnhub fills in only when IBKR fails, and says so.
+- The market panel shows the Briefing.com column.
+- Tests: the path guard refuses non-news paths; a 503 gives `ok=false` with a
+  reason; de-duplication; the Gateway client is read-only (route B, when built).

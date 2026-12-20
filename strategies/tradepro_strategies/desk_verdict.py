@@ -228,17 +228,23 @@ def earnings_dates(rows: list[dict] | None, as_of: str) -> dict:
     return out
 
 
-def news_fact(items: list[dict] | None, since: str, *, error: str | None = None, cap: int | None = None) -> dict:
+def news_fact(items: list[dict] | None, since: str, *, error: str | None = None, cap: int | None = None,
+              source: str | None = None, source_note: str | None = None) -> dict:
     """Headline count since `since` and the newest one with its link.
-    `items` None = the read failed (never shown as "no news")."""
+    `items` None = the read failed (never shown as "no news"). `source` names
+    the feed ("IBKR · Dow Jones" or "Finnhub"); `source_note` says when IBKR
+    failed and another feed filled in."""
     if items is None:
         return {"read": False, "note": f"NEWS NOT READ: {error or 'the headlines could not be read'}"}
+    if source or source_note:
+        return {**news_fact(items, since, cap=cap), "source": source, "source_note": source_note}
     recent = sorted((i for i in items if i.get("published_at") and str(i["published_at"])[:10] >= since),
                     key=lambda i: str(i["published_at"]), reverse=True)
     top = recent[0] if recent else None
     return {"read": True, "since": since, "count": len(recent), "at_least": bool(cap and len(items) >= cap),
             "top": None if top is None else {"title": top.get("title"), "link": top.get("link"),
-                                             "publisher": top.get("publisher"), "published_at": top.get("published_at")}}
+                                             "publisher": top.get("publisher"), "published_at": top.get("published_at"),
+                                             "source_label": top.get("source_label")}}
 
 
 def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
@@ -635,7 +641,7 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
         try:
             rd = headlines(sym)
             out["news"] = news_fact(None, news_since, error="; ".join(rd.errors)[:120]) if rd.failed else \
-                news_fact([i.to_dict() for i in rd.items], news_since, cap=NEWS_CAP)
+                news_fact([i.to_dict() for i in rd.items], news_since, cap=NEWS_CAP, source=rd.label, source_note=rd.note)
         except Exception as exc:  # noqa: BLE001
             out["news"] = news_fact(None, news_since, error=f"{type(exc).__name__}: {str(exc)[:80]}")
         return out
