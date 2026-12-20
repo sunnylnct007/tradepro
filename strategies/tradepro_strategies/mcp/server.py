@@ -556,6 +556,15 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_swing_playbook())
 
     @mcp.tool()
+    @instrumented("get_four_asset_core")
+    def get_four_asset_core() -> str:
+        """The four-asset core on IBKR PAPER (FOUR_ASSET_GBP_V1, PASS on 4 of 5
+        gates): CSP1, EQQQ, IBTL, SGLN at 25% each, in pounds. Value, gain,
+        weights, orders working, the monthly ledger, distributions and issues.
+        Paper only; review end of March 2027."""
+        return _json(t.get_four_asset_core())
+
+    @mcp.tool()
     @instrumented("get_relative_drop_orders")
     def get_relative_drop_orders() -> str:
         """Relative-drop PAPER orders (IBKR paper only, $2,000 a trade, at most

@@ -57,6 +57,9 @@ BOARDS = {
     "swing-playbook-orders": ("Swing playbook, fast lane (paper orders)", 6),
     "swing-playbook-trend-orders": ("Swing playbook, trend lane (paper orders)", 6),
     "desk-verdict-orders": ("Desk verdicts (paper orders)", 6),
+    # London hours (08:05-16:50): its last run is about 5 New York lane hours
+    # before the New York lanes stop, hence the wider limit.
+    "four-asset-core": ("Four-asset core (paper holding)", 8),
 }
 
 # Boards whose lane runs on WEEKDAYS only (3 Dec 2026: the rotation tick runs
@@ -65,7 +68,7 @@ BOARDS = {
 # "11h old — DO NOT TRADE" at 08:53 on a Monday (7 Dec 2026), hours before the
 # lane's first tick of the week: a board cannot be late for a run not yet due.
 WEEKDAY_ONLY_BOARDS = {"momentum_rotation", "relative-drop-orders", "swing-playbook-orders", "swing-playbook-trend-orders",
-                       "desk-verdict-orders"}
+                       "desk-verdict-orders", "four-asset-core"}
 LANE_WINDOW_NY = ((9, 0), (16, 45))
 
 # When a board's lane was added. A board that has never been published is not
@@ -77,6 +80,7 @@ BOARD_ADDED_UTC = {
     "swing-playbook-orders": "2026-12-19T12:00:00Z",
     "swing-playbook-trend-orders": "2026-12-19T12:00:00Z",
     "desk-verdict-orders": "2026-12-19T12:00:00Z",
+    "four-asset-core": "2026-12-20T18:00:00Z",
 }
 
 

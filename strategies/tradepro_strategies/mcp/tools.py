@@ -6407,6 +6407,25 @@ def get_swing_playbook() -> dict:
             **_freshness(d), **art, "paper_orders": orders}
 
 
+def get_four_asset_core() -> dict:
+    """The four-asset core held on IBKR PAPER under strategy id
+    `four_asset_core_gbp`: S&P 500 (CSP1), Nasdaq 100 (EQQQ), long Treasuries
+    (IBTL) and gold (SGLN) at 25% each, in pounds. FOUR_ASSET_GBP_V1 passed 4 of
+    5 gates; without gold the worst fall is half as deep again, so gold stays at
+    25%. Returns value and gain against the core size, weights, the 20-30% band
+    reading (report only), orders working, the monthly ledger, distributions and
+    `issues`. A value of null means a price or a fill price is missing: it is
+    not zero. The quarterly reset is shown, not sent."""
+    try:
+        d = _get("/api/today-setups/four-asset-core/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_four_asset_core", str(e))
+    art = d.get("artifact") or {}
+    if not art:
+        return _err("get_four_asset_core", "never published — this is NOT an empty book")
+    return {"_source": "api://today-setups/four-asset-core/latest", "fetched_at": _now_iso(), "ok": True, **_freshness(d), **art}
+
+
 def get_market_movers(limit: int = 25) -> dict:
     """Today's biggest gainers and losers across every harvested stock: the
     latest 5-minute close against the previous session's settled close. The
