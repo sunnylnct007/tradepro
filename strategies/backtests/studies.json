@@ -2421,6 +2421,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "four_asset_gbp_v1",
+   "date": "2026-12-20",
+   "title": "The four-asset hold in pounds with London-listed funds",
+   "gatesFile": "strategies/FOUR_ASSET_GBP_V1.md",
+   "gatesCommit": "b9c329a4",
+   "resultFile": "strategies/FOUR_ASSET_GBP_V1_RESULT.md",
+   "question": "Measured in pounds, with UCITS funds the account can buy, does holding S&P 500, Nasdaq 100, long Treasuries and gold at 25% each still give close to equity returns with about half the worst fall?",
+   "prediction": "TREND_ALLOCATION_V1 variant A in dollars: 10.31% a year, worst fall -26.8% against -55.2% for SPY.",
+   "headline": "Jan 2006 - Nov 2026 in pounds: 11.79% a year against 12.08% for the S&P fund alone, worst fall -13.9% against -34.9%, Sharpe above it in both halves (0.88 v 0.45, 0.89 v 0.86). Without gold the worst fall is -21.2%",
+   "verdict": "PASS (4 of 5 gates; gold carries the smaller fall) — PAPER HOLD, NOT FUNDED",
+   "why": "Passes return, worst fall, Sharpe and cost gates. Gold carries the fall protection (G4 fails by one point) and the pound's falls in 2008, 2016 and 2022 cushioned every dollar asset. Same sample as the dollar study, so it confirms the currency and the funds, not the idea. Paper hold from the 31 Dec 2026 month-end.",
+   "gates": [
+    {
+     "id": "G1",
+     "test": "A's yearly return no more than 2.5 points below CSPX alone",
+     "result": "11.79% vs 12.08%",
+     "pass": true
+    },
+    {
+     "id": "G2",
+     "test": "A's worst fall no more than 60% of CSPX's",
+     "result": "-13.9% vs -34.9% (40%)",
+     "pass": true
+    },
+    {
+     "id": "G3",
+     "test": "A's Sharpe above CSPX's in both halves",
+     "result": "0.88 vs 0.45; 0.89 vs 0.86",
+     "pass": true
+    },
+    {
+     "id": "G4",
+     "test": "without gold: worst fall no more than 60% of CSPX's (graded, does not decide the verdict)",
+     "result": "-21.2% vs -34.9%; Sharpe 0.78",
+     "pass": false
+    },
+    {
+     "id": "G5",
+     "test": "mean fund fee plus trading under 0.35 points a year",
+     "result": "0.14 + 0.02 = 0.16",
+     "pass": true
+    }
+   ]
   }
  ]
 }
