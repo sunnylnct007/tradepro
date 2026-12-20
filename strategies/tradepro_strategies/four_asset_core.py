@@ -32,6 +32,11 @@ LINES = {"CSP1": 78999225, "EQQQ": 35628280, "IBTL": 181150859, "SGLN": 86656185
 SLEEVE = {"CSP1": "S&P 500", "EQQQ": "Nasdaq 100", "IBTL": "US Treasuries 20+ years", "SGLN": "gold"}
 DISTRIBUTING = ("EQQQ", "IBTL")
 GBPUSD_CONID = 12087797
+#: Rough pound price of each line in December 2026. ONLY a guard on units: IBKR
+#: quotes and fills these lines in PENCE (measured 20 Dec 2026: CSP1 read 61750
+#: against a close of about 617 pounds), and a 100-fold error would buy 100
+#: times too many shares. A reading is accepted only within 5x either way.
+REF_GBP = {"CSP1": 617.0, "EQQQ": 529.0, "IBTL": 2.32, "SGLN": 55.4}
 TARGET = 0.25
 BAND = (0.20, 0.30)
 BUY_WINDOW = (time(8, 5), time(16, 20))          # London: after the opening auction, before the close
@@ -43,6 +48,19 @@ def in_buy_window(now: datetime) -> bool:
     an order sent on one is a DAY order that expires unfilled and is retried."""
     t = now.astimezone(LONDON)
     return t.weekday() < 5 and BUY_WINDOW[0] <= t.time() < BUY_WINDOW[1]
+
+
+def to_pounds(line: str, raw: float | None) -> float | None:
+    """A quote, mark or fill price for this line, in pounds. IBKR gives pence for
+    quotes and fills; a mark may come in pounds. Whichever of raw/100 and raw sits
+    within 5x of the line's rough pound price is the answer; neither = unknown."""
+    ref = REF_GBP.get(line)
+    if not raw or not ref or not math.isfinite(raw) or raw <= 0:
+        return None
+    for v in (raw / 100.0, raw):
+        if ref / 5 <= v <= ref * 5:
+            return v
+    return None
 
 
 def shares_for(pounds: float, price: float) -> int:
@@ -65,9 +83,10 @@ def holdings(orders: list[dict]) -> dict[str, dict]:
     """Per line, from this strategy's own fills: shares held, pounds paid less pounds received."""
     out = {s: {"shares": 0.0, "cost_gbp": 0.0, "bought_gbp": 0.0} for s in LINES}
     for o in orders:
-        s, q, p = bare(o), float(o.get("filledQty") or 0), float(o.get("avgFillPrice") or 0)
+        s, q = bare(o), float(o.get("filledQty") or 0)
         if s not in out or q <= 0:
             continue
+        p = to_pounds(s, float(o.get("avgFillPrice") or 0)) or 0.0
         sign = 1 if str(o.get("side") or "").upper() == "BUY" else -1
         out[s]["shares"] += sign * q
         out[s]["cost_gbp"] += sign * q * p
@@ -83,8 +102,9 @@ def open_buys(orders: list[dict]) -> set[str]:
 
 
 def unpriced_fills(orders: list[dict]) -> list[str]:
-    """Filled orders the order book holds with no price: the value cannot be trusted while any exist."""
-    return sorted({bare(o) for o in orders if float(o.get("filledQty") or 0) > 0 and not float(o.get("avgFillPrice") or 0)})
+    """Filled orders whose price is missing or is not a believable price for the line."""
+    return sorted({bare(o) for o in orders if bare(o) in LINES and float(o.get("filledQty") or 0) > 0
+                   and not to_pounds(bare(o), float(o.get("avgFillPrice") or 0))})
 
 
 def valuation(core_gbp: float, held: dict[str, dict], prices: dict[str, float], distributions_gbp: float) -> dict:

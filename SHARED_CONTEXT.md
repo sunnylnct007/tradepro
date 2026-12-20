@@ -2993,3 +2993,6 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **NOT BUILT: sending the quarterly reset.** The record shows the trades a reset would make. The first registered reset is the 31 Dec quarter-end, ten days after the purchase. Build before 4 Jan or tell the owner it is skipped.
 - Distributions are not read from IBKR: EQQQ and IBTL pay cash, and someone must log each one with `--distribution`.
 - Review end of March 2027. Other paper lanes stay on IBKR paper; nothing moves to T212.
+- **Measured 20 Dec on the paper account:** its base currency is POUNDS (pound cash about 252k, dollar cash about −38k: the US lanes run on borrowed dollars). `account-summary`'s "cash" and "netLiquidation" are pounds, not dollars. No conversion is needed for the core.
+- **IBKR quotes and fills these London lines in PENCE** (CSP1 read 61750). `four_asset_core.to_pounds` settles the unit and refuses a reading that is not within 5x of the line's rough pound price, so a 100-fold sizing error cannot be sent.
+- Record-only run published the board on 20 Dec 15:53 UTC: 0 issues, nothing held. **The order path for a London line is untested until Monday's open**: first tick 08:10 London.

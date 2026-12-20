@@ -80,27 +80,35 @@ def ensure_map(api: Api, issues: list[str]) -> bool:
         return False
 
 
-def prices(api: Api, issues: list[str]) -> tuple[dict[str, float], dict[str, str]]:
-    """Pound price per line: the paper account's own position mark, else an IBKR quote by contract id."""
-    px, src = {}, {}
+def prices(api: Api, issues: list[str]) -> tuple[dict[str, float], dict[str, str], dict[str, float]]:
+    """(pounds per share, where from, the raw IBKR reading) per line. A held line is
+    valued at market value / shares from the paper account; otherwise an IBKR quote
+    by contract id. IBKR quotes these lines in pence: F.to_pounds settles the unit."""
+    px, src, raw = {}, {}, {}
     try:
-        for p in api.get("/api/integrations/ibkr/positions", fresh="true").get("positions") or []:
-            s = next((k for k, c in F.LINES.items() if p.get("conid") == c), None)
-            if s and float(p.get("currentPrice") or 0) > 0:
-                px[s], src[s] = float(p["currentPrice"]), "IBKR position mark"
+        for p in api.get("/api/integrations/ibkr/account-summary").get("positions") or []:
+            s = str(p.get("symbol") or "").upper()
+            q, mv = float(p.get("qty") or 0), float(p.get("marketValue") or 0)
+            if s in F.LINES and q > 0 and mv > 0 and str(p.get("currency") or "").upper() in ("GBP", "GBX"):
+                v = F.to_pounds(s, mv / q)
+                if v:
+                    px[s], src[s], raw[s] = v, "IBKR paper account: market value / shares", float(p.get("mark") or 0)
     except Exception as exc:  # noqa: BLE001
         issues.append(f"positions could not be read ({str(exc)[:80]})")
     for s, conid in F.LINES.items():
         if s in px:
             continue
         try:
-            q = api.get("/api/integrations/ibkr/quote", symbol=s, conid_override=conid, fields="31,84,86")
-            v = next((float(q[k]) for k in ("last", "ask", "bid") if isinstance(q.get(k), (int, float)) and q[k] > 0), None)
+            q = api.get("/api/integrations/ibkr/quote", symbol=s, conid_override=conid, fields="31,84,86").get("quote") or {}
+            r = next((float(q[k]) for k in ("last", "ask", "bid") if isinstance(q.get(k), (int, float)) and q[k] > 0), None)
+            v = F.to_pounds(s, r)
             if v:
-                px[s], src[s] = v, "IBKR quote"
+                px[s], src[s], raw[s] = v, "IBKR quote", r
+            elif r:
+                issues.append(f"{s}: IBKR quote {r} is not a believable price in pence or pounds: not used")
         except Exception as exc:  # noqa: BLE001
             issues.append(f"{s}: no IBKR quote ({str(exc)[:80]})")
-    return px, src
+    return px, src, raw
 
 
 def convert(api: Api, need_gbp: float, state: dict, issues: list[str]) -> None:
@@ -110,7 +118,8 @@ def convert(api: Api, need_gbp: float, state: dict, issues: list[str]) -> None:
     except Exception as exc:  # noqa: BLE001
         issues.append(f"cash by currency could not be read ({str(exc)[:80]}): no conversion sent; a purchase borrows pounds")
         return
-    base = (rows.get("BASE") or {}).get("currency")
+    # BASE's own currency field reads "BASE"; the base currency is the row whose rate is 1.
+    base = next((k for k, r in rows.items() if k != "BASE" and float(r.get("exchangeRate") or 0) == 1.0), None)
     gbp = float((rows.get("GBP") or {}).get("cash") or 0)
     fx = state.setdefault("fx", {})
     fx.update({"base_currency": base, "gbp_cash_before": round(gbp, 2), "read_utc": datetime.now(UTC).isoformat(timespec="seconds")})
@@ -154,7 +163,7 @@ def tick(record_only: bool, now: datetime | None = None) -> int:
         orders = own_orders(api)
     except Exception as exc:  # noqa: BLE001 — an unreadable order book means no order
         orders, issues = None, issues + [f"the order book could not be read ({str(exc)[:100]}): no order sent"]
-    px, src = prices(api, issues)
+    px, src, raw = prices(api, issues)
     sent = []
     if not core:
         issues.append(f"core size is not set (settings {F.CONFIG_KEY}): nothing bought")
@@ -167,8 +176,8 @@ def tick(record_only: bool, now: datetime | None = None) -> int:
                 if not n:
                     issues.append(f"{s}: no price to size the purchase: not bought")
                     continue
-                buy(api, s, n, f"open:{now.astimezone(F.LONDON):%Y-%m-%d}", px[s], issues)
-                sent.append({"line": s, "shares": n, "sized_at_gbp": px[s], "price_from": src.get(s)})
+                buy(api, s, n, f"open:{now.astimezone(F.LONDON):%Y-%m-%d}", raw[s], issues)
+                sent.append({"line": s, "shares": n, "sized_at_gbp": px[s], "pounds": round(n * px[s], 2), "price_from": src.get(s)})
             orders = own_orders(api)
     held = F.holdings(orders or [])
     dist = sum(float(d.get("gbp") or 0) for d in state.get("distributions", []))
@@ -211,7 +220,7 @@ def distribution(symbol: str, pounds: float) -> int:
     api, issues = Api(), []
     state, cfg = api.setting(F.STATE_KEY) or {}, api.setting(F.CONFIG_KEY) or {}
     orders = own_orders(api)
-    px, _ = prices(api, issues)
+    px, _, raw = prices(api, issues)
     before = sum(float(d.get("gbp") or 0) for d in state.get("distributions", []))
     val = F.valuation(float(cfg.get("core_gbp") or 0), F.holdings(orders), px, before)
     target = F.furthest_below(val)
@@ -221,7 +230,7 @@ def distribution(symbol: str, pounds: float) -> int:
     state.setdefault("distributions", []).append(entry)
     api.save_state(state)
     if n and F.in_buy_window(datetime.now(UTC)) and ensure_map(api, issues):
-        buy(api, target, n, f"reinvest:{today}:{symbol}", px[target], issues)
+        buy(api, target, n, f"reinvest:{today}:{symbol}", raw[target], issues)
     elif n:
         issues.append("London is shut: the distribution is logged and the purchase was not sent; run again in the session")
     print(entry, issues or "")
