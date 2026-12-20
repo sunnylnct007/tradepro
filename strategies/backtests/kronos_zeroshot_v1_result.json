@@ -1,0 +1,190 @@
+{
+ "study": "KRONOS_ZEROSHOT_V1",
+ "model": "NeoQuasar/Kronos-small + Kronos-Tokenizer-base",
+ "kronos_commit": "67b630e6",
+ "context_bars": 400,
+ "paths": 20,
+ "seed": 20261220,
+ "last_bar": "2026-12-18",
+ "names": {
+  "lists": 58,
+  "harvest": 166,
+  "no_bars": 1,
+  "lists_ever_forecast": 56,
+  "bad_paths": 23
+ },
+ "primary_lists": {
+  "h20": {
+   "weeks": 63,
+   "weeks_dropped": 5,
+   "names_per_week": 54.8,
+   "first": "2025-09-05",
+   "last": "2026-11-13",
+   "rank_ic": {
+    "weeks": 63,
+    "mean": -0.0286,
+    "t_nw": -0.4789,
+    "t_plain": -0.7784
+   },
+   "rank_ic_momentum": {
+    "weeks": 63,
+    "mean": 0.0803,
+    "t_nw": 1.8539,
+    "t_plain": 2.774
+   },
+   "rank_ic_random": {
+    "weeks": 63,
+    "mean": 0.0006,
+    "t_nw": 0.5837,
+    "t_plain": 0.5166
+   },
+   "rank_ic_after_momentum": {
+    "weeks": 63,
+    "mean": 0.0297,
+    "t_nw": 0.5855,
+    "t_plain": 0.9594
+   },
+   "spread_after_cost_pts": {
+    "weeks": 63,
+    "mean": -3.5993,
+    "t_nw": -1.2248,
+    "t_plain": -2.119
+   },
+   "spread_momentum_after_cost_pts": {
+    "weeks": 63,
+    "mean": 4.9367,
+    "t_nw": 2.1518,
+    "t_plain": 3.767
+   },
+   "top_fifth_excess_pts": 1.175,
+   "bottom_fifth_excess_pts": 4.575,
+   "all_names_excess_pts": 1.353,
+   "rank_ic_first_half": -0.1323,
+   "rank_ic_second_half": 0.0719,
+   "weeks_ic_positive_pct": 36.5
+  },
+  "h5": {
+   "weeks": 67,
+   "weeks_dropped": 1,
+   "names_per_week": 54.8,
+   "first": "2025-09-05",
+   "last": "2026-12-11",
+   "rank_ic": {
+    "weeks": 67,
+    "mean": -0.042,
+    "t_nw": -1.6913,
+    "t_plain": -1.2559
+   },
+   "rank_ic_momentum": {
+    "weeks": 67,
+    "mean": 0.0498,
+    "t_nw": 1.6705,
+    "t_plain": 1.3889
+   },
+   "rank_ic_random": {
+    "weeks": 67,
+    "mean": 0.0004,
+    "t_nw": 0.3337,
+    "t_plain": 0.281
+   },
+   "rank_ic_after_momentum": {
+    "weeks": 67,
+    "mean": -0.0058,
+    "t_nw": -0.2807,
+    "t_plain": -0.2144
+   },
+   "spread_after_cost_pts": {
+    "weeks": 67,
+    "mean": -1.6109,
+    "t_nw": -2.5702,
+    "t_plain": -2.3369
+   },
+   "spread_momentum_after_cost_pts": {
+    "weeks": 67,
+    "mean": 1.0804,
+    "t_nw": 1.4511,
+    "t_plain": 1.4172
+   },
+   "top_fifth_excess_pts": 0.095,
+   "bottom_fifth_excess_pts": 1.506,
+   "all_names_excess_pts": 0.385,
+   "rank_ic_first_half": -0.0833,
+   "rank_ic_second_half": -0.0019,
+   "weeks_ic_positive_pct": 43.3
+  },
+  "volatility": {
+   "n": 3454,
+   "mae_kronos_pct": 1.2563,
+   "mae_kronos_within_path_pct": 2.1538,
+   "mae_naive_pct": 0.8124,
+   "kronos_vs_naive_pct": 54.65,
+   "within_path_vs_naive_pct": 165.12,
+   "mean_realised_pct": 2.6414,
+   "mean_kronos_pct": 1.5899,
+   "mean_naive_pct": 2.5506
+  }
+ },
+ "secondary_lists": {
+  "weeks": 0
+ },
+ "primary_harvest": {
+  "note": "forecasts not complete",
+  "weeks_forecast": 1,
+  "weeks_needed": 68
+ },
+ "secondary_harvest": {
+  "note": "forecasts not complete",
+  "weeks_forecast": 0,
+  "weeks_needed": 0
+ },
+ "owner_trades": {
+  "entries": 66,
+  "with_a_forecast": 56,
+  "winners": {
+   "n": 11,
+   "mean_forecast_20_pct": -29.17,
+   "mean_share_of_paths_up_pct": 14.1,
+   "forecast_positive_pct": 18.2
+  },
+  "losers": {
+   "n": 41,
+   "mean_forecast_20_pct": -34.44,
+   "mean_share_of_paths_up_pct": 10.0,
+   "forecast_positive_pct": 4.9
+  },
+  "under_20_sessions": {
+   "n": 4,
+   "mean_forecast_20_pct": 6.29,
+   "mean_share_of_paths_up_pct": 65.0,
+   "forecast_positive_pct": 75.0
+  }
+ },
+ "gates": [
+  {
+   "id": "G1",
+   "result": "-0.0286 (t -0.4789)",
+   "pass": false
+  },
+  {
+   "id": "G2",
+   "result": "-3.5993 pts (t -1.2248)",
+   "pass": false
+  },
+  {
+   "id": "G3",
+   "result": "0.0297 (t 0.5855)",
+   "pass": false
+  },
+  {
+   "id": "G4",
+   "result": "-0.1323 / 0.0719",
+   "pass": false
+  },
+  {
+   "id": "G5",
+   "result": "54.65% vs naive",
+   "pass": false
+  }
+ ],
+ "passed": 0
+}

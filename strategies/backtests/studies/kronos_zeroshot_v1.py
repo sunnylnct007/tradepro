@@ -348,12 +348,20 @@ def evaluate(write: bool) -> None:
     harvest = both[both["sym"].isin(names["harvest"])]
     pri = lambda d: d[d["date"] >= PRIMARY_FROM]  # noqa: E731
     sec = lambda d: d[(d["date"] >= SECONDARY_FROM) & (d["date"] < PRIMARY_FROM)]  # noqa: E731
+
+    def whole(win, k):
+        """The wider list needs both forecast runs for a week: until they match, say so and give no number."""
+        a, b = win(mine)["date"].nunique(), win(rest)["date"].nunique()
+        if b < a or not a:
+            return {"note": "forecasts not complete", "weeks_forecast": int(b), "weeks_needed": int(a)}
+        return block(win(harvest), TR, C, k)
+
     res = {"study": "KRONOS_ZEROSHOT_V1", "model": "NeoQuasar/Kronos-small + Kronos-Tokenizer-base", "kronos_commit": KRONOS_COMMIT,
            "context_bars": CONTEXT, "paths": PATHS, "seed": SEED, "last_bar": f"{cal[-1]:%Y-%m-%d}",
            "names": {"lists": len(names["lists"]), "harvest": len(names["harvest"]), "no_bars": len(names["missing"]),
                      "lists_ever_forecast": int(mine["sym"].nunique()), "bad_paths": int(both["bad_paths"].sum()) if len(both) else 0},
            "primary_lists": block(pri(mine), TR, C, 1), "secondary_lists": block(sec(mine), TR, C, 2),
-           "primary_harvest": block(pri(harvest), TR, C, 3), "secondary_harvest": block(sec(harvest), TR, C, 4),
+           "primary_harvest": whole(pri, 3), "secondary_harvest": whole(sec, 4),
            "owner_trades": owner_trades(TR, C, cal)}
     p = res["primary_lists"].get(f"h{HORIZON}", {})
     v = res["primary_lists"].get("volatility", {})
