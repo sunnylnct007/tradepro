@@ -2957,3 +2957,15 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - The owner's 59 scorable entries since July: winners at the 33rd percentile of model score, losers at the 28th. No separation.
 - Harness: `backtests/studies/context_model_v1.py` (`build` in the desk venv, `fit` in a venv with lightgbm and scikit-learn; the desk venv has neither). The event table is in `~/.cache/tradepro/context_model_v1/` on the Mac (13.6 MB), not in the repo.
 - KRONOS_ZEROSHOT_V1 (gates 17487d84, branch `study/kronos-zeroshot-v1`) is running on the Mac; CONTEXT_MODEL_V2 is open only if it passes.
+
+## 2026-12-20 (Sun) — FOUR_ASSET_GBP_V1: PASS (G1, G2, G3, G5); gold carries the fall protection (G4 fails by a point)
+
+- Owner spec: S&P 500, Nasdaq 100, long Treasuries, gold at 25% each, rebalanced quarterly, in pounds with London lines (CSP1, EQQQ, IBTL, SGLN). Result: `strategies/FOUR_ASSET_GBP_V1_RESULT.md`. Gates b9c329a4.
+- **Jan 2006 – Nov 2026: 11.79% a year against 12.08% for the S&P fund alone; worst fall −13.9% against −34.9%; Sharpe 0.88 v 0.45 and 0.89 v 0.86 by half.** Fees plus trading 0.16 points a year.
+- Without gold: worst fall −21.2% (61% of the S&P fund's, the line was 60%). 2022 was the mix's worst year (−11.9%) and worse than equities alone (−9.1%).
+- Sterling did part of the work: the same mix in dollars fell −26.8%, the S&P −55.2%.
+- **IDTG in the owner's spec is the pound-HEDGED Treasury class; the plain pound line is IBTL.** EQQQ and the Treasury fund have no accumulating pound class in London, so they pay out cash.
+- All seven lines are in IBKR and on HMRC's reporting-fund list of 4 Dec 2026.
+- **Yahoo London data has two faults, both handled in the harness:** adjusted closes omit the distributions of EQQQ.L and IBTL.L (rebuild from close + dividends), and runs of days are priced in dollars (drop closes more than 10% from the 251-session median of fund ÷ proxy). Do not use Yahoo `.L` adjusted closes raw.
+- **Decision rule: paper-hold variant A at the core share from the 31 Dec 2026 month-end, recorded monthly; the owner decides on live money after 3 months. The paper hold is NOT built yet.**
+- A-band (reset only outside 20–30%) did as well with 17 resets against 83; not the graded variant, not selected.
