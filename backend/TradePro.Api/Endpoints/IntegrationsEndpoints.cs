@@ -881,7 +881,7 @@ public static class IntegrationsEndpoints
         // day range, 52w range, IV/IV-rank, dividend yield. Leverage IBKR's rich
         // data — this is the live-quote source for the desk + the MCP quote tool.
         app.MapGet("/integrations/ibkr/quote", async (
-            string symbol, string? fields,
+            string symbol, string? fields, long? conid_override,
             TradePro.Api.Providers.IBKR.IBKRClient ibkr,
             TradePro.Api.Providers.IBKR.IBKRMarketDataLines lines,
             TradePro.Api.Providers.YahooFinanceProvider yahoo,
@@ -898,7 +898,12 @@ public static class IntegrationsEndpoints
                 : fields;
             try
             {
-                var conid = await ibkr.ResolveConidAsync(symbol, "STK", ct);
+                // conid_override: a London line must be quoted by contract id. The
+                // symbol search prefers a US listing, and EQQQ and SGLN are also US
+                // tickers of unrelated instruments (four-asset core, 20 Dec 2026).
+                var conid = conid_override is > 0
+                    ? conid_override
+                    : await ibkr.ResolveConidAsync(symbol, "STK", ct);
                 if (conid is null)
                     return Results.Json(new { symbol = symbol.ToUpperInvariant(), error = "symbol not found at IBKR (secdef/search)" }, statusCode: 404);
                 // IBKR's snapshot endpoint SUBSCRIBES on the first call and only
@@ -1137,7 +1142,12 @@ public static class IntegrationsEndpoints
             log.LogWarning(
                 "IBKR TEST ORDER: {Side} {Qty} {Sym} ({SecType}) → mode={Mode} account={Account}",
                 side, req.Quantity, req.Symbol, secType, opts.Value.Mode, opts.Value.AccountId);
-            var r = await ibkr.PlaceMarketOrderBySymbolAsync(req.Symbol, side, req.Quantity, secType, ct);
+            // Conid given: place by contract id, no symbol search. Used for the
+            // currency conversion inside the paper account (GBP.USD), where a
+            // search by symbol could resolve the wrong pair or listing.
+            var r = req.Conid is > 0
+                ? await ibkr.PlaceMarketOrderConfirmedAsync(req.Conid.Value, side, req.Quantity, ct)
+                : await ibkr.PlaceMarketOrderBySymbolAsync(req.Symbol, side, req.Quantity, secType, ct);
             var ok = r.Status == "ACCEPTED" && r.OrderId is not null;
             return Results.Json(new
             {
@@ -1759,6 +1769,31 @@ public static class IntegrationsEndpoints
             });
         });
 
+        // GET /api/integrations/ibkr/ledger — the paper account's cash BY CURRENCY.
+        // account-summary gives the BASE total only, which cannot say whether the
+        // account holds pounds or would borrow them to buy a London line.
+        app.MapGet("/integrations/ibkr/ledger", async (
+            TradePro.Api.Providers.IBKR.IBKRClient ibkr,
+            Microsoft.Extensions.Options.IOptions<TradePro.Api.Providers.IBKR.IBKROptions> opts,
+            CancellationToken ct) =>
+        {
+            if (!ibkr.IsEnabled)
+                return Results.Json(new { ok = false, error = "IBKR disabled" }, statusCode: 503);
+            var (body, status) = await ibkr.GetLedgerRawAsync(ct);
+            if (status is < 200 or >= 300)
+                return Results.Json(new { ok = false, error = (body ?? "").Length > 200 ? body![..200] : body, httpStatus = status }, statusCode: 502);
+            try
+            {
+                var rows = TradePro.Api.Providers.IBKR.IBKRResponseParser.ParseLedgerRows(body ?? "");
+                return Results.Ok(new { ok = true, broker = opts.Value.BrokerLabel, mode = opts.Value.Mode, rows });
+            }
+            catch (Exception ex)
+            {
+                return Results.Json(new { ok = false, error = $"ledger not parsed: {ex.Message}" }, statusCode: 502);
+            }
+        })
+        .WithName("GetIBKRLedger");
+
         // GET /api/integrations/ibkr/account-summary — the IBKR PAPER clone's OWN
         // account snapshot (NLV / cash / unrealised P&L + position book) via the
         // Web API ONLY — no local Gateway. This is the Web-API replacement for the
@@ -2369,4 +2404,4 @@ public sealed record FlattenRequest(string? Symbol, string? DealId);
 /// Body for POST /integrations/ibkr/orders — a CONTROLLED single market order
 /// used to validate the confirmed IBKR order path end-to-end. SecType defaults
 /// to "STK" (equities); pass "CASH" for FX pairs.
-public sealed record IBKROrderRequest(string Symbol, string Side, decimal Quantity, string? SecType);
+public sealed record IBKROrderRequest(string Symbol, string Side, decimal Quantity, string? SecType, long? Conid = null);

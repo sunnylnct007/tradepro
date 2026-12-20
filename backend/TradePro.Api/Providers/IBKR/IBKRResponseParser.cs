@@ -110,6 +110,29 @@ public static class IBKRResponseParser
     /// <summary>Parse GET /portfolio/{accountId}/ledger — a map keyed by
     /// currency (plus a "BASE" synthetic). We surface the BASE row's
     /// cashbalance + netliquidationvalue for sizing.</summary>
+    /// <summary>Every currency row of /portfolio/{id}/ledger, BASE included.
+    /// BASE's own "currency" field names the account's base currency.</summary>
+    public static List<IBKRLedgerRow> ParseLedgerRows(string json)
+    {
+        var rows = new List<IBKRLedgerRow>();
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) return rows;
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.Object) continue;
+            var el = prop.Value;
+            rows.Add(new IBKRLedgerRow(
+                Key: prop.Name,
+                Currency: Str(el, "currency") ?? prop.Name,
+                Cash: Dec(el, "cashbalance"),
+                SettledCash: Dec(el, "settledcash"),
+                NetLiquidation: Dec(el, "netliquidationvalue"),
+                StockValue: Dec(el, "stockmarketvalue"),
+                ExchangeRate: Dec(el, "exchangerate")));
+        }
+        return rows;
+    }
+
     public static IBKRCashSummary ParseLedger(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -1014,3 +1037,9 @@ public sealed record IBKROptionQuotesResult(
     IReadOnlyList<IBKROptionQuote> Quotes,
     string? Error,
     int HttpStatus);
+
+/// <summary>One currency row of the account ledger. Key is the ledger's own
+/// key ("USD", "GBP", "BASE"); Currency is what the row says it is in.</summary>
+public sealed record IBKRLedgerRow(
+    string Key, string Currency, decimal? Cash, decimal? SettledCash,
+    decimal? NetLiquidation, decimal? StockValue, decimal? ExchangeRate);

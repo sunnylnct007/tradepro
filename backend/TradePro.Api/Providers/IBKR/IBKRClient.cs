@@ -761,6 +761,20 @@ public sealed class IBKRClient
         }
     }
 
+    /// <summary>GET /portfolio/{accountId}/ledger, unparsed: one object per
+    /// currency plus BASE. For callers that need cash BY CURRENCY.</summary>
+    public async Task<(string? Body, int Status)> GetLedgerRawAsync(CancellationToken ct = default)
+    {
+        if (!_options.IsEnabled) return ("IBKR disabled", 0);
+        try
+        {
+            using var resp = await SendWithAuthAsync(
+                HttpMethod.Get, $"v1/api/portfolio/{_options.AccountId}/ledger", null, ct);
+            return (await resp.Content.ReadAsStringAsync(ct), (int)resp.StatusCode);
+        }
+        catch (Exception ex) { return (ex.Message, 0); }
+    }
+
     // ─── Market data (historical bars, read-only) ───────────────────
 
     /// <summary>
