@@ -2376,6 +2376,51 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "kronos_zeroshot_v1",
+   "date": "2026-12-20",
+   "title": "A pre-trained candlestick model (Kronos-small) ranking the owner's names, used as it comes",
+   "gatesFile": "strategies/KRONOS_ZEROSHOT_V1.md",
+   "gatesCommit": "17487d84",
+   "resultFile": "strategies/KRONOS_ZEROSHOT_V1_RESULT.md",
+   "question": "Does Kronos, fed 400 daily bars, rank the owner's candidate names over the next 20 sessions better than chance and better than momentum, and does it forecast volatility better than the last 20 days?",
+   "prediction": "Spec: small edge at best, since it sees only price and volume like the chart rules that failed.",
+   "headline": "63 weeks from Sep 2025, about 55 names a week: rank IC -0.029 (t -0.48) against +0.080 for 63-session momentum; top minus bottom fifth -3.60 pts after cost; volatility error 54.7% above naive. 0 of 5 gates",
+   "verdict": "FAIL",
+   "why": "It forecasts a return to the middle of the name's own range (rank correlation -0.84 with position in the range), so it ranked against momentum in a window where momentum worked. Beyond momentum it adds +0.030 (t 0.59). The halves disagree in sign. Dropped under the decision rule; no re-tuning.",
+   "gates": [
+    {
+     "id": "G1",
+     "test": "mean weekly rank IC at least 0.03, t at least 2.5",
+     "result": "-0.029, t -0.48",
+     "pass": false
+    },
+    {
+     "id": "G2",
+     "test": "top minus bottom fifth after cost above 0, t at least 2.0",
+     "result": "-3.60 pts, t -1.22",
+     "pass": false
+    },
+    {
+     "id": "G3",
+     "test": "rank IC after removing momentum at least 0.02, t at least 2.0",
+     "result": "0.030, t 0.59",
+     "pass": false
+    },
+    {
+     "id": "G4",
+     "test": "mean rank IC positive in both halves",
+     "result": "-0.132 / 0.072",
+     "pass": false
+    },
+    {
+     "id": "G5",
+     "test": "volatility error at least 5% below naive",
+     "result": "54.7% above naive",
+     "pass": false
+    }
+   ]
   }
  ]
 }

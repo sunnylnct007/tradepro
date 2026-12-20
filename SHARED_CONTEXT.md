@@ -2957,3 +2957,15 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - The owner's 59 scorable entries since July: winners at the 33rd percentile of model score, losers at the 28th. No separation.
 - Harness: `backtests/studies/context_model_v1.py` (`build` in the desk venv, `fit` in a venv with lightgbm and scikit-learn; the desk venv has neither). The event table is in `~/.cache/tradepro/context_model_v1/` on the Mac (13.6 MB), not in the repo.
 - KRONOS_ZEROSHOT_V1 (gates 17487d84, branch `study/kronos-zeroshot-v1`) is running on the Mac; CONTEXT_MODEL_V2 is open only if it passes.
+
+## 2026-12-20 (Sun) — KRONOS_ZEROSHOT_V1: FAIL (0 of 5 gates). Dropped; CONTEXT_MODEL_V2 stays closed
+
+- Kronos-small, zero-shot, 400 daily bars in, 20 paths of 20 sessions out, the owner's lists, 63 graded weeks from 5 Sep 2025. Result: `strategies/KRONOS_ZEROSHOT_V1_RESULT.md`.
+- **It ranks backwards.** Rank IC −0.029 (t −0.48); 63-session momentum on the same names +0.080 (t 1.85). Top minus bottom fifth −3.60 pts after cost. After removing momentum +0.030 (t 0.59). Halves −0.132 / +0.072.
+- **Volatility forecast 54.7% worse than "the last 20 days".** It forecasts about 40% too little.
+- What it does: a return-to-the-middle-of-the-range forecast (rank correlation −0.84 with position in the 400-bar range). Description only.
+- The owner's 56 forecastable entries since July: Kronos was against nearly all of them, winners (11) and losers (41) alike. No separation.
+- Decision rule applied: no re-tuning, no fine-tuning, no bigger model, no Kronos feature. Do not re-propose without a new pre-registered spec from the owner.
+- **Still running on the Mac (reported only, cannot change the verdict):** the wider harvest list and the 2023 to Aug 2025 window. Log `~/.cache/tradepro/kronos/run.log`. Worktree `wt-verdict` must stay on `study/kronos-zeroshot-v1` until it ends. When it ends: `kronos_zeroshot_v1.py evaluate --write`, add the two blocks to the result file.
+- Model venv for torch, lightgbm, scikit-learn: `~/.cache/tradepro/kronos/venv`. A stale Hugging Face token on the Mac gives 401: run with `HF_HUB_DISABLE_IMPLICIT_TOKEN=1`.
+- Bar-store stamps are 04:00, 13:30 or 14:30 UTC: **the session date is the UTC date.** Converting to New York dates the 04:00 rows a day early.
