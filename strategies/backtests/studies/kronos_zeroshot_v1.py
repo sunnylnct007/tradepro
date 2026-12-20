@@ -58,7 +58,7 @@ def export() -> None:
             missing.append(sym)
             continue
         b = b[["open", "high", "low", "close", "volume", "adj_factor"]].copy()
-        b["date"] = pd.to_datetime(b.index).tz_convert("America/New_York").normalize().tz_localize(None)
+        b["date"] = pd.to_datetime(b.index).tz_convert("UTC").normalize().tz_localize(None)  # stamps are 04:00, 13:30 or 14:30 UTC: the UTC date is the session
         b["sym"] = sym
         rows.append(b.drop_duplicates("date", keep="last").reset_index(drop=True))
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -223,6 +223,11 @@ def frames():
     return TR.reindex(cal), C.reindex(cal), cal
 
 
+def sp(a: pd.Series, b: pd.Series) -> float:
+    """Spearman rank correlation (no scipy in the desk environment)."""
+    return float(a.rank().corr(b.rank()))
+
+
 def weekly(fc: pd.DataFrame, TR: pd.DataFrame, C: pd.DataFrame, h: int, col: str, rng: np.random.Generator) -> pd.DataFrame:
     """One row per week: the measures for forecast column `col` at horizon h."""
     fwd = TR.shift(-h) / TR - 1
@@ -246,9 +251,9 @@ def weekly(fc: pd.DataFrame, TR: pd.DataFrame, C: pd.DataFrame, h: int, col: str
         order = f.sort_values().index
         morder = m.sort_values().index
         out.append({"date": d, "n": int(ok.sum()), "dropped": False,
-                    "ic": f.corr(y, method="spearman"), "ic_mom": m.corr(y, method="spearman"),
-                    "ic_resid": resid.corr(y, method="spearman"),
-                    "ic_random": float(np.mean([pd.Series(rng.permutation(len(y)), index=y.index).corr(y, method="spearman") for _ in range(200)])),
+                    "ic": sp(f, y), "ic_mom": sp(m, y),
+                    "ic_resid": sp(resid, y),
+                    "ic_random": float(np.mean([sp(pd.Series(rng.permutation(len(y)), index=y.index), y) for _ in range(200)])),
                     "spread": y[order[-q:]].mean() - y[order[:q]].mean() - COST_SPREAD,
                     "spread_mom": y[morder[-q:]].mean() - y[morder[:q]].mean() - COST_SPREAD,
                     "top": y[order[-q:]].mean(), "bottom": y[order[:q]].mean(), "all": y.mean()})
