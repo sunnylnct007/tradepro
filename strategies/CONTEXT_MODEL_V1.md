@@ -179,3 +179,5 @@ Data limits found before the run:
 - Overseas features are set for the semiconductor names only (the SMH list of SECTOR_WASHOUT_V1) and blank elsewhere.
 - VIX is the cash index from the overseas snapshot.
 - 2026 is a part year: the cache ends on 2 Dec 2026 and an event needs 10 sessions after it.
+- **Label.** M2 and M3 are both fitted to the binary label (excess above 0) and ranked by predicted probability; the continuous excess is used only for grading.
+- **Dataset file.** The event × feature table is written to the private cache on the Mac (`~/.cache/tradepro/context_model_v1/`), not to the repository, if it is larger than 5 MB.
