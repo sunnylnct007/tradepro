@@ -42,7 +42,9 @@ def test_an_unread_input_is_never_a_pass():
     assert colour(vix=None)["light"] == "NOT KNOWN"
     assert colour(breadth_=None)["light"] == "NOT KNOWN" and colour(macro=None)["light"] == "NOT KNOWN"
     assert colour(spy=DOWN, vix=None, breadth_=None)["light"] == "RED"      # red already holds
-    assert M.breadth(100, 174, 503) is None                                 # too few members with bars
+    assert M.breadth(40, 90, 503) is None                                   # too few members with bars
+    b = M.breadth(100, 174, 503)                                            # the tracked sample is enough (21 Dec)
+    assert b and b["counted"] == 174 and "a sample of the 503" in next(r for r in colour(breadth_=b)["inputs"] if r["input"] == "breadth_50d")["value"]
 
 
 def test_the_flip_close_is_the_close_that_changes_the_reading():

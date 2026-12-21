@@ -3083,3 +3083,12 @@ BUYs sent 14:31:00–14:31:01 UTC, all FILLED: ACN 8, SNOW 6, WMT 16. The
 log could not be read": the nightly `swing_playbook` log has never been published
 (404). Like `sector_washout`, its first nightly run is tonight (21:30 London).
 Read both boards after it; if `swing_playbook` is still 404, the nightly step is failing.
+
+## 21 Dec 2026 — Market light: breadth is read over the tracked S&P members
+
+Owner: "lets focus on some and not all". Breadth no longer waits for 400 of the
+503 members to have a bar. It is the share above their 50-day among the S&P 500
+members the desk already holds a current bar for (174 on the 18 Dec close), with
+a floor of 100 (`desk_market.BREADTH_MIN_COUNTED`). The row states the count and
+that it is a sample of the 503. The 50% line is unchanged. Caveat: the tracked
+names lean to large, liquid stocks, so this can read differently from full-index breadth.
