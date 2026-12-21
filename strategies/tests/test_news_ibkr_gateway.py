@@ -115,7 +115,7 @@ def test_a_gateway_signed_in_to_a_live_account_is_refused_without_a_retry():
     assert ib is None and "non-paper" in why and len(made) == 1 and made[0].disconnected
 
 
-def _run_main(monkeypatch, pause_json, connect, in_window=False):
+def _run_main(monkeypatch, pause_json, connect, in_window=False, gateway_up=True):
     posts = []
     def post(url, **kw):
         posts.append(url.rsplit("/api/", 1)[1])
@@ -126,6 +126,7 @@ def _run_main(monkeypatch, pause_json, connect, in_window=False):
     monkeypatch.setattr("tradepro_strategies.cli.push_to_api.load_credentials", lambda: ("http://api.test", "tok"))
     monkeypatch.setattr(gw, "session_block", lambda now: "the US session window is open" if in_window else None)
     monkeypatch.setattr(gw, "connect_with_retry", connect)
+    monkeypatch.setattr(gw, "port_open", lambda h, p: gateway_up)
     # main() only passes IB to connect_with_retry, which is replaced here: the
     # tests must not depend on ib_insync being installed, nor on an event loop.
     monkeypatch.setitem(sys.modules, "ib_insync", SimpleNamespace(IB=object))
@@ -240,3 +241,18 @@ def test_the_gateway_client_asks_for_news_only():
     for banned in ("placeOrder", "cancelOrder", "reqPositions", "reqAccount", "reqOpenOrders", "ib.connect("):
         assert banned not in code, banned
     assert gw.CLIENT_ID == 19
+
+
+def test_with_no_gateway_running_the_api_is_not_asked_to_stand_down(monkeypatch, capsys):
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "x"}, None, gateway_up=False)
+    assert gw.main(["XYZ"]) == 5 and posts == ["ingest/ibkr-news-run"]
+    assert "not running" in capsys.readouterr().out
+
+
+def test_a_closed_port_reads_as_closed():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    assert gw.port_open("127.0.0.1", port, timeout=1) is False
