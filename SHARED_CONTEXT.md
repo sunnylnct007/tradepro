@@ -2952,6 +2952,18 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **"server id not found" explained:** the news route needs the conid's market-data server, which only a primed snapshot names (`server_id`). My single prime read was not enough; fixed to read until `server_id` appears. Past that, IBKR itself times out at 10 s.
 - **IBKR news times are Central European wall-clock, not UTC,** including the `_r` "epoch" fields: at 11:07 UTC the newest row was stamped 12:02:12. Fixed in `IBKRNews.FromIbkrNewsClock` (one winter reading; summer from zone rules).
 - `conids=` gives 400 "conid required", so `conid=` is the right parameter name.
+- **Step 1 closed. Re-test Mon 21 Dec, 15:10 UTC (inside the US session): route A does not serve per-name news on this session.**
+
+  | Read | Status | Headlines | Detail |
+  |---|---|---|---|
+  | AAPL, MU, JNJ, CVX, PLTR (per name) | 503 | 0 each | "Service Unavailable" |
+  | `iserver/news/top` | 503 | 0 | "Service Unavailable" |
+  | `iserver/news/briefing` | 503 | 0 | "Service Unavailable" (it answered 200 at 11:04 UTC the same day) |
+  | `iserver/news/portfolio` | 200 | 22 | newest 15:11 UTC; codes BZ, DJ-CMT, DJ-GL, DJ-LKO, DJ-N, DJ-PR, DJ-RTPRO, FLY, IS, REUTERS, RGFMN |
+
+- Per-name and `top` have now answered 503 on Sat, Sun, Mon before the open and Mon in the session. **Per the spec, route B (Gateway, new read-only client id, providers listed from the account) is the next build.** Before building it, read `reqNewsProviders` once: IBKR's documents list only three free API feeds, fewer than the portfolio feed above carries.
+- The Briefing column comes and goes (200 Sat, 503 Sun, 200 Sun later, 200 Mon 11:04, 503 Mon 15:10). The desk panel says so when it fails; it does not hold the last good copy.
+- Until route B: Finnhub serves per-name headlines and each read says IBKR failed.
 
 ## 2026-12-19 (Sat, night) — desk verdicts amendment 5, from two agent reviews of the 18 Dec list
 
