@@ -43,6 +43,7 @@ import { SymbolDetailRail } from "../components/desk/SymbolDetailRail";
 import { HarvestView } from "../components/desk/HarvestView";
 import { OptionsDesk } from "../components/desk/OptionsDesk";
 import { DeskVerdictsCard } from "../components/desk/DeskVerdictsCard";
+import { MarketLightCard } from "../components/desk/MarketLightCard";
 import { SpreadCandidatesCard } from "../components/desk/SpreadCandidatesCard";
 import { StrangleDecisionsView } from "../components/desk/StrangleDecisionsView";
 import { OmsOrders } from "./OmsOrders";
@@ -262,6 +263,10 @@ export function Desk() {
               a position expiring in thirteen days gets the priority exactly
               backwards — the owner read the latter in a chat message on
               1 Nov and had nowhere to see it for the week that followed. */}
+          {/* The desk header (21 Dec 2026): the market light, the momentum top 10
+              and the override count. Above the boards: the market state comes
+              before any single pick. */}
+          <MarketLightCard />
           <ActionBoard />
           <DeskVerdictsCard />
           <SpreadCandidatesCard />

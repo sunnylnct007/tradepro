@@ -784,6 +784,20 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.put_book())
 
     @mcp.tool()
+    @instrumented("get_market_light")
+    def get_market_light() -> str:
+        """The desk's market light, GREEN / AMBER / RED, labelled "not proven",
+        from the last close: SPY and QQQ against their 200-day, QQQ against its
+        50-day, VIX over 5 sessions, the share of S&P 500 members above their
+        50-day, and the macro regime. Each input comes with its value and the
+        close that would flip it. RED means "no full-size new buys; no new
+        cash-secured puts". Also returns the watchlist momentum top 10: the
+        desk's list names ranked by the mean of their 3-, 6- and 12-month
+        returns, with next earnings and today's desk verdict. Display only;
+        the four-asset core ignores the light. Read-only."""
+        return _json(t.get_market_light())
+
+    @mcp.tool()
     @instrumented("pre_trade_check")
     def pre_trade_check(trade: str, purpose: str = "", done_today: str = "", price: float = 0, stop: float = 0,
                         override_reason: str = "") -> str:
