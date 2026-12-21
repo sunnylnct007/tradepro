@@ -21,13 +21,27 @@ account needed.**
 | **Trading** | 21 · seed +100 (121) · acct-state +200 (221) | 7500 | full (orders) |
 | **Live bar bus** | 17 | 7500 | read |
 | **Harvester** | 18 | 7500 | readonly (`readonly=True`) — can't place orders |
+| **News read** | 19 | 7500 | read-only: raw handshake, asks for news providers and headlines only (`tradepro-news-ibkr-gateway`, NEWS_IBKR_V1 route B) |
 
 The harvester connects `readonly=True`, so it physically cannot trade even
 sharing the Gateway — that's the safety guardrail without a separate account.
 
 ## clientId map (keep non-colliding)
 `17` live bar bus · `18` harvester · `21` trade main · `+100` position seed ·
-`+200` account-state push. Distinct per family; never overlap.
+`+200` account-state push · `19` news read. Distinct per family; never overlap.
+
+## The Gateway and the Web API share the paper login (measured 21 Dec 2026)
+
+The API on AWS holds the paper user's Web API session. A Gateway signed in with
+the same user is a second login: whichever signs in last disconnects the other
+(the Gateway showed "Existing session detected" naming the AWS address within
+minutes). So a Gateway client can only work while the API has stood down:
+`POST /api/integrations/ibkr/pause?minutes=N` (a timed pause, at most 30
+minutes, that ends by itself) and `POST /api/integrations/ibkr/resume`. The
+news read does this once before the US open and refuses to run inside the
+session, when the paper lanes need the login. Signing the Gateway in with the
+LIVE user instead avoids the clash but took the paper session's prices away
+while it was up (same day, and 14 Dec), so it is not used.
 
 ## Setup — nothing to provision
 

@@ -96,3 +96,38 @@ are scored by the existing scorer.
 - The market panel shows the Briefing.com column.
 - Tests: the path guard refuses non-news paths; a 503 gives `ok=false` with a
   reason; de-duplication; the Gateway client is read-only (route B, when built).
+
+## Route B as built (21 Dec 2026)
+
+Measured on the paper Gateway, 21 Dec: eight providers (BRFG, BRFUPDN, DJ-N,
+DJ-RTA, DJ-RTE, DJ-RTG, DJ-RTPRO, DJNL) and 50 headlines each for two names.
+Reuters, Benzinga and The Fly are not on this route.
+
+The Gateway and the Web API share the paper login and disconnect each other
+(see docs/IBKR_SESSION_TOPOLOGY.md), and a Gateway on the live login takes the
+paper session's prices away. So route B is not a live ticker. It is one read
+before the US open (owner, 21 Dec: "we can harvest news before market opens"):
+
+- `tradepro-news-ibkr-gateway` (Mac, launchd `com.tradepro.news-ibkr-gateway`,
+  weekdays 12:30 UK time): refuses inside the US session window; asks the API
+  for a timed pause; connects with read-only client id 19, retrying while the
+  Gateway signs in; lists the providers (not hard-coded); reads each candidate
+  name; hands the login back; pushes to `POST /api/ingest/ibkr-news`.
+- Stored rows drop the `{A:...:L:en}` tag, non-English items, and repeated
+  numbered parts of one story. Times are UTC.
+- `GET /api/integrations/ibkr/news/{symbol}` tries the Web API, then the
+  stored read (`route: "gateway"`, `readAtUtc`). A stored read older than 30
+  hours, or a name never read, fails with both reasons.
+- `read_news` adds Finnhub headlines later than the Gateway read and the note
+  says so; if Finnhub fails the note says later news is unknown.
+
+- The desk right rail shows how the last read ended and has a "Read now"
+  button (owner, 21 Dec). The button leaves a request
+  (`POST /api/integrations/ibkr/news-read/request`); the Mac polls for it every
+  two minutes (`com.tradepro.news-ibkr-gateway-poll`), applies the same session
+  check, and reports the outcome (`POST /api/ingest/ibkr-news-run`). A request
+  not picked up in 20 minutes expires and the desk says so.
+
+Limits: the Gateway must be running and signed in to the paper user at 12:30,
+and it does not sign back in by itself after the API has taken the login, so
+"Reconnect This Session" needs a click. Article text (step 4) is not built.

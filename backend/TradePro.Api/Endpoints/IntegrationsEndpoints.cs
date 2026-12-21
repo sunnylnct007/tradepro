@@ -1286,9 +1286,9 @@ public static class IntegrationsEndpoints
         // with ok=true means IBKR was read and had nothing. `fresh=true` asks
         // IBKR even when the route was marked down a moment ago.
         app.MapGet("/integrations/ibkr/news/{symbol}", async (
-            string symbol, IBKRClient ibkr,
+            string symbol, IBKRClient ibkr, Npgsql.NpgsqlDataSource db,
             Microsoft.Extensions.Options.IOptions<TradePro.Api.Providers.IBKR.IBKROptions> opts,
-            CancellationToken ct, int limit = 20, bool fresh = false) =>
+            CancellationToken ct, int limit = 20, bool fresh = false, int? maxAgeHours = null) =>
         {
             var sym = (symbol ?? "").Trim().ToUpperInvariant();
             var account = opts.Value.IsLiveMode ? "LIVE" : "PAPER";
@@ -1299,19 +1299,71 @@ public static class IntegrationsEndpoints
             };
             if (sym.Length is 0 or > 15 || !sym.All(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or ' '))
                 return Results.BadRequest(Fail("symbol must be letters, digits, '.', '-' or a space", null, 0));
-            long? conid;
-            try { conid = await ibkr.ResolveConidAsync(sym, "STK", ct); }
-            catch (Exception ex) { return Results.Ok(Fail("the IBKR contract id could not be read: " + ex.Message, null, 0)); }
-            if (conid is null) return Results.Ok(Fail("IBKR has no contract id for this symbol", null, 0));
-            var r = await ibkr.GetNewsAsync(conid.Value, limit, fresh, ct);
-            if (!r.Ok) return Results.Ok(Fail(r.Reason ?? "failed", conid, r.HttpStatus));
+            // Route A, the Web API. When it fails, route B: the headlines the
+            // Mac read over the Gateway before the open and stored. A stored
+            // read older than the limit is not served as news: it fails with
+            // both reasons.
+            long? conid = null;
+            string webReason; var webStatus = 0;
+            try
+            {
+                conid = await ibkr.ResolveConidAsync(sym, "STK", ct);
+                if (conid is null) webReason = "IBKR has no contract id for this symbol";
+                else
+                {
+                    var r = await ibkr.GetNewsAsync(conid.Value, limit, fresh, ct);
+                    if (r.Ok)
+                        return Results.Ok(new
+                        {
+                            ok = true, reason = (string?)null, source = "ibkr", route = "web_api", symbol = sym, conid,
+                            httpStatus = r.HttpStatus, account, count = r.Items.Count, items = r.Items,
+                            fetchedAtUtc = DateTimeOffset.UtcNow,
+                        });
+                    webReason = r.Reason ?? "failed"; webStatus = r.HttpStatus;
+                }
+            }
+            catch (Exception ex) { webReason = "the Web API could not be read: " + ex.Message; }
+
+            IBKRStoredNews stored;
+            try { stored = await IBKRNewsStore.ReadAsync(db, sym, Math.Clamp(limit, 1, 100), ct); }
+            catch (Exception ex) { return Results.Ok(Fail($"{webReason}; the stored Gateway headlines could not be read: {ex.Message}", conid, webStatus)); }
+            var verdict = IBKRNewsStore.Judge(stored.ReadAtUtc, DateTimeOffset.UtcNow, maxAgeHours ?? IBKRNewsStore.DefaultMaxAgeHours);
+            if (verdict is not null) return Results.Ok(Fail($"{webReason}; {verdict}", conid, webStatus));
             return Results.Ok(new
             {
-                ok = true, reason = (string?)null, source = "ibkr", symbol = sym, conid, httpStatus = r.HttpStatus, account,
-                count = r.Items.Count, items = r.Items, fetchedAtUtc = DateTimeOffset.UtcNow,
+                ok = true, reason = (string?)null, source = "ibkr", route = "gateway", symbol = sym, conid,
+                httpStatus = webStatus, account = "PAPER", count = stored.Items.Count, items = stored.Items,
+                readAtUtc = stored.ReadAtUtc,
+                note = $"IBKR headlines read over the Gateway at {stored.ReadAtUtc:yyyy-MM-dd HH:mm} UTC; newer ones are not included. The Web API did not serve them ({webReason}).",
+                fetchedAtUtc = DateTimeOffset.UtcNow,
             });
         })
         .WithName("IBKRNewsForSymbol");
+
+        // GET /api/integrations/ibkr/news-read — how the last Gateway headline
+        // read ended, and whether a "read now" request is waiting for the Mac.
+        static object NewsReadView(IBKRNewsReadStatus st) => new
+        {
+            request = st.RequestState(DateTimeOffset.UtcNow), requestedAtUtc = st.RequestedAtUtc,
+            requestLivesMinutes = IBKRNewsReadStatus.RequestLivesMinutes,
+            lastRun = st.FinishedAtUtc is null ? null : new
+            {
+                finishedAtUtc = st.FinishedAtUtc, ok = st.Ok, detail = st.Detail, names = st.Names, headlines = st.Headlines,
+            },
+        };
+        app.MapGet("/integrations/ibkr/news-read", async (Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+            Results.Ok(NewsReadView(await IBKRNewsStore.StatusAsync(db, ct))))
+        .WithName("IBKRNewsReadStatus");
+
+        // POST /api/integrations/ibkr/news-read/request — the desk's "read now"
+        // button. It only leaves a request: the Mac job polls for it, applies
+        // its own US-session check, and reports back.
+        app.MapPost("/integrations/ibkr/news-read/request", async (Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await IBKRNewsStore.RequestAsync(db, ct);
+            return Results.Ok(NewsReadView(await IBKRNewsStore.StatusAsync(db, ct)));
+        })
+        .WithName("IBKRNewsReadRequest");
 
         // GET /api/integrations/ibkr/market-news?category=briefing|top|portfolio
         // briefing = the Briefing.com market column (full text); top = IBKR's
@@ -1469,7 +1521,7 @@ public static class IntegrationsEndpoints
         // retired (12 Nov 2026); the pause is the only field anyone still read.
         app.MapGet("/integrations/ibkr/pause",
             (TradePro.Api.Providers.IBKR.IBKRPauseState pause) =>
-                Results.Ok(new { paused = pause.Paused, pausedAtUtc = pause.PausedAtUtc, reason = pause.Reason }));
+                Results.Ok(new { paused = pause.Paused, pausedAtUtc = pause.PausedAtUtc, pausedUntilUtc = pause.PausedUntilUtc, reason = pause.Reason }));
 
         // POST /api/integrations/ibkr/pause — reclaim the single IBKR Web-API
         // session so the user can log into the IBKR portal. Sets the runtime pause
@@ -1478,11 +1530,14 @@ public static class IntegrationsEndpoints
         app.MapPost("/integrations/ibkr/pause", async (
             TradePro.Api.Providers.IBKR.IBKRPauseState pause,
             TradePro.Api.Providers.IBKR.IBKRClient ibkr,
-            string? reason, CancellationToken ct) =>
+            string? reason, int? minutes, CancellationToken ct) =>
         {
-            pause.Pause(reason);
+            // `minutes` makes it a timed pause that ends by itself (capped at
+            // IBKRPauseState.MaxLeaseMinutes): the Gateway news read lends the
+            // session this way, so a crashed job cannot leave it paused.
+            pause.Pause(reason, minutes);
             await ibkr.LogoutAsync(ct);   // release the session for the portal
-            return Results.Ok(new { paused = true, pausedAtUtc = pause.PausedAtUtc, reason = pause.Reason,
+            return Results.Ok(new { paused = true, pausedAtUtc = pause.PausedAtUtc, pausedUntilUtc = pause.PausedUntilUtc, reason = pause.Reason,
                 note = "IBKR usage paused + session logged out — you can log into the IBKR portal now. Resume when done." });
         });
 

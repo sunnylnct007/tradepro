@@ -16,11 +16,11 @@
  * Mobile: the page stacks this rail BELOW the work-area (see Desk.tsx grid),
  * and the rail can be collapsed to reclaim vertical space.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { api } from "../../api/client";
+import { api, type IbkrNewsReadStatus } from "../../api/client";
 
 type Point = { broker: string; date: string; currency: string | null; value: number };
 
@@ -153,6 +153,7 @@ export function DeskRightRail() {
       )}
 
       <MarketColumn />
+      <IbkrHeadlineRead />
     </aside>
   );
 }
@@ -208,6 +209,70 @@ function MarketColumn() {
             </button>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** IBKR per-name headlines are read over the Gateway on the Mac, once before
+ *  the US open (NEWS_IBKR_V1 route B). This shows how the last read ended and
+ *  lets the owner ask for another one. The Mac applies its own rules: it
+ *  refuses inside the US session and needs the paper Gateway running. */
+function IbkrHeadlineRead() {
+  const [st, setSt] = useState<IbkrNewsReadStatus | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    api.ibkrNewsRead()
+      .then((r) => { setSt(r); setErr(null); })
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+  }, []);
+  const pending = st?.request === "pending";
+  useEffect(() => {
+    load();
+    const t = setInterval(load, pending ? 20_000 : 5 * 60_000);
+    return () => clearInterval(t);
+  }, [load, pending]);
+
+  const ask = () => {
+    setBusy(true);
+    api.requestIbkrNewsRead()
+      .then((r) => { setSt(r); setErr(null); })
+      .catch((e) => setErr(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false));
+  };
+
+  const run = st?.lastRun ?? null;
+  return (
+    <div style={{ borderTop: "1px solid #1b2233", paddingTop: 8, marginTop: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+        <span style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+          IBKR headlines
+        </span>
+        <button type="button" onClick={ask} disabled={busy || pending || !st}
+          title="Ask the Mac to read IBKR headlines for the candidate names over the Gateway. It runs only outside the US session and needs the paper Gateway running."
+          style={{ fontSize: 11, padding: "2px 8px", borderRadius: 4, border: "1px solid #2a3550", background: "#141b2b",
+                   color: busy || pending || !st ? "var(--text-muted)" : "#6ea3ff", cursor: busy || pending || !st ? "default" : "pointer" }}>
+          {pending ? "Requested…" : "Read now"}
+        </button>
+      </div>
+      {err && <div style={{ fontSize: 11, color: "#d29922" }}>The read status could not be loaded: {err}</div>}
+      {st && !run && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>No Gateway read has been reported yet.</div>}
+      {run && (
+        <div style={{ fontSize: 11, color: run.ok ? "var(--text-dim)" : "#d29922", lineHeight: 1.4 }}>
+          {run.ok ? "Last read" : "Last attempt"} {new Date(run.finishedAtUtc).toLocaleString()}: {run.detail ?? "no detail reported"}
+        </div>
+      )}
+      {pending && (
+        <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 2 }}>
+          Waiting for the Mac to pick the request up (it checks every two minutes).
+        </div>
+      )}
+      {st?.request === "expired" && (
+        <div style={{ fontSize: 11, color: "#d29922", marginTop: 2 }}>
+          The last request was not picked up within {st.requestLivesMinutes} minutes. The Mac job is not running or the Mac is asleep.
+        </div>
       )}
     </div>
   );

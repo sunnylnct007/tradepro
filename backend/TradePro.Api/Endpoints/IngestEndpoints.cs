@@ -227,6 +227,31 @@ public static class IngestEndpoints
             return Results.Ok(new { accepted = true, broker });
         });
 
+        // IBKR headlines read over the Gateway on the Mac (NEWS_IBKR_V1 route
+        // B, tradepro-news-ibkr-gateway). One row per name per read is kept
+        // even when a name had no headlines, so "read, nothing found" differs
+        // from "never read".
+        group.MapPost("/ibkr-news", async (JsonElement payload, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var push = TradePro.Api.Providers.IBKR.IBKRNewsStore.ParsePush(payload, DateTimeOffset.UtcNow);
+            if (push.Problem is not null) return Results.BadRequest(new { error = push.Problem });
+            var stored = await TradePro.Api.Providers.IBKR.IBKRNewsStore.SaveAsync(db, push, ct);
+            return Results.Ok(new { accepted = true, symbols = push.Symbols.Count, headlines = stored, readAtUtc = push.ReadAtUtc });
+        });
+
+        // The Gateway news job reports how its run ended (also when it did not
+        // run), so the desk can show it and a "read now" request is answered.
+        group.MapPost("/ibkr-news-run", async (JsonElement payload, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            if (payload.ValueKind != JsonValueKind.Object
+                || !payload.TryGetProperty("ok", out var okEl) || okEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return Results.BadRequest(new { error = "ok (true/false) is required" });
+            int? Int(string k) => payload.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+            var detail = payload.TryGetProperty("detail", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+            await TradePro.Api.Providers.IBKR.IBKRNewsStore.FinishAsync(db, okEl.GetBoolean(), detail, Int("names"), Int("headlines"), ct);
+            return Results.Ok(new { accepted = true });
+        });
+
         // Paper-trading strategies catalog — Mac introspects its registry
         // and pushes the list so the UI can show "what's available".
         // One-slot store: new push overwrites prior. Run once per deploy
