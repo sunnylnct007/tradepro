@@ -125,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {r['rank']:2} {r['symbol']:6} score {r['score']:6.1f}  3m {r['ret_3m_pct']:6.1f}  6m {r['ret_6m_pct']:6.1f}  12m {r['ret_12m_pct']:6.1f}  "
               f"50d {r['vs_50d_pct']:+5.1f}  200d {r['vs_200d_pct']:+5.1f}  earnings {r['next_earnings']}{' (est)' if r['next_earnings_estimated'] else ''}  "
               f"desk {r['desk_verdict']}")
+    for r in art["top10"]["fading"]:
+        print(f"  {r['rank']:2} {r['symbol']:6} FADING ({r['fading_why']}): not shown for new buys")
     if a.json:
         print(json.dumps(art, indent=1, default=str))
     if not a.push:
