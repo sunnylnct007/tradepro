@@ -3047,3 +3047,27 @@ The Candidates page stacked five panels from five engines; three could say
   post-earnings puts) sits under a closed "Other engines … not a call to trade" fold.
 - Display only. No engine, board, MCP tool or paper lane changed; rotation still
   runs on paper.
+
+## 21 Dec 2026 — NEWS_IBKR_V1 in-session re-test, and the desk-verdict lane's first orders
+
+**News re-test, 14:36 UTC (inside the US session), paper login, `news_ibkr_retest AAPL MU JNJ CVX PLTR`:**
+
+| Read | Status | Headlines | Sources | Newest |
+|---|---|---|---|---|
+| AAPL, MU, JNJ, CVX, PLTR (`iserver/news?conid`) | HTTP 503 each | 0 | none | none |
+| `news/top` | HTTP 503 | 0 | none | none |
+| briefing | HTTP 503 | 0 | none | none |
+
+The 11:04 UTC run (#667) had per-name and `top` on 503 with portfolio and briefing
+on 200; in session the briefing failed too. Per-name IBKR news is not served to
+the paper login in or out of session. Finnhub remains the working source.
+
+**Desk-verdict paper lane (`desk_verdict_ibkr`), first weekday run:** three market
+BUYs sent 14:31:00–14:31:01 UTC, all FILLED: ACN 8, SNOW 6, WMT 16. The
+`desk-verdict-orders` board now exists (first publish 14:46 UTC), so the
+`desk_verdicts` tool's `paper_orders` no longer 404s.
+
+**Swing playbook lanes:** 0 orders. Both boards publish, each with the issue "the
+log could not be read": the nightly `swing_playbook` log has never been published
+(404). Like `sector_washout`, its first nightly run is tonight (21:30 London).
+Read both boards after it; if `swing_playbook` is still 404, the nightly step is failing.
