@@ -59,7 +59,7 @@ live in `pre_trade_check`, which the owner runs himself before placing a trade.
 
 ## Build status (21 Dec 2026)
 
-**Built: steps 1 and 2**, in `strategies/tradepro_strategies/pre_trade.py`.
+**Built: step 1 only** (as the owner asked on 21 Dec), in `strategies/tradepro_strategies/pre_trade.py`.
 These are the owner's rules, not tested edges; the answer says so.
 
 How each rule was read where the text left a choice:
@@ -86,14 +86,14 @@ How each rule was read where the text left a choice:
   answer is CANNOT TELL.
 - **CANNOT TELL stays** as a fourth answer: an input that could not be read is
   never shown as CLEAR.
-- **Earnings look-back** also shows on the desk verdict list: a BUY row carries
-  the CAUTION in its reason. It changes no verdict (DESK_VERDICT_V1 amendment 6).
 - **Override**: `override_reason` on `pre_trade_check`. Only a STOP can be
   overridden; the verdict stays STOP. The log is in settings
   `pre_trade_overrides`; every answer carries `overrides_this_month`. The count
   is not on the desk screen yet.
 
-**Not built: steps 3 to 5, and the market-light sizing row.** Steps 3 to 5 need
+**Not built: steps 2 to 5, and the market-light sizing row.** Step 2 (the
+5-session earnings look-back) is written and tested on branch
+`feat/pre-trade-earnings-lookback`, not merged. Steps 3 to 5 need
 the live positions. The IBKR Web API login TradePro holds is the PAPER account;
 it has no live login (ruling of 28 Nov). The live book TradePro can read is the
 end-of-day Flex statement, and that route is failing. The owner decides the

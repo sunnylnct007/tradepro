@@ -960,7 +960,7 @@ def pre_trade_check(trade: str, done_today: str = "", price: float = 0, stop: fl
                     purpose: str = "", override_reason: str = "") -> dict:
     """One proposed trade against the LIVE book (pre_trade.py): the purpose
     (hedge or bet), the daily structure, uncovered short calls, opening a short,
-    earnings ahead and in the last 5 sessions, short-put limits, group exposure,
+    earnings, short-put limits, group exposure,
     size at the stop. STOP is final; an override is logged. Places nothing."""
     from datetime import date as _date
 
