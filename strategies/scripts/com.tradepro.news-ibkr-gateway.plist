@@ -10,9 +10,9 @@
   down for at most 12 minutes, reads, and hands the login back. It refuses to
   run inside the US session window.
 
-  NEEDS: the IB Gateway running on port 7500, signed in to the PAPER user. If
-  the Gateway shows "Existing session detected", click "Reconnect This Session"
-  after the job has started; the job retries for 4 minutes.
+  NEEDS: IBC installed in ~/ibc with the PAPER login in its config.ini; the job
+  then starts the Gateway itself and closes it afterwards. Without IBC, the IB
+  Gateway must already be running on port 7500, signed in to the paper user.
 
   12:30 is Mac local time (UK): two hours before the US open in both winter
   and summer, except in the weeks the two countries change clocks apart, when

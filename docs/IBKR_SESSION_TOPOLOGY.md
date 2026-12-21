@@ -43,6 +43,12 @@ session, when the paper lanes need the login. Signing the Gateway in with the
 LIVE user instead avoids the clash but took the paper session's prices away
 while it was up (same day, and 14 Dec), so it is not used.
 
+The news read starts the Gateway through IBC (`~/ibc`, paper mode, read-only
+API, `primaryoverride` so it yields when the API returns) and closes it when
+done. Do not start that Gateway during the US session: its sign-in takes the
+paper login from the API (21 Dec, 20:51 UTC: a test start did exactly that for
+five seconds).
+
 ## Setup — nothing to provision
 
 The harvester already defaults to clientId **18** and connects to **7500**
