@@ -3015,3 +3015,10 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **First buys filled 08:41–09:19 London, 0 issues**: 54 CSP1, 62 EQQQ, 14,519 IBTL, 609 SGLN under `four_asset_core_gbp`. Weights 24.8–25.1%. Fills arrive in PENCE and the account's average cost in pounds, as expected; the unit guard handled both.
 - **Quarter-end reset is built** (owner: "u decide" → sent as registered, including the first one ten days after purchase). In the first 7 days of January, April, July and October the lane sends market sells and buys that put each line back at 25% of the invested part, through the order book. Tried once a London day until the orders fill (1 Jan is a holiday: an unfilled send is worked out again the next day). A trade under £50 is not sent. Record: `quarter_end_reset` on board `four-asset-core`; history in settings `four_asset_core_state.resets`.
 - Still by hand: each EQQQ / IBTL distribution (`--distribution LINE POUNDS`). Commissions the paper account charges are not in the core's cash figure.
+
+## 2026-12-21 (Mon) — DECEMBER LIVE-BOOK LESSONS: steps 1 and 2 are in `pre_trade_check`
+
+- Lessons and rules: `docs/LIVE_BOOK_LESSONS_2026_12.md` (owner's text, plus a "build status" section saying how each rule was read).
+- **Built**: `purpose` (hedge | bet, required for a trade that opens); stock purchase in a daily downtrend = STOP; short call or call credit spread in a daily uptrend = STOP unless within 2% below a daily high AND covered by shares; a report in the last 5 sessions = CAUTION (also said on desk BUY rows, DESK_VERDICT_V1 amendment 6); `override_reason` logs an override of a STOP to settings `pre_trade_overrides` and every answer carries `overrides_this_month`.
+- These are the owner's rules, not tested edges. CANNOT TELL stays as an answer.
+- **Not built**: combined payoff, hedge calendar, position gauge, "NO TRADE TODAY" line, market-light sizing. Steps 3–5 need live positions: the Web API login here is the PAPER account, and the Flex route is failing. Owner to say which source.
