@@ -135,6 +135,91 @@ def test_the_mcp_tool_never_turns_an_error_into_a_pass(monkeypatch):
     assert '@instrumented("pre_trade_check")' in (Path(T.__file__).parent / "server.py").read_text()
 
 
+# ── December 2026 gates (docs/LIVE_BOOK_LESSONS_2026_12.md) ────────────────────
+
+def desk(trend, verdict="WAIT", reason="no setup", highs=(110.0,), high3=112.0, close=100.0):
+    return {"verdict": verdict, "reason": reason, "close": close, "verify": {"trend": trend},
+            "evidence": {"daily_swing_highs": [{"price": h} for h in highs], "range_3m": {"high": high3}}}
+
+
+def test_a_stock_purchase_in_a_daily_downtrend_is_a_stop():
+    o = run("BUY 10 ORCL", desk=desk("Down", "NO", "daily downtrend: highs 120.00 → 110.00, lows 100.00 → 95.00"))
+    assert o["verdict"] == "STOP" and o["stop_is_final"] and "no purchase in a daily downtrend" in o["summary"]
+    assert status(run("BUY 10 ORCL", desk=desk("Mixed")), "daily structure") == ["CLEAR"]
+    assert status(run("BUY 10 ORCL", desk={"error": "bars not read"}), "daily structure") == ["CANNOT TELL"]
+    assert status(run("SELL 10 ORCL", [leg("ORCL", "stock", 100)], desk=desk("Down")), "daily structure") == []
+
+
+def test_a_short_call_in_a_daily_uptrend_is_a_stop_unless_at_resistance_and_covered_by_shares():
+    spread, shares = "SELL 1 MU 2027-02-19 120C/130C", [leg("MU", "stock", 100)]
+    far = run(spread, shares, desk=desk("Up"), price=100.0)                      # 100 is 9% below 110: not at resistance
+    assert status(far, "daily structure") == ["STOP"] and "caps the upside" in far["summary"]
+    assert status(run(spread, shares, desk=desk("Up"), price=109.0), "daily structure") == ["CLEAR"]
+    bare = run(spread, [], desk=desk("Up"), price=109.0)                          # the bought call is not cover here
+    assert status(bare, "daily structure") == ["STOP"] and "do not cover" in bare["summary"]
+    assert status(run(spread, shares, desk=desk("Up"), price=113.0), "daily structure") == ["STOP"]      # above the high: a breakout
+    assert status(run(spread, shares, desk=desk("Mixed"), price=100.0), "daily structure") == ["CLEAR"]
+    assert status(run(spread, shares, desk=desk("Up"), price=109.0, report="2026-11-01"), "daily structure") == ["CANNOT TELL"]
+
+
+def test_a_report_in_the_last_five_sessions_is_a_caution():
+    def back(on, verified=True):
+        return lambda sym, start: {"verified": verified, "gaps": [] if verified else ["store unreachable"],
+                                   "events": [{"kind": "earnings", "on": on, "scope": sym}] if on else []}
+    o = run("BUY 10 ORCL", events_back=back("2026-12-15"))
+    assert "CAUTION" in status(o, "earnings") and "reported on 2026-12-15, 1 session(s) ago" in o["summary"]
+    assert "earnings reaction, not a dip" in o["summary"]
+    assert status(run("BUY 10 ORCL", events_back=back("2026-12-01")), "earnings") == ["CLEAR", "CLEAR"]   # 11 sessions ago
+    assert "CANNOT TELL" in status(run("BUY 10 ORCL", events_back=back(None, verified=False)), "earnings")
+    assert "CAUTION" not in status(run("SELL 10 ORCL", [leg("ORCL", "stock", 100)], events_back=back("2026-12-15")), "earnings")
+
+
+def test_purpose_is_required_for_a_trade_that_opens():
+    o = run("BUY 10 ORCL", purpose="")
+    assert o["verdict"] == "CANNOT TELL" and "purpose=hedge" in o["summary"]
+    assert status(run("SELL 10 ORCL", [leg("ORCL", "stock", 100)], purpose=""), "purpose") == []
+    assert status(run("BUY 10 ORCL"), "purpose") == []                               # not asked: the old callers
+
+
+def test_a_hedge_is_a_bought_put_structure_on_a_green_day():
+    green, red, crash = ({"symbol": "SPY", "change_pct": x} for x in (0.4, -0.6, -2.3))
+    assert status(run("BUY 1 SPY 2027-02-19 600P", purpose="hedge", index=green), "purpose") == ["CLEAR"]
+    assert status(run("BUY 1 SPY 2027-02-19 600P/560P", purpose="hedge", index=green), "purpose") == ["CLEAR"]
+    assert status(run("BUY 1 SPY 2027-02-19 600P", purpose="hedge", index=red), "purpose") == ["CAUTION"]
+    o = run("BUY 1 SPY 2027-02-19 600P", purpose="hedge", index=crash)
+    assert status(o, "purpose") == ["STOP"] and "No new hedge after a -2% day" in o["summary"]
+    assert status(run("BUY 1 SPY 2027-02-19 600P", purpose="hedge"), "purpose") == ["CANNOT TELL"]
+    for not_a_hedge in ("SELL 1 SPY 2027-02-19 700C/720C", "SELL 1 SPY 2027-02-19 600P/560P", "BUY 1 SPY 2027-02-19 700C", "BUY 10 SPY"):
+        assert status(run(not_a_hedge, purpose="hedge", index=green), "purpose") == ["STOP"], not_a_hedge
+
+
+def test_a_bet_needs_a_desk_buy_or_a_passing_spread_check():
+    assert status(run("BUY 10 ORCL", purpose="bet", desk=desk("Up", "BUY", "uptrend pullback")), "purpose") == ["CLEAR"]
+    o = run("BUY 10 ORCL", purpose="bet", desk=desk("Mixed", "WAIT", "too extended"))
+    assert status(o, "purpose") == ["STOP"] and "The desk says WAIT: too extended" in o["summary"]
+    assert status(run("BUY 10 ORCL", purpose="bet", desk={"error": "not read"}), "purpose") == ["CANNOT TELL"]
+    put_credit = "SELL 1 AMD 2027-01-15 400P/380P"
+    assert status(run(put_credit, purpose="bet", spread={"ok": True, "verdict": "PASS"}), "purpose") == ["CLEAR"]
+    f = run(put_credit, purpose="bet", spread={"ok": True, "verdict": "FAIL", "reasons": ["credit is 8% of width"]})
+    assert status(f, "purpose") == ["STOP"] and "credit is 8% of width" in f["summary"]
+    assert status(run(put_credit, purpose="bet"), "purpose") == ["CANNOT TELL"]
+    assert status(run("BUY 1 AMD 2027-01-15 400P", purpose="bet"), "purpose") == ["CAUTION"]
+
+
+def test_only_a_stop_with_a_reason_is_logged_as_an_override():
+    stop = run("BUY 10 ORCL", desk=desk("Down", "NO", "daily downtrend"))
+    log, block = P.override_log([{"on": "2026-12-02", "trade": "X", "reason": "r"}, {"on": "2026-11-30", "trade": "Y", "reason": "r"}],
+                                stop, "  earnings were   good ", TODAY)
+    assert block["overrides_this_month"] == 2 and block["override_logged"]["reason"] == "earnings were good"
+    assert log[-1]["on"] == "2026-12-16" and log[-1]["trade"] == "BUY 10 ORCL" and log[-1]["stops"]
+    log2, b2 = P.override_log([], stop, "", TODAY)
+    assert log2 == [] and b2 == {"overrides_this_month": 0}
+    log3, b3 = P.override_log([], run("BUY 10 ORCL"), "a reason", TODAY)
+    assert log3 == [] and "nothing to override" in b3["override_not_logged"]
+
+
 def test_the_module_cannot_place_orders():
     src = Path(P.__file__).read_text()
     assert "/api/oms" not in src and "requests.post" not in src and "requests.put" not in src
+    log = (Path(P.__file__).parent / "pre_trade_overrides.py").read_text()          # writes one settings key, nothing else
+    assert "/api/oms" not in log and "/integrations/" not in log and log.count("/api/") == log.count("/api/settings-kv") == 3

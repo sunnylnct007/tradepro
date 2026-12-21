@@ -300,6 +300,9 @@ def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
     blind = [r for r in earn if r["status"] == "CANNOT TELL"]
     if blind or not earn:
         return _row(sym, UNKNOWN, blind[0]["why"] if blind else "the earnings check did not run", step="3 earnings", **kw)
+    # amendment 6: a report in the last 5 sessions is said on the row. It decides nothing.
+    just = [r["why"] for r in earn if r["status"] == "CAUTION" and "reported on" in r["why"]]
+    ev["earnings_note"] = just[0] if just else None
 
     # 4 — short-term lower highs on 30-minute bars
     try:
@@ -360,6 +363,8 @@ def verdict(symbol: str, daily: list[dict] | None, *, as_of: str | None,
     ev["stop_note"] = stop_note.strip(" ()") or None
     # a fact, decides nothing (amendment 5): what each target pays against what the stop risks
     ev["reward_to_risk"] = [round((t - c) / (c - stop), 2) for t in targets] if stop < c else None
+    if ev.get("earnings_note"):
+        why += f". CAUTION: {ev['earnings_note']}"
     return _row(sym, BUY, why + stop_note, step="7 setup", level=level, level_kind=kind, stop=stop, targets=targets, **kw)
 
 
@@ -661,7 +666,8 @@ def scan(base: str, token: str | None, *, symbols: list[str] | None = None, budg
             # the pre-trade check's earnings row, on an EMPTY book: nothing of the owner's is read
             return P.evaluate(P.parse(f"BUY 1 {sym}"), art={}, done=[], today=today, sessions=ses, price=close,
                               price_source="the last daily close", cfg=cfg,
-                              events_for=lambda s, end: events_between(s, today, end, api_base=base, include_market=False).to_dict())
+                              events_for=lambda s, end: events_between(s, today, end, api_base=base, include_market=False).to_dict(),
+                              events_back=lambda s, start: events_between(s, start, today, api_base=base, include_market=False).to_dict())
 
         def bars30(sym=sym):
             return thirty_minute(loader(sym, "5m", 12), as_of or "")
