@@ -3032,3 +3032,18 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - First reading on the 18 Dec close: RED (SPY and QQQ below their 200-day). Breadth needs the S&P members' own bar tree, which the nightly host holds and the Mac does not.
 - Also today: the live account number is out of SPRINT.md (#669); missing next earnings dates filled from Yahoo as source `yahoo_estimate`, shown as estimates (#671, `tradepro-earnings-fill-next`); desk `paper_orders` says "no record yet" before the lane's first weekday run (#670).
 - **Corrected 21 Dec (display only):** a name below its 200-day, or with both 3- and 6-month returns negative, is FADING: greyed, not among the ten shown for new buys, and the next names fill the ten. The engine's score and rank are unchanged. First reading flags MU, AMD, DELL.
+
+## 21 Dec 2026 — Candidates page: one voice per trade type
+
+Owner: "isnt that confusing. what am i seeing there" / "i do not want confusion".
+The Candidates page stacked five panels from five engines; three could say
+"buy" or "sell a spread" about the same name.
+
+- Shares: the desk verdicts (and the top 10 in the market-light card).
+- Put spreads: the credit spread candidates (the owner's price rule).
+- "Today — what to do" (`ActionBoard`: rotation BUYs + income-scan puts and
+  spreads) is no longer mounted on the page. The component file is kept, unmounted.
+- The older every-strategy table (`CandidatesView`: rotation picks,
+  post-earnings puts) sits under a closed "Other engines … not a call to trade" fold.
+- Display only. No engine, board, MCP tool or paper lane changed; rotation still
+  runs on paper.

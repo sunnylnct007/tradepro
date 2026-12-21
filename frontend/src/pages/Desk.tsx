@@ -32,7 +32,6 @@ import { StaleBuildBanner } from "../components/desk/StaleBuildBanner";
 import { PostEarningsPutsView } from "../components/desk/PostEarningsPutsView";
 import { PaperLedgerCard } from "../components/desk/PaperLedgerCard";
 import { BrokerBookCard } from "../components/desk/BrokerBookCard";
-import { ActionBoard } from "../components/desk/ActionBoard";
 import { LiveView } from "../components/desk/LiveView";
 import { DeskKpiStrip } from "../components/desk/DeskKpiStrip";
 import { SignalBoard } from "../components/desk/SignalBoard";
@@ -267,10 +266,22 @@ export function Desk() {
               and the override count. Above the boards: the market state comes
               before any single pick. */}
           <MarketLightCard />
-          <ActionBoard />
+          {/* ONE VOICE PER TRADE TYPE (owner, 21 Dec 2026: "i do not want
+              confusion"). Shares: the desk verdicts. Put spreads: the credit
+              spread candidates. The "Today — what to do" board is no longer
+              mounted: it printed rotation BUYs beside the verdicts' BUYs and
+              income-scan spreads beside the price-rule spreads, under a RED
+              light that says "no new buys". */}
           <DeskVerdictsCard />
           <SpreadCandidatesCard />
-          <CandidatesView onOpenSymbol={onSearchSelectSymbol} />
+          {/* The older every-strategy table (rotation picks, post-earnings
+              puts) is kept, closed, and named as not the desk's voice. */}
+          <details style={{ margin: "0 16px 16px" }}>
+            <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--text-muted)" }}>
+              Other engines (rotation picks, post-earnings puts): for reference, not a call to trade
+            </summary>
+            <CandidatesView onOpenSymbol={onSearchSelectSymbol} />
+          </details>
         </>
       )}
       {view === "post-earnings-puts" && <PostEarningsPutsView />}
