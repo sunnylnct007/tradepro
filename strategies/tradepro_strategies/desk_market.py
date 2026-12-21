@@ -55,9 +55,13 @@ def vix_line(closes: list[float]) -> dict | None:
             "spiked": c > ref * (1 + VIX_RISE_PCT / 100), "flip_close": round(closes[-VIX_SESSIONS] * (1 + VIX_RISE_PCT / 100), 2)}
 
 
+BREADTH_MIN_COUNTED = 100   # owner, 21 Dec 2026: "lets focus on some and not all" — the members the desk holds bars for
+
+
 def breadth(above: int, counted: int, members: int) -> dict | None:
-    """Share of S&P 500 members above their 50-day, over the members with bars. None under 400 counted."""
-    if counted < 400:
+    """Share above their 50-day among the S&P 500 members the desk holds a bar for (a sample, not
+    all 500, and named as one on the row). None under BREADTH_MIN_COUNTED."""
+    if counted < BREADTH_MIN_COUNTED:
         return None
     return {"pct": round(100 * above / counted, 1), "above": above, "counted": counted, "members": members}
 
@@ -91,8 +95,8 @@ def light(spy: list[float] | None, qqq: list[float] | None, vix: list[float] | N
         rows.append({"input": "breadth_50d", "read": False, "note": notes.get("breadth_50d") or "breadth not read"})
     else:
         rows.append({"input": "breadth_50d", "read": True, "passes": breadth_["pct"] > BREADTH_LINE_PCT,
-                     "value": f"{breadth_['pct']:.1f}% of S&P 500 members above their 50-day ({breadth_['above']} of {breadth_['counted']} "
-                              f"with bars; {breadth_['members']} members). The line is {BREADTH_LINE_PCT:g}%",
+                     "value": f"{breadth_['pct']:.1f}% above their 50-day ({breadth_['above']} of the {breadth_['counted']} S&P 500 members "
+                              f"the desk holds bars for; a sample of the {breadth_['members']}). The line is {BREADTH_LINE_PCT:g}%",
                      "flip": None, **breadth_})
     if macro not in (GREEN, AMBER, RED):
         rows.append({"input": "macro_regime", "read": False, "note": notes.get("macro_regime") or "macro regime not read"})

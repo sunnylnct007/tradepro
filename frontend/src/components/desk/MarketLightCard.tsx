@@ -32,7 +32,7 @@ const TONE: Record<string, string> = { GREEN: OK, AMBER: WARN, RED: BAD, "NOT KN
 const VERDICT: Record<string, string> = { BUY: OK, WAIT: WARN, NO: BAD };
 const NAME: Record<string, string> = {
   spy_200d: "SPY against its 200-day", qqq_200d: "QQQ against its 200-day", qqq_50d: "QQQ against its 50-day",
-  vix_5_sessions: "VIX over 5 sessions", breadth_50d: "S&P members above their 50-day", macro_regime: "Macro regime",
+  vix_5_sessions: "VIX over 5 sessions", breadth_50d: "Tracked S&P members above their 50-day", macro_regime: "Macro regime",
 };
 const sgn = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });

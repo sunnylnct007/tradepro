@@ -75,7 +75,7 @@ def build(base: str, token: str | None) -> dict:
             above += c[-1] > sum(c[-50:]) / 50
         br = M.breadth(above, counted, len(members))
         if br is None:
-            notes["breadth_50d"] = f"only {counted} of {len(members)} S&P 500 members have a bar for {as_of}; 400 needed"
+            notes["breadth_50d"] = f"only {counted} of {len(members)} S&P 500 members have a bar for {as_of}; {M.BREADTH_MIN_COUNTED} needed"
     except Exception as exc:  # noqa: BLE001
         notes["breadth_50d"] = f"breadth not read ({type(exc).__name__}: {str(exc)[:80]})"
 
