@@ -115,7 +115,7 @@ def test_a_gateway_signed_in_to_a_live_account_is_refused_without_a_retry():
     assert ib is None and "non-paper" in why and len(made) == 1 and made[0].disconnected
 
 
-def _run_main(monkeypatch, pause_json, connect, in_window=False, gateway_up=True):
+def _run_main(monkeypatch, pause_json, connect, in_window=False, gateway_up=True, ibc=False, start_fails=None):
     posts = []
     def post(url, **kw):
         posts.append(url.rsplit("/api/", 1)[1])
@@ -126,7 +126,10 @@ def _run_main(monkeypatch, pause_json, connect, in_window=False, gateway_up=True
     monkeypatch.setattr("tradepro_strategies.cli.push_to_api.load_credentials", lambda: ("http://api.test", "tok"))
     monkeypatch.setattr(gw, "session_block", lambda now: "the US session window is open" if in_window else None)
     monkeypatch.setattr(gw, "connect_with_retry", connect)
-    monkeypatch.setattr(gw, "port_open", lambda h, p: gateway_up)
+    monkeypatch.setattr(gw, "port_open", lambda h, p, **k: gateway_up)
+    monkeypatch.setattr(gw, "ibc_start_script", lambda: "/ibc/start.sh" if ibc else None)
+    monkeypatch.setattr(gw, "start_gateway", lambda script: posts.append("GATEWAY START") or start_fails)
+    monkeypatch.setattr(gw, "stop_gateway", lambda: posts.append("GATEWAY STOP"))
     # main() only passes IB to connect_with_retry, which is replaced here: the
     # tests must not depend on ib_insync being installed, nor on an event loop.
     monkeypatch.setitem(sys.modules, "ib_insync", SimpleNamespace(IB=object))
@@ -256,3 +259,56 @@ def test_a_closed_port_reads_as_closed():
     port = s.getsockname()[1]
     s.close()
     assert gw.port_open("127.0.0.1", port, timeout=1) is False
+
+
+def test_with_ibc_the_gateway_is_started_after_the_pause_and_closed_before_the_resume(monkeypatch):
+    ib = MagicMock()
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "2026-12-22T12:42:00Z"},
+                      lambda *a, **k: (ib, [SimpleNamespace(code="DJ-N", name="Dow Jones")], None),
+                      gateway_up=False, ibc=True)
+    monkeypatch.setattr(gw, "read_names", lambda ib, p, syms, n: ([{"symbol": "XYZ", "items": []}], []))
+    assert gw.main(["XYZ"]) == 0
+    assert posts == ["integrations/ibkr/pause", "GATEWAY START", "GATEWAY STOP", "integrations/ibkr/resume",
+                     "ingest/ibkr-news", "ingest/ibkr-news-run"]
+
+
+def test_a_gateway_the_owner_started_is_not_closed(monkeypatch):
+    ib = MagicMock()
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "x"},
+                      lambda *a, **k: (ib, [SimpleNamespace(code="DJ-N", name="Dow Jones")], None),
+                      gateway_up=True, ibc=True)
+    monkeypatch.setattr(gw, "read_names", lambda ib, p, syms, n: ([{"symbol": "XYZ", "items": []}], []))
+    assert gw.main(["XYZ"]) == 0
+    assert "GATEWAY START" not in posts and "GATEWAY STOP" not in posts
+
+
+def test_a_gateway_started_here_is_closed_even_when_the_read_fails(monkeypatch):
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "x"},
+                      lambda *a, **k: (None, [], "the Gateway could not be read after 8 attempts"),
+                      gateway_up=False, ibc=True)
+    assert gw.main(["XYZ"]) == 1
+    assert posts == ["integrations/ibkr/pause", "GATEWAY START", "GATEWAY STOP", "integrations/ibkr/resume",
+                     "ingest/ibkr-news-run"]
+
+
+def test_a_failed_ibc_start_hands_the_login_back_without_a_stop(monkeypatch, capsys):
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "x"}, None, gateway_up=False, ibc=True,
+                      start_fails="PermissionError: denied")
+    assert gw.main(["XYZ"]) == 1
+    assert posts == ["integrations/ibkr/pause", "GATEWAY START", "integrations/ibkr/resume", "ingest/ibkr-news-run"]
+    assert "could not be started through IBC" in capsys.readouterr().out
+
+
+def test_ibc_is_found_only_when_its_start_script_is_executable(monkeypatch, tmp_path):
+    monkeypatch.setenv("TRADEPRO_IBC_DIR", str(tmp_path))
+    assert gw.ibc_start_script() is None
+    script = tmp_path / "gatewaystartmacos.sh"
+    script.write_text("#!/bin/sh\n")
+    assert gw.ibc_start_script() is None
+    script.chmod(0o700)
+    assert gw.ibc_start_script() == script
+
+
+def test_stop_says_so_when_ibc_cannot_be_reached(monkeypatch):
+    monkeypatch.setattr(gw, "IBC_COMMAND_PORT", 1)        # nothing listens on port 1
+    assert "could not be told to close" in gw.stop_gateway(wait_s=0)

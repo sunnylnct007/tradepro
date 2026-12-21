@@ -128,6 +128,17 @@ before the US open (owner, 21 Dec: "we can harvest news before market opens"):
   check, and reports the outcome (`POST /api/ingest/ibkr-news-run`). A request
   not picked up in 20 minutes expires and the desk says so.
 
-Limits: the Gateway must be running and signed in to the paper user at 12:30,
-and it does not sign back in by itself after the API has taken the login, so
-"Reconnect This Session" needs a click. Article text (step 4) is not built.
+Gateway sign-in without a click (owner, 21 Dec: "install ibc with paper password
+stored"): IBC 3.24.2 is installed on the Mac in `~/ibc` (not in this repo; the
+paper login is in `~/ibc/config.ini`, mode 600). When no Gateway is running the
+job starts it through IBC after the API has stood down, and closes it before
+the login goes back. IBC is set to `TradingMode=paper`, API port 7500,
+`ReadOnlyApi=yes` and `ExistingSessionDetectedAction=primaryoverride`: it takes
+the login when it starts and yields when the API returns (seen 21 Dec: the API
+re-authenticated and IBC clicked Cancel). A Gateway the owner started by hand
+is used as it is and left running.
+
+Limits: a Gateway version change needs `TWS_MAJOR_VRSN` updated in
+`~/ibc/gatewaystartmacos.sh`. IBC renames the Gateway app to
+"IB Gateway 10.54-1.app" so it is not started without IBC by accident. Article
+text (step 4) is not built.

@@ -7,11 +7,13 @@ other, so this job takes the login for a few minutes BEFORE THE OPEN:
   1. refuse to run while the US session is open (the paper lanes need the login);
   2. ask the API to stand down for a fixed number of minutes (a timed pause that
      ends by itself, so a crash here cannot leave the API paused);
-  3. connect to the Gateway with the read-only client id, retrying while the
-     Gateway signs in;
+  3. if no Gateway is running and IBC is installed, start the Gateway through
+     IBC (it signs in and answers the dialogs); connect with the read-only
+     client id, retrying while the Gateway signs in;
   4. list the news providers the login gets (never hard-coded), read each name;
   5. push the headlines to the API store;
-  6. hand the login back (always, also on failure).
+  6. close a Gateway this job started, and hand the login back (always, also
+     on failure).
 
 It sends no orders and reads no positions: the socket handshake is the raw one,
 which asks IBKR for nothing but the connection.
@@ -55,6 +57,62 @@ def port_open(host: str, port: int, timeout: float = 3.0) -> bool:
             return True
     except OSError:
         return False
+
+
+IBC_COMMAND_PORT = 7462
+
+
+def ibc_dir():
+    """Where IBC is installed on this Mac (it signs the Gateway in and answers
+    its dialogs, so nobody has to click). TRADEPRO_IBC_DIR overrides ~/ibc."""
+    import os
+    from pathlib import Path
+    return Path(os.environ.get("TRADEPRO_IBC_DIR") or Path.home() / "ibc")
+
+
+def ibc_start_script():
+    """The IBC Gateway start script, or None when IBC is not installed."""
+    import os
+    p = ibc_dir() / "gatewaystartmacos.sh"
+    return p if p.is_file() and os.access(p, os.X_OK) else None
+
+
+def start_gateway(script) -> str | None:
+    """Start the Gateway through IBC, detached. None when launched, else why not.
+    The login and the trading mode (paper) come from IBC's own config.ini."""
+    import subprocess
+    try:
+        logs = ibc_dir() / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        with open(logs / "tradepro-start.out", "ab") as out:
+            subprocess.Popen([str(script), "-inline"], stdout=out, stderr=out, stdin=subprocess.DEVNULL,
+                             start_new_session=True)
+        return None
+    except Exception as exc:  # noqa: BLE001
+        return f"{type(exc).__name__}: {str(exc)[:120]}"
+
+
+def stop_gateway(wait_s: float = 30.0, sleep=time.sleep) -> str | None:
+    """Ask IBC to close the Gateway. None when it has closed, else what is left."""
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", IBC_COMMAND_PORT), timeout=5) as s:
+            s.sendall(b"STOP\n")
+            s.settimeout(5)
+            try:
+                s.recv(200)
+            except OSError:
+                pass
+    except OSError as exc:
+        return (f"the Gateway could not be told to close ({exc}); if it is still signed in, the API "
+                "takes the login back and IBC is set to yield")
+    waited = 0.0
+    while waited < wait_s:
+        if not port_open("127.0.0.1", IBC_COMMAND_PORT, timeout=1):
+            return None
+        sleep(2)
+        waited += 2
+    return f"the Gateway was told to close but was still running after {wait_s:.0f} seconds"
 
 
 def clean_headline(raw: str) -> tuple[str, str | None]:
@@ -262,12 +320,16 @@ def _run(a) -> int:
         _say(f"NOT RUN: ib_insync is not installed ({exc}).")
         return 2
 
+    start_script = None
     if not port_open(a.host, a.port):
-        _say(f"NOT RUN: nothing is listening on port {a.port} (the IB Gateway is not running). "
-             "The API was not asked to stand down. Nothing was read.")
-        return 5
+        start_script = ibc_start_script()
+        if start_script is None:
+            _say(f"NOT RUN: nothing is listening on port {a.port} (the IB Gateway is not running, and IBC is "
+                 f"not installed in {ibc_dir()} to start it). The API was not asked to stand down. Nothing was read.")
+            return 5
 
     paused = False
+    started = False
     ib = None
     try:
         r = requests.post(f"{base}/api/integrations/ibkr/pause", headers=hdr, timeout=60,
@@ -280,6 +342,15 @@ def _run(a) -> int:
             return 1
         paused = True
         _say(f"API stood down until {r.json()['pausedUntilUtc']}", flush=True)
+
+        if start_script is not None:
+            # Only now, with the API stood down, so the sign-in meets no other session.
+            why_not = start_gateway(start_script)
+            if why_not:
+                _say(f"FAILED: the Gateway could not be started through IBC ({why_not}). Nothing was stored.")
+                return 1
+            started = True
+            _say("Gateway started through IBC; waiting for it to sign in", flush=True)
 
         ib, providers, why = connect_with_retry(IB, a.host, a.port, a.attempts, a.retry_seconds)
         if ib is None:
@@ -298,6 +369,11 @@ def _run(a) -> int:
                 ib.disconnect()
             except Exception:  # noqa: BLE001
                 pass
+        if started:
+            # A Gateway this job started is closed before the login goes back,
+            # so the API does not have to push it off. One the owner started is left alone.
+            left = stop_gateway()
+            _say("Gateway closed" if left is None else f"WARNING: {left}", flush=True)
         if paused:
             try:
                 rr = requests.post(f"{base}/api/integrations/ibkr/resume", headers=hdr, timeout=30)
