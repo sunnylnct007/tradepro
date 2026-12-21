@@ -3090,5 +3090,5 @@ Owner: "lets focus on some and not all". Breadth no longer waits for 400 of the
 503 members to have a bar. It is the share above their 50-day among the S&P 500
 members the desk already holds a current bar for (174 on the 18 Dec close), with
 a floor of 100 (`desk_market.BREADTH_MIN_COUNTED`). The row states the count and
-that it is a sample of the 503. The 60% line is unchanged. Caveat: the tracked
+that it is a sample of the 503. The 50% line is unchanged. Caveat: the tracked
 names lean to large, liquid stocks, so this can read differently from full-index breadth.
