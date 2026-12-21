@@ -30,7 +30,8 @@ public class IBKRNewsParseTest
         Assert.Equal("Widget maker & rival agree terms", bz.Headline);
         Assert.Equal("BZ", bz.SourceCode);
         Assert.Equal("Benzinga", bz.Provider);
-        Assert.Equal(new DateTimeOffset(2026, 12, 19, 20, 30, 9, TimeSpan.Zero), bz.PublishedAt);
+        // IBKR stamped 20:30:09 on its Central European clock: 19:30:09 UTC.
+        Assert.Equal(new DateTimeOffset(2026, 12, 19, 19, 30, 9, TimeSpan.Zero), bz.PublishedAt);
     }
 
     [Fact]
@@ -40,7 +41,18 @@ public class IBKRNewsParseTest
         Assert.True(r.Ok);
         Assert.Equal("Plain headline", r.Items[0].Headline);
         Assert.Null(r.Items[0].Symbol);
-        Assert.Equal(15, r.Items[0].PublishedAt!.Value.Hour);
+        Assert.Equal(15, r.Items[0].PublishedAt!.Value.Hour);      // a plain "time" field is left as sent
+    }
+
+    [Fact]
+    public void IbkrNewsStamps_AreCentralEuropeanTime_NotUtc()
+    {
+        // Measured 21 Dec 2026, 11:07 UTC: the newest headline was stamped
+        // 12:02:12 (epoch 1797854532000). As UTC it would be in the future.
+        var r = IBKRNews.Outcome(200, """{"news":[{"id":"a","headline":"H","source":"S","displayTime":"20261221-12:02:12","displayTime_r":1797854532000}]}""");
+        Assert.Equal(new DateTimeOffset(2026, 12, 21, 11, 2, 12, TimeSpan.Zero), r.Items[0].PublishedAt);
+        var summer = IBKRNews.FromIbkrNewsClock(new DateTimeOffset(2026, 7, 1, 12, 0, 0, TimeSpan.Zero));
+        Assert.Equal(10, summer!.Value.Hour);
     }
 
     [Theory]

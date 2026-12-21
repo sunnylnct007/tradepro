@@ -24,6 +24,10 @@ came from Yahoo and Finnhub, and Yahoo was down on 20 Dec.
 | `iserver/news/top` | 503 | 503 |
 | article bodies | no path found | not tried |
 
+Mon 21 Dec, 11:04 UTC (weekday, before the US session): per-name and `top`
+503 after a 10-second wait at IBKR; `portfolio` and `briefing` 200. Times on
+IBKR news rows are Central European wall-clock, not UTC.
+
 ## Step 1: weekday re-test (decides the route)
 
 Run `tradepro-news-ibkr-retest` with five names between 14:30 and 21:00 UTC on

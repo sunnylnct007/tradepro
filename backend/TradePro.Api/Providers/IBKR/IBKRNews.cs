@@ -46,8 +46,8 @@ public static class IBKRNews
         return null;
     }
 
-    /// <summary>Epoch seconds or milliseconds, "yyyyMMdd-HH:mm:ss" (UTC, checked
-    /// against the epoch field beside it on 19 Dec), or an ISO time.</summary>
+    /// <summary>Epoch seconds or milliseconds, "yyyyMMdd-HH:mm:ss", or an ISO
+    /// time, read as UTC. IBKR's news stamps then go through FromIbkrNewsClock.</summary>
     public static DateTimeOffset? ParseTime(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
@@ -61,6 +61,30 @@ public static class IBKRNews
                                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d))
             return new DateTimeOffset(d, TimeSpan.Zero);
         return DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var iso) ? iso.ToUniversalTime() : null;
+    }
+
+    /// <summary>
+    /// IBKR stamps news rows (<c>displayTime</c> and its <c>_r</c> "epoch") in
+    /// Central European wall-clock time, not UTC. Measured 21 Dec 2026 at
+    /// 11:07 UTC: the newest portfolio headline read 12:02:12, 55 minutes in
+    /// the future as UTC and 5 minutes old as Zurich time. One reading, in
+    /// winter; summer time is taken from the zone rules, not measured.
+    /// </summary>
+    public static DateTimeOffset? FromIbkrNewsClock(DateTimeOffset? stamped)
+    {
+        if (stamped is null) return null;
+        var wall = DateTime.SpecifyKind(stamped.Value.UtcDateTime, DateTimeKind.Unspecified);
+        TimeSpan offset;
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Zurich");
+            offset = zone.IsInvalidTime(wall) ? TimeSpan.FromHours(1) : zone.GetUtcOffset(wall);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            offset = TimeSpan.FromHours(1);   // no zone data on this host: winter offset
+        }
+        return new DateTimeOffset(wall, offset).ToUniversalTime();
     }
 
     /// <summary>"AAPL - BZ Apple does X" with source BZ gives ("Apple does X", "AAPL").
@@ -100,10 +124,13 @@ public static class IBKRNews
                 var source = Str(e, "source", "providerCode", "provider_code", "sourceCode");
                 var (headline, sym) = CleanHeadline(rawHead, source);
                 if (headline.Length == 0) continue;
+                // IBKR's own news clock first (see FromIbkrNewsClock), then any
+                // other time field read as it stands.
+                var at = FromIbkrNewsClock(ParseTime(Str(e, "displayTime_r", "receiptTime_r", "displayTime", "receiptTime")))
+                         ?? ParseTime(Str(e, "time", "dateTime", "datetime", "published", "timestamp", "date"));
                 list.Add(new IBKRNewsItem(
                     Str(e, "id", "newsId", "articleId", "article_id"), source, Str(e, "provider", "providerName"), headline,
-                    ParseTime(Str(e, "displayTime_r", "receiptTime_r", "time", "dateTime", "datetime", "published", "timestamp", "displayTime", "receiptTime", "date")),
-                    sym ?? Str(e, "symbol", "ticker"), Str(e, "url", "link")));
+                    at, sym ?? Str(e, "symbol", "ticker"), Str(e, "url", "link")));
             }
             if (list.Count == 0 && arr.GetArrayLength() > 0)
                 return (list, "rows had no headline field: " + Head(body));
@@ -151,7 +178,8 @@ public static class IBKRNews
                 return new IBKRBriefing(false, "IBKR answered 200 but the column had no text: " + Head(body ?? ""), status, null, null, null, null, null);
             return new IBKRBriefing(true, null, status, WebUtility.HtmlDecode(Str(e, "title", "headline") ?? ""), text,
                 Str(e, "provider"), Str(e, "source"),
-                ParseTime(Str(e, "displayTime_r", "receiptTime_r", "time", "dateTime", "published", "displayTime", "receiptTime", "date")));
+                FromIbkrNewsClock(ParseTime(Str(e, "displayTime_r", "receiptTime_r", "displayTime", "receiptTime")))
+                ?? ParseTime(Str(e, "time", "dateTime", "published", "date")));
         }
         catch (JsonException) { return new IBKRBriefing(false, "IBKR answered 200 but the body is not JSON: " + Head(body ?? ""), status, null, null, null, null, null); }
     }

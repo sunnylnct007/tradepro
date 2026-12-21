@@ -1182,7 +1182,16 @@ public sealed class IBKRClient
         var (status, body) = await NewsGetAsync(path, ct);
         if (status == 503 && (body ?? "").Contains("server id not found", StringComparison.OrdinalIgnoreCase))
         {
-            await GetSnapshotRawAsync(conid, "31", ct);   // takes a line and gives it back
+            // The news route needs the conid's market-data server, which IBKR
+            // names only in a PRIMED snapshot ("server_id"). The first read is
+            // often unprimed (measured 21 Dec: one read left the 503 in place,
+            // a primed one moved it on). Each read gives its line back.
+            for (var i = 0; i < SnapshotPrimeAttempts; i++)
+            {
+                var snap = await GetSnapshotRawAsync(conid, "31,55", ct);
+                if (snap is not null && snap.Contains("\"server_id\"", StringComparison.Ordinal)) break;
+                await Task.Delay(SnapshotPrimeDelay, ct);
+            }
             (status, body) = await NewsGetAsync(path, ct);
         }
         var read = IBKRNews.Outcome(status, body, 100);
