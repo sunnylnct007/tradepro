@@ -11,6 +11,12 @@ the stop. An input that cannot be read is CANNOT TELL, never a pass.
 NOT here, on purpose: the day-trend and retest rules from the same spec. They
 failed their test (BREAKOUT_RETEST_V1_RESULT.md), so they may not veto a trade.
 
+DECEMBER 2026 GATES (docs/LIVE_BOOK_LESSONS_2026_12.md, the owner's rules, not
+tested edges), step 1: the trade's purpose (hedge or bet), a daily downtrend
+stops a stock purchase, and a daily uptrend stops a short call unless the name
+is at resistance and shares cover it. An override of a STOP is logged with its
+reason and counted.
+
 THE BOOK IS AN END-OF-DAY STATEMENT (owner ruling 28 Nov). Trades made since
 its close are not in it; `done_today` adds them.
 """
@@ -28,7 +34,10 @@ GROUPS = {"MU": "SNDK WDC STX SKHY", "NVDA": "AMD AVGO MRVL ARM TSM QCOM", "AMAT
           "MSFT": "AAPL GOOGL AMZN META TSLA NFLX", "COIN": "HOOD APP SHOP UBER", "CAT": "GE JPM GS XOM"}
 LEADER = {m: k for k, v in GROUPS.items() for m in [k, *v.split()]}
 DEFAULTS = {"group_cap_pct": 30.0, "earnings_sessions": 2, "max_risk_gbp": 500.0, "new_put_delta": 0.30,
-            "fx_gbp_per_usd": 0.79, "max_trim_share": 1 / 3}
+            "fx_gbp_per_usd": 0.79, "max_trim_share": 1 / 3,
+            "resistance_pct": 2.0, "hedge_index_stop_pct": -2.0}
+PURPOSES = ("hedge", "bet")
+OVERRIDES_KEY = "pre_trade_overrides"
 EXAMPLES = ["SELL 25 MU", "BUY 100 ORCL", "SELL 1 MU 2027-02-19 900C", "SELL 2 AMD 2027-01-15 400P/380P"]
 
 _T = re.compile(r"^(BUY|SELL)\s+(\d+)\s+([A-Z][A-Z.\-]{0,6})"
@@ -120,9 +129,16 @@ def _opens(before: float, after: float) -> bool:
 
 
 def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, sessions: list[date], events_for,
-             price: float | None, price_source: str, stop: float | None = None, cfg: dict | None = None) -> dict:
+             price: float | None, price_source: str, stop: float | None = None, cfg: dict | None = None,
+             purpose: str | None = None, desk: dict | None = None, index: dict | None = None,
+             spread: dict | None = None) -> dict:
     """Pure. `art`: the live-book-risk artifact. `sessions`: exchange sessions
-    covering the last two weeks and the next two. `events_for(symbol, end)` -> window dict."""
+    covering the last two weeks and the next two. `events_for(symbol, end)` -> window dict.
+
+    The December 2026 gates run only when their input is given:
+    `purpose` ("hedge" | "bet"; "" = not stated), `desk` (the name's desk-verdict
+    row, or {"error": ...}), `index` ({"symbol", "change_pct"} today, for a hedge),
+    `spread` (a spread_check result, for a credit spread that is a bet)."""
     s, sym, rows = {**DEFAULTS, **(cfg or {})}, trade.symbol, []
     exp = art.get("exposure") or {}
     legs, nav, as_of = exp.get("legs"), art.get("nav_usd"), str(art.get("report_date") or "")
@@ -204,6 +220,53 @@ def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, session
             else:
                 rows.append(_row("earnings", CLEAR, f"no {name} earnings up to {end}"))
 
+    # ── daily structure first (December 2026) ──
+    buys_stock = trade.shares > 0 and after.shares > 0
+    short_call = any(k[1] == "C" and q < 0 and _opens(before.options.get(k, 0), after.options.get(k, 0))
+                     for k, q in trade.options.items())
+    trend = ((desk or {}).get("verify") or {}).get("trend")
+    if desk is not None and (buys_stock or short_call):
+        dev = desk.get("evidence") or {}
+        if trend not in ("Up", "Down", "Mixed"):
+            rows.append(_row("daily structure", UNKNOWN, f"the 3-month daily structure of {sym} could not be read: "
+                                                         f"{str(desk.get('error') or desk.get('reason') or trend or 'no answer')[:160]}"))
+        elif buys_stock:
+            rows.append(_row("daily structure", STOP, f"{desk.get('reason') or 'daily downtrend'}: no purchase in a daily downtrend")
+                        if trend == "Down" else
+                        _row("daily structure", CLEAR, f"daily trend is {trend.lower()} over 3 months: not a downtrend"))
+        elif trend != "Up":
+            rows.append(_row("daily structure", CLEAR, f"daily trend is {trend.lower()}, not an uptrend: the short-call rule does not apply"))
+        else:
+            px = price or desk.get("close")
+            pct = float(s["resistance_pct"])
+            levels = sorted({float(h["price"]) for h in dev.get("daily_swing_highs") or [] if h.get("price")}
+                            | ({float(dev["range_3m"]["high"])} if (dev.get("range_3m") or {}).get("high") else set()))
+            near = [lv for lv in levels if px and lv * (1 - pct / 100) <= px <= lv]
+            need = 100 * after.short("C")
+            if not px or not levels:
+                rows.append(_row("daily structure", UNKNOWN, f"{sym} is in a daily uptrend and its price or resistance levels could not be read"))
+            elif not near:
+                top = max(levels)
+                rows.append(_row("daily structure", STOP,
+                                 f"short call on a name in a daily uptrend, and {_money(px)} is not at resistance "
+                                 f"({'above' if px > top else f'{(1 - px / top) * 100:.1f}% below'} the 3-month high {_money(top)}; "
+                                 f"the line is within {pct:g}% below a daily high): it caps the upside and hedges nothing"))
+            elif not book_ok:
+                rows.append(_row("daily structure", UNKNOWN,
+                                 f"{sym} is in a daily uptrend at resistance ({_money(near[-1])}); whether shares cover the "
+                                 f"{after.short('C'):g} short call(s) cannot be told from this book"))
+            elif max(after.shares, 0.0) < need:
+                rows.append(_row("daily structure", STOP,
+                                 f"short call on a name in a daily uptrend: at resistance ({_money(near[-1])}), but {after.shares:g} shares "
+                                 f"do not cover {after.short('C'):g} short call(s) that need {need:g}. A bought call is not cover here"))
+            else:
+                rows.append(_row("daily structure", CLEAR, f"daily uptrend, but at resistance ({_money(near[-1])}) and {after.shares:g} shares "
+                                                           f"cover the {after.short('C'):g} short call(s)"))
+
+    # ── purpose: a hedge and a bet follow different rules (December 2026) ──
+    if purpose is not None and opening:
+        rows.append(_purpose(purpose, trade, sym, desk, index, spread, s))
+
     # ── short-put limits (a warning by the owner's ruling, never a stop) ──
     adds_put = any(k[1] == "P" and q < 0 and _opens(before.options.get(k, 0), after.options.get(k, 0)) for k, q in trade.options.items())
     pl = art.get("put_limits") or {}
@@ -270,16 +333,87 @@ def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, session
             "book_note": (f"Holdings are from the {as_of} close. " + ("Trades since then are NOT included unless listed in done_today."
                                                                     if since else "")).strip(),
             "price_used": price, "price_source": price_source, "account_value_source": art.get("nav_source"),
-            "not_checked": "whether the trade is a good idea: no day-trend, rebound-day or resistance rule is applied, because those failed their tests on 16 and 17 Dec 2026",
+            "purpose": (purpose or None) if purpose is not None else None,
+            "stop_is_final": v == STOP,
+            "not_checked": "whether the trade is a good idea. The daily-structure and purpose rows are the owner's rules of "
+                           "December 2026, not tested edges: the tested day-trend, rebound-day and resistance entry rules failed "
+                           "on 16 and 17 Dec 2026. Not checked yet: a report in the last 5 sessions, a hedge's size against the exposure it covers, the combined "
+                           "payoff with legs already held, the hedge calendar, the position count, the market light",
             "placed_orders": 0}
+
+
+def _money(x: float) -> str:
+    return f"{x:,.2f}"
+
+
+def _purpose(purpose: str, trade: Trade, sym: str, desk: dict | None, index: dict | None, spread: dict | None, s: dict) -> dict:
+    """The purpose row. Hedge = a bought put or put spread, entered on a green day.
+    Bet = a desk BUY (shares, bought calls) or a credit spread that passes the spread check."""
+    p = str(purpose or "").strip().lower()
+    if p not in PURPOSES:
+        return _row("purpose", UNKNOWN, "say what the trade is for: purpose=hedge (protection) or purpose=bet. The rules differ, so it is required")
+    legs = sorted(trade.options.items(), key=lambda kv: -kv[1])          # bought leg first
+    rights = {k[1] for k, _ in legs}
+    if p == "hedge":
+        long_put = len(legs) == 1 and rights == {"P"} and legs[0][1] > 0
+        put_debit = len(legs) == 2 and rights == {"P"} and legs[0][0][2] > legs[1][0][2]
+        if not (long_put or put_debit):
+            what = ("shares" if trade.shares else "a short call leg" if any(k[1] == "C" and q < 0 for k, q in legs)
+                    else "a call" if "C" in rights else "a sold put" if len(legs) == 1 else "a put spread sold for a credit")
+            return _row("purpose", STOP, f"a hedge is a bought put or a bought put spread, nothing else; this is {what}. "
+                                         f"A short call in a hedge is a second bet")
+        if not index or index.get("change_pct") is None:
+            return _row("purpose", UNKNOWN, f"hedge: the green-day rule cannot be checked ({(index or {}).get('note') or 'the index move was not read'})")
+        chg, name, line = float(index["change_pct"]), index.get("symbol") or "the index", float(s["hedge_index_stop_pct"])
+        if chg <= line:
+            return _row("purpose", STOP, f"hedge: {name} is {chg:+.1f}% today. No new hedge after a {line:g}% day; price it again on a green close")
+        if chg < 0:
+            return _row("purpose", CAUTION, f"hedge: {name} is {chg:+.1f}% today. Hedges are bought on green days; this one costs more on a red one")
+        return _row("purpose", CLEAR, f"hedge: a bought put structure on a green day ({name} {chg:+.1f}%). Its size against the exposure it covers is not checked")
+    # a bet
+    credit = len(legs) == 2 and len(rights) == 1 and (legs[0][0][2] < legs[1][0][2] if rights == {"P"} else legs[0][0][2] > legs[1][0][2])
+    bullish = trade.shares > 0 or (rights == {"C"} and legs and legs[0][1] > 0 and not credit)
+    if credit:
+        if not spread or not spread.get("ok"):
+            return _row("purpose", UNKNOWN, f"bet: the spread check did not answer ({str((spread or {}).get('error') or 'not run')[:120]}), so it has not passed")
+        if spread.get("verdict") == "PASS":
+            return _row("purpose", CLEAR, "bet: passes the spread check")
+        return _row("purpose", STOP, f"bet: fails the spread check ({'; '.join(spread.get('reasons') or ['no reason given'])[:200]})")
+    if bullish:
+        dv = (desk or {}).get("verdict")
+        if dv == "BUY":
+            return _row("purpose", CLEAR, f"bet: {sym} is a desk BUY ({str(desk.get('reason'))[:120]})")
+        if dv in ("WAIT", "NO"):
+            return _row("purpose", STOP, f"bet: {sym} is not a desk BUY. The desk says {dv}: {str(desk.get('reason'))[:160]}")
+        return _row("purpose", UNKNOWN, f"bet: no desk verdict for {sym} ({str((desk or {}).get('error') or (desk or {}).get('reason') or 'not read')[:120]}), so it is not a desk BUY")
+    return _row("purpose", CAUTION, "bet: neither the spread check nor the desk verdict covers this structure, so nothing has passed it")
+
+
+def override_log(log: list | None, out: dict, reason: str, today: date) -> tuple[list, dict]:
+    """Add an override of a STOP to the log. Returns (new log, the block shown on the answer).
+    Only a STOP can be overridden, and only with a reason."""
+    log = [x for x in (log or []) if isinstance(x, dict)]
+    month = today.isoformat()[:7]
+    reason = " ".join(str(reason or "").split())[:200]
+    block: dict = {}
+    if reason and out.get("verdict") == STOP:
+        log.append({"on": today.isoformat(), "trade": out.get("trade"), "reason": reason,
+                    "stops": [r["why"][:160] for r in out.get("checks") or [] if r["status"] == STOP]})
+        block["override_logged"] = {"reason": reason, "note": "the verdict stays STOP; the override is on the record"}
+    elif reason:
+        block["override_not_logged"] = f"the verdict is {out.get('verdict')}, not STOP: there is nothing to override"
+    block["overrides_this_month"] = sum(1 for x in log if str(x.get("on", "")).startswith(month))
+    return log[-200:], block
 
 
 def _show(h: Holding) -> dict:
     return {"shares": h.shares, "options": [f"{q:+g} {e} {k:g}{r}" for (e, r, k), q in sorted(h.options.items())]}
 
 
-def check(trade: str, *, base: str, token: str | None, done_today: str = "", price: float = 0, stop: float = 0) -> dict:
-    """Gather the inputs and run `evaluate`. Reads only."""
+def check(trade: str, *, base: str, token: str | None, done_today: str = "", price: float = 0, stop: float = 0,
+          purpose: str = "") -> dict:
+    """Gather the inputs and run `evaluate`. Reads only. The override log is
+    written elsewhere (pre_trade_overrides.py), so this module cannot write."""
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
 
@@ -313,5 +447,53 @@ def check(trade: str, *, base: str, token: str | None, done_today: str = "", pri
             px, src = float(leg["spot"]), "the live book's last close"
     today = datetime.now(ZoneInfo("America/New_York")).date()
     ses = list(_sessions(today - timedelta(days=14), today + timedelta(days=14)))
-    return evaluate(t, art=art, done=done, today=today, sessions=ses, price=px, price_source=src, stop=stop or None, cfg=cfg,
-                    events_for=lambda sym, end: events_between(sym, today, end, api_base=base, include_market=False).to_dict())
+    opens_call = any(k[1] == "C" and q < 0 for k, q in t.options.items())
+    bullish = t.shares > 0 or any(k[1] == "C" and q > 0 for k, q in t.options.items())
+    desk = None
+    if t.shares > 0 or opens_call or bullish:
+        try:
+            from . import desk_verdict as D
+            rows = D.scan(base, token, symbols=[t.symbol], with_record=False).get("rows") or []
+            desk = rows[0] if rows else {"error": "the desk verdict returned no row"}
+        except Exception as exc:  # noqa: BLE001 — said on the row, never a pass
+            desk = {"error": f"{type(exc).__name__}: {str(exc)[:100]}"}
+    p = str(purpose or "").strip().lower()
+    index = _index_today() if p == "hedge" else None
+    spread = None
+    legs = sorted(t.options.items(), key=lambda kv: kv[1])              # sold leg first
+    if p == "bet" and len(legs) == 2 and legs[0][0][1] == legs[1][0][1]:
+        (e, r, k_short), _ = legs[0]
+        k_long = legs[1][0][2]
+        if (k_short > k_long) == (r == "P"):                             # sold nearer the money: a credit spread
+            try:
+                from . import spread_check as SC
+                spread = SC.check(t.symbol, e, k_short, k_long, right=r, base=base, token=token or "")
+            except Exception as exc:  # noqa: BLE001
+                spread = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:100]}"}
+    out = evaluate(t, art=art, done=done, today=today, sessions=ses, price=px, price_source=src, stop=stop or None, cfg=cfg,
+                   purpose=purpose or "", desk=desk, index=index, spread=spread,
+                   events_for=lambda sym, end: events_between(sym, today, end, api_base=base, include_market=False).to_dict())
+    out["today"] = today.isoformat()
+    return out
+
+
+def _index_today(symbol: str = "SPY") -> dict:
+    """Today's move of the index against the close before today. change_pct None
+    = not read, or the US session has not opened (there is no move to judge yet)."""
+    from datetime import datetime, time as _time
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo("America/New_York"))
+    if now.weekday() >= 5 or now.time() < _time(9, 30):
+        return {"symbol": symbol, "change_pct": None, "note": "the US session has not opened today, so there is no index move to judge"}
+    try:
+        from .daily_bars import load_bars
+        from .live_quote import live_prices
+        df = load_bars(symbol, "1d", lookback_days=10, fetched_by="pre-trade")
+        prior = [float(c) for i, c in zip(df.index, df["close"]) if str(i)[:10] < now.date().isoformat() and c == c] \
+            if df is not None and len(df) else []
+        last = live_prices([symbol]).get(symbol)
+        if not prior or not last:
+            return {"symbol": symbol, "change_pct": None, "note": f"no {symbol} price or prior close"}
+        return {"symbol": symbol, "change_pct": round((float(last) / prior[-1] - 1) * 100, 2), "against_close": prior[-1]}
+    except Exception as exc:  # noqa: BLE001
+        return {"symbol": symbol, "change_pct": None, "note": f"{type(exc).__name__}: {str(exc)[:80]}"}

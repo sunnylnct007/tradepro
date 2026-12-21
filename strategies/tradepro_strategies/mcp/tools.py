@@ -956,17 +956,23 @@ def put_book() -> dict:
             "placed_orders": 0}
 
 
-def pre_trade_check(trade: str, done_today: str = "", price: float = 0, stop: float = 0) -> dict:
-    """One proposed trade against the LIVE book (pre_trade.py): uncovered short
-    calls, opening a short, earnings of the name and its group leader, short-put
-    limits, group exposure, size at the stop. A warning; places nothing."""
+def pre_trade_check(trade: str, done_today: str = "", price: float = 0, stop: float = 0,
+                    purpose: str = "", override_reason: str = "") -> dict:
+    """One proposed trade against the LIVE book (pre_trade.py): the purpose
+    (hedge or bet), the daily structure, uncovered short calls, opening a short,
+    earnings, short-put limits, group exposure,
+    size at the stop. STOP is final; an override is logged. Places nothing."""
+    from datetime import date as _date
+
     from .. import pre_trade as _pt
+    from .. import pre_trade_overrides as _po
     try:
         out = _pt.check(trade, done_today=done_today, price=float(price or 0), stop=float(stop or 0),
-                        base=_api_base(), token=_resolve_api_token())
+                        purpose=purpose or "", base=_api_base(), token=_resolve_api_token())
     except Exception as e:  # noqa: BLE001 — no answer is never a pass
         return {**_err("pre_trade_check", str(e)[:300], trade=trade), "verdict": "CANNOT TELL", "placed_orders": 0}
-    return {"_source": "api://today-setups/live-book-risk/latest + events", "fetched_at": _now_iso(), "ok": True, **out}
+    out.update(_po.apply(_api_base(), _resolve_api_token(), out, override_reason, _date.fromisoformat(out["today"])))
+    return {"_source": "api://today-setups/live-book-risk/latest + desk verdict + events", "fetched_at": _now_iso(), "ok": True, **out}
 
 
 def live_book_exposure() -> dict:

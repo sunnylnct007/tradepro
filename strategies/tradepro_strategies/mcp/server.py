@@ -785,22 +785,34 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
 
     @mcp.tool()
     @instrumented("pre_trade_check")
-    def pre_trade_check(trade: str, done_today: str = "", price: float = 0, stop: float = 0) -> str:
+    def pre_trade_check(trade: str, purpose: str = "", done_today: str = "", price: float = 0, stop: float = 0,
+                        override_reason: str = "") -> str:
         """Run BEFORE proposing or agreeing to ANY trade in the owner's live
         account: sale, trim, short, purchase or option. Answers STOP /
         CANNOT TELL / CAUTION / CLEAR with the reason and number for each
-        check: would it leave a short call uncovered, open a short, sit within
+        check. STOP IS FINAL for that trade: do not argue around it.
+        purpose: REQUIRED for a trade that opens or adds: "hedge" or "bet".
+        Hedge = a bought put or put spread only (no short call leg), entered on
+        a green day (STOP after a -2% index day). Bet = shares or bought calls
+        need a desk BUY; a credit spread must PASS spread_check.
+        Daily structure comes first: a stock purchase in a daily downtrend is a
+        STOP; a short call (or call credit spread) on a name in a daily uptrend
+        is a STOP unless the name is at resistance AND shares cover the call.
+        Also: would it leave a short call uncovered, open a short, sit within
         2 sessions of the name's or its group leader's earnings, breach the
-        short-put limits, crowd one group, or sell over a third of a holding
-        in one day. CLEAR means nothing was found
-        against it, NOT that it is a good trade. A warning only; places nothing.
+        short-put limits, crowd one group, or sell over
+        a third of a holding in one day. CLEAR means nothing was found
+        against it, NOT that it is a good trade. Places nothing.
         trade: "SELL 25 MU" | "BUY 100 ORCL" | "SELL 1 MU 2027-02-19 900C" |
         "SELL 2 AMD 2027-01-15 400P/380P" (spread: first strike takes the action).
         done_today: trades ALREADY made since the last close, same format,
         separated by ";". The book is the last end-of-day statement, so always
         ask the owner for these and pass them. price: per share (else the latest
-        is used). stop: optional, shows the loss at the stop in pounds."""
-        return _json(t.pre_trade_check(trade, done_today, price, stop))
+        is used). stop: optional, shows the loss at the stop in pounds.
+        override_reason: ONLY when the owner himself says he is going ahead
+        against a STOP: his one-line reason, logged and counted
+        ("overrides_this_month"). Never fill it in for him."""
+        return _json(t.pre_trade_check(trade, done_today, price, stop, purpose, override_reason))
 
     @mcp.tool()
     @instrumented("live_book_exposure")
