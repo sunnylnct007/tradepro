@@ -106,3 +106,48 @@ def test_month_line_carries_weights_change_and_quarter_end():
     assert line["value_gbp"] == 10000.0 and line["change_on_last_line_gbp"] == 100.0
     assert line["weights_pct"]["EQQQ"] == 25.38 and line["distributions_gbp"] == 3.5
     assert line["quarter_end"] and line["issues"] == ["x"]
+
+
+# ── the quarter-end reset ───────────────────────────────────────────────────────
+
+def _at(y, m, d, hh=10):
+    from datetime import datetime
+    return datetime(y, m, d, hh, 0, tzinfo=F.LONDON)
+
+
+def test_reset_is_due_only_in_the_first_days_after_a_quarter_end():
+    assert F.reset_quarter(_at(2027, 1, 4), "2026-12-21") == "2026Q4"
+    assert F.reset_quarter(_at(2027, 4, 1), "2026-12-21") == "2027Q1"
+    assert F.reset_quarter(_at(2027, 7, 7), "2026-12-21") == "2027Q2"
+    assert F.reset_quarter(_at(2027, 10, 1), "2026-12-21") == "2027Q3"
+    assert F.reset_quarter(_at(2027, 1, 8), "2026-12-21") is None
+    assert F.reset_quarter(_at(2026, 12, 31), "2026-12-21") is None
+    assert F.reset_quarter(_at(2027, 2, 1), "2026-12-21") is None
+
+
+def test_no_reset_for_a_quarter_that_ended_before_the_holding_began():
+    assert F.reset_quarter(_at(2027, 1, 4), "2027-01-02") is None
+
+
+def test_reset_step_sends_once_a_day_until_filled():
+    t = [{"line": "IBTL", "side": "SELL", "shares": 44, "client_order_id": "a"}]
+    rec = {"done": False, "sends": []}
+    assert F.reset_step(rec, [], "2027-01-04") == "send"
+    rec["sends"].append({"date": "2027-01-04", "trades": t})
+    unfilled = [{"clientOrderId": "a", "state": "EXPIRED", "filledQty": 0}]
+    assert F.reset_step(rec, unfilled, "2027-01-04") == "wait"            # same day: not sent twice
+    assert F.reset_step(rec, unfilled, "2027-01-05") == "send"            # next day: tried again
+    assert F.reset_step(rec, [{"clientOrderId": "a", "state": "WORKING", "filledQty": 0}], "2027-01-05") == "wait"
+    assert F.reset_step(rec, [{"clientOrderId": "a", "state": "FILLED", "filledQty": 44}], "2027-01-05") == "done"
+    assert F.reset_step({"done": True, "sends": []}, [], "2027-01-06") == "done"
+
+
+def test_reset_trades_leave_out_what_is_too_small_to_send():
+    val = {"invested_gbp": 1000.0, "rows": [
+        {"line": "CSP1", "value_gbp": 400.0, "price_gbp": 10.0},
+        {"line": "EQQQ", "value_gbp": 100.0, "price_gbp": 10.0},
+        {"line": "IBTL", "value_gbp": 245.0, "price_gbp": 2.0},
+        {"line": "SGLN", "value_gbp": 255.0, "price_gbp": 2.0}]}
+    got = {t["line"]: (t["side"], t["shares"]) for t in F.rebalance_trades(val)}
+    assert got == {"CSP1": ("SELL", 15), "EQQQ": ("BUY", 15)}
+    assert len(F.rebalance_trades(val, min_pounds=0)) == 4

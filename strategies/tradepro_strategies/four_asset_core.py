@@ -8,8 +8,9 @@ whatever the market light says.
 Sizes are the owner's and are NOT in this repository: the core size is read from
 settings `four_asset_core` ({"core_gbp": ..., "start": "YYYY-MM-DD"}).
 
-What is not built here: sending the quarterly rebalance. The record shows the
-trades a quarter-end would make; they are not sent.
+The quarterly reset is sent in the first London sessions of January, April,
+July and October (the registered rule resets at each quarter-end, effective the
+next session). Distributions are not read from IBKR: each is logged by hand.
 """
 from __future__ import annotations
 
@@ -41,6 +42,10 @@ TARGET = 0.25
 BAND = (0.20, 0.30)
 BUY_WINDOW = (time(8, 5), time(16, 20))          # London: after the opening auction, before the close
 DEAD = ("REJECTED", "CANCELLED", "EXPIRED")
+WORKING = ("SUBMITTED", "WORKING", "PARTIALLY_FILLED", "PENDING_APPROVAL")
+RESET_MONTHS, RESET_DAYS = (1, 4, 7, 10), 7       # the reset is tried in the first 7 days after a quarter-end
+#: A reset trade smaller than this is not sent: it is below what a London order costs to place.
+MIN_TRADE_GBP = 50.0
 
 
 def in_buy_window(now: datetime) -> bool:
@@ -145,17 +150,50 @@ def furthest_below(val: dict) -> str | None:
     return min(rows, key=lambda r: r["weight_pct"])["line"] if rows else None
 
 
-def rebalance_trades(val: dict) -> list[dict]:
-    """Whole-share trades that would put each line back at 25% of the invested part. Shown, not sent."""
+def rebalance_trades(val: dict, min_pounds: float = MIN_TRADE_GBP) -> list[dict]:
+    """Whole-share trades that put each line back at 25% of the invested part.
+    A trade under min_pounds is left out."""
     if not val.get("invested_gbp"):
         return []
     out = []
     for r in val["rows"]:
         diff = TARGET * val["invested_gbp"] - r["value_gbp"]
         n = int(abs(diff) // r["price_gbp"]) if r["price_gbp"] else 0
-        if n:
+        if n and n * r["price_gbp"] >= min_pounds:
             out.append({"line": r["line"], "side": "BUY" if diff > 0 else "SELL", "shares": n, "pounds": round(n * r["price_gbp"], 2)})
     return out
+
+
+def reset_quarter(now: datetime, start: str = "") -> str | None:
+    """The quarter whose reset is due now ('2026Q4'), or None. Due in the first
+    RESET_DAYS days of January, April, July and October, for a holding that began
+    on or before that quarter-end."""
+    t = now.astimezone(LONDON)
+    if t.month not in RESET_MONTHS or t.day > RESET_DAYS:
+        return None
+    quarter_end = t.date().replace(day=1) - timedelta(days=1)
+    if start and str(start) > quarter_end.isoformat():
+        return None
+    return f"{quarter_end.year}Q{quarter_end.month // 3}"
+
+
+def reset_step(rec: dict, orders: list[dict], today: str) -> str:
+    """What this run does for a quarter's reset, from its record and the order book:
+    'done' (already complete, or the last send has fully filled), 'wait' (orders sent
+    today or still working), or 'send' (nothing sent yet, or an earlier day's send
+    did not fully fill: the trades are worked out again from today's weights)."""
+    if rec.get("done"):
+        return "done"
+    if any(str(o.get("state") or "").upper() in WORKING for o in orders):
+        return "wait"
+    sends = rec.get("sends") or []
+    if not sends:
+        return "send"
+    by_id = {str(o.get("clientOrderId")): o for o in orders}
+    last = sends[-1]
+    if last["trades"] and all(float((by_id.get(t["client_order_id"]) or {}).get("filledQty") or 0) >= t["shares"] for t in last["trades"]):
+        return "done"
+    return "wait" if last.get("date") == today else "send"
 
 
 def last_weekday(d: date) -> date:

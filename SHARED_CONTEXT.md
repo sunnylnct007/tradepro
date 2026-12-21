@@ -2996,3 +2996,9 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - **Measured 20 Dec on the paper account:** its base currency is POUNDS (pound cash about 252k, dollar cash about −38k: the US lanes run on borrowed dollars). `account-summary`'s "cash" and "netLiquidation" are pounds, not dollars. No conversion is needed for the core.
 - **IBKR quotes and fills these London lines in PENCE** (CSP1 read 61750). `four_asset_core.to_pounds` settles the unit and refuses a reading that is not within 5x of the line's rough pound price, so a 100-fold sizing error cannot be sent.
 - Record-only run published the board on 20 Dec 15:53 UTC: 0 issues, nothing held. **The order path for a London line is untested until Monday's open**: first tick 08:10 London.
+
+## 2026-12-21 (Mon) — FOUR-ASSET CORE bought on IBKR paper; the quarter-end reset is now sent
+
+- **First buys filled 08:41–09:19 London, 0 issues**: 54 CSP1, 62 EQQQ, 14,519 IBTL, 609 SGLN under `four_asset_core_gbp`. Weights 24.8–25.1%. Fills arrive in PENCE and the account's average cost in pounds, as expected; the unit guard handled both.
+- **Quarter-end reset is built** (owner: "u decide" → sent as registered, including the first one ten days after purchase). In the first 7 days of January, April, July and October the lane sends market sells and buys that put each line back at 25% of the invested part, through the order book. Tried once a London day until the orders fill (1 Jan is a holiday: an unfilled send is worked out again the next day). A trade under £50 is not sent. Record: `quarter_end_reset` on board `four-asset-core`; history in settings `four_asset_core_state.resets`.
+- Still by hand: each EQQQ / IBTL distribution (`--distribution LINE POUNDS`). Commissions the paper account charges are not in the core's cash figure.
