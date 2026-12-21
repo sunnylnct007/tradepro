@@ -3092,3 +3092,12 @@ members the desk already holds a current bar for (174 on the 18 Dec close), with
 a floor of 100 (`desk_market.BREADTH_MIN_COUNTED`). The row states the count and
 that it is a sample of the 503. The 50% line is unchanged. Caveat: the tracked
 names lean to large, liquid stocks, so this can read differently from full-index breadth.
+
+## 21 Dec 2026 (evening) — NEWS_IBKR_V1 route B built: IBKR headlines over the Gateway, once before the open
+
+- **The Gateway serves per-name headlines on the paper login** (measured 21 Dec: eight providers — Briefing.com and Dow Jones — 50 headlines each for two names). Reuters, Benzinga and The Fly are not on that route.
+- **The Gateway and the API share the paper login and disconnect each other.** Measured: minutes after the Gateway signed in, it showed "Existing session detected" naming the AWS address. A Gateway on the LIVE login avoids that but the paper session's quotes went dark while it was up and came back when it closed (same as 14 Dec). So: no Gateway on the live login, and no Gateway work during the US session.
+- **How it works:** `tradepro-news-ibkr-gateway` (Mac, weekdays 12:30 UK) refuses inside the US session window, asks the API for a TIMED pause (`/api/integrations/ibkr/pause?minutes=N`, max 30, ends by itself), reads with read-only client id 19, hands the login back, pushes to `/api/ingest/ibkr-news`. `/api/integrations/ibkr/news/{symbol}` serves the stored read when the Web API fails; `read_news` adds Finnhub headlines later than the read and says so.
+- **Any agent pausing IBKR for a job must use `minutes=`.** An untimed pause holds until someone resumes it.
+- **Desk:** right rail shows the last read's outcome and a "Read now" button; the Mac polls for the request every two minutes.
+- **Limits:** the Gateway must be running and signed in to the paper user; after the API takes the login back the Gateway needs "Reconnect This Session" clicked. Not installed on the Mac until the two plists are loaded from the deploy checkout. Article text is not built.

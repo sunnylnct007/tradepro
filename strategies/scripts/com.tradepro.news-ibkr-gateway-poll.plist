@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  com.tradepro.news-ibkr-gateway-poll — every two minutes, ask the API whether
+  the desk's "Read now" button left a request for a Gateway headline read, and
+  run it if so (NEWS_IBKR_V1 route B). The same rules apply as for the
+  scheduled read: refused inside the US session window; the Gateway must be
+  running on port 7500 and signed in to the PAPER user.
+
+  Install (after the deploy checkout has the code):
+    cp com.tradepro.news-ibkr-gateway-poll.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.tradepro.news-ibkr-gateway-poll.plist
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.tradepro.news-ibkr-gateway-poll</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>-c</string>
+        <string>export PATH="/opt/homebrew/bin:/opt/anaconda3/bin:$HOME/.local/bin:/usr/local/bin:$PATH"; cd /Users/skumar/tradepro-deploy/strategies &amp;&amp; uv run python -m tradepro_strategies.cli.news_ibkr_gateway --if-requested</string>
+    </array>
+    <key>StartInterval</key><integer>120</integer>
+    <key>RunAtLoad</key><false/>
+    <key>StandardOutPath</key><string>/Users/skumar/.tradepro/logs/news-ibkr-gateway-poll.log</string>
+    <key>StandardErrorPath</key><string>/Users/skumar/.tradepro/logs/news-ibkr-gateway-poll.err</string>
+</dict>
+</plist>

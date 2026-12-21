@@ -244,6 +244,7 @@ class NewsRead:
     items: list[NewsItem]
     source: str | None
     errors: list[str]
+    gateway_note: str | None = None
 
     @property
     def failed(self) -> bool:
@@ -253,6 +254,8 @@ class NewsRead:
     @property
     def note(self) -> str | None:
         """Says so when IBKR, the main source, failed and another feed filled in."""
+        if self.gateway_note:
+            return self.gateway_note
         ibkr = next((e for e in self.errors if e.startswith("ibkr")), None)
         if ibkr and self.items and self.source != "ibkr":
             return f"IBKR news could not be read ({ibkr[:140]}); headlines are from {FEED_NAMES.get(self.source or '', self.source)}"
@@ -268,9 +271,11 @@ class NewsRead:
         names: list[str] = []
         for i in self.items:
             n = i.publisher or i.source_code
-            if n and n not in names:
+            if n and n not in names and i.feed in (None, "ibkr"):
                 names.append(n)
-        return "IBKR · " + ", ".join(names[:4]) + (" and others" if len(names) > 4 else "") if names else "IBKR"
+        own = "IBKR · " + ", ".join(names[:4]) + (" and others" if len(names) > 4 else "") if names else "IBKR"
+        others = [FEED_NAMES.get(f, f) for f in dict.fromkeys(i.feed for i in self.items) if f not in (None, "ibkr")]
+        return own + "".join(f" + {o}" for o in others)
 
     def to_dict(self) -> dict:
         return {"source": self.source, "label": self.label, "note": self.note, "errors": self.errors,
@@ -282,6 +287,7 @@ def _ibkr(symbol: str, limit: int, max_age_days: int) -> tuple[list[NewsItem], s
     the owner reads on screen. The API holds the one IBKR session; every IBKR
     call stays in IBKRClient.cs. A failed read returns the reason."""
     sym = (symbol or "").strip().upper()
+    _GATEWAY_READ.pop(sym, None)
     if not sym or any(c in sym for c in "^=/") or sym.endswith(".L"):
         return [], None          # a Yahoo-style index or London ticker: not asked of IBKR's US lookup
     try:
@@ -307,9 +313,48 @@ def _ibkr(symbol: str, limit: int, max_age_days: int) -> tuple[list[NewsItem], s
             out.append(NewsItem(title=row["headline"], publisher=row.get("provider") or row.get("sourceCode"),
                                 link=row.get("link"), published_at=at, thumbnail=None,
                                 id=row.get("id"), source_code=row.get("sourceCode"), feed="ibkr"))
+        if d.get("route") == "gateway" and d.get("readAtUtc"):
+            # Read over the Gateway before the open and stored: nothing after
+            # that time is in it. read_news fills the gap from the next feed.
+            _GATEWAY_READ[sym] = str(d["readAtUtc"])
         return out[:limit], None
     except Exception as exc:  # noqa: BLE001
         return [], f"ibkr via api: {type(exc).__name__}: {str(exc)[:120]}"
+
+
+# symbol -> when its stored Gateway headlines were read (set by _ibkr).
+_GATEWAY_READ: dict[str, str] = {}
+
+
+def _hhmm(iso: str) -> str:
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%d %b %H:%M UTC")
+    except Exception:  # noqa: BLE001
+        return iso
+
+
+def _later_than_gateway(symbol: str, items: list[NewsItem], read_at: str, limit: int,
+                        max_age_days: int) -> tuple[list[NewsItem], str, list[str]]:
+    """IBKR headlines stop at the Gateway read. Add what Finnhub has since, and
+    say which is which. Returns (items newest first, note, errors)."""
+    try:
+        cut = datetime.fromisoformat(read_at.replace("Z", "+00:00"))
+    except Exception:  # noqa: BLE001
+        return items, f"IBKR headlines were read over the Gateway at an unreadable time ({read_at})", []
+    later, err = _finnhub(symbol, limit, max_age_days)
+    fresh = [i for i in later if (_when(i) or cut) > cut]
+    for i in fresh:
+        if i.feed is None:
+            i.feed = "finnhub"
+    note = f"IBKR headlines as read over the Gateway at {_hhmm(read_at)}"
+    if err:
+        note += f"; anything later could not be read ({err[:100]})"
+    elif fresh:
+        note += f"; {len(fresh)} later headline{'s' if len(fresh) != 1 else ''} from Finnhub"
+    else:
+        note += "; Finnhub has nothing later"
+    merged = sorted(fresh + items, key=lambda i: _when(i) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    return merged[:limit], note, [err] if err else []
 
 
 DEDUPE_WINDOW_MINUTES = 10
@@ -421,6 +466,10 @@ def read_news(symbol: str, limit: int = 8, max_age_days: int = 14) -> NewsRead:
             for it in items:
                 if it.feed is None:
                     it.feed = name
+            read_at = _GATEWAY_READ.pop((symbol or "").strip().upper(), None) if name == "ibkr" else None
+            if read_at:
+                items, gnote, more = _later_than_gateway(symbol, items, read_at, limit, max_age_days)
+                return NewsRead(dedupe(items), name, errors + more, gateway_note=gnote)
             return NewsRead(dedupe(items), name, errors)
     return NewsRead([], None, errors)
 

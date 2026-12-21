@@ -1,0 +1,242 @@
+"""NEWS_IBKR_V1 route B: headlines read over the Gateway before the open.
+
+The Gateway and the Web API share the paper login, so the job may only take it
+outside the US session, must always hand it back, and stored headlines must
+never hide what happened after they were read."""
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from tradepro_strategies import news
+from tradepro_strategies.cli import news_ibkr_gateway as gw
+from tradepro_strategies.news import NewsItem
+
+
+def _utc(*a):
+    return datetime(*a, tzinfo=timezone.utc)
+
+
+def test_the_login_is_not_taken_inside_the_us_session_window():
+    # Tuesday 22 Dec 2026, New York on winter time: open 14:30 UTC, close 21:00 UTC.
+    assert gw.session_block(_utc(2026, 12, 22, 12, 30)) is None            # the scheduled read
+    assert gw.session_block(_utc(2026, 12, 22, 13, 44)) is None
+    assert "13:45-21:10 UTC" in gw.session_block(_utc(2026, 12, 22, 13, 45))
+    assert gw.session_block(_utc(2026, 12, 22, 20, 59)) is not None
+    assert gw.session_block(_utc(2026, 12, 22, 21, 10)) is None
+    assert gw.session_block(_utc(2026, 12, 26, 15, 0)) is None              # a Saturday
+
+
+def test_the_window_follows_new_york_summer_time():
+    assert gw.session_block(_utc(2026, 7, 7, 12, 50)) is not None           # open is 13:30 UTC in July
+    assert gw.session_block(_utc(2026, 7, 7, 12, 30)) is None
+
+
+def test_the_metadata_tag_is_stripped_and_the_language_read():
+    assert gw.clean_headline("{A:800015:L:en}Widget Co Price Target Cut") == ("Widget Co Price Target Cut", "en")
+    assert gw.clean_headline("{A:800008,800015:L:Chinese (Simplified and Traditional)}x")[1].startswith("Chinese")
+    assert gw.clean_headline("No tag here") == ("No tag here", None)
+    assert gw.is_english("en") and gw.is_english(None) and not gw.is_english("Chinese (Simplified)")
+
+
+def test_parts_collapse_other_languages_drop_and_times_are_utc():
+    rows = [
+        {"id": "DJ-N$3", "provider_code": "DJ-N", "headline": "{A:1:L:en}Insider Review For Week -3-", "time": "2026-12-21 12:14:00.0"},
+        {"id": "DJ-N$2", "provider_code": "DJ-N", "headline": "{A:1:L:en}Insider Review For Week -2-", "time": "2026-12-21 12:13:00.0"},
+        {"id": "DJ-N$1", "provider_code": "DJ-N", "headline": "{A:1:L:en}Insider Review For Week", "time": "2026-12-21 12:13:00.0"},
+        {"id": "DJ-N$9", "provider_code": "DJ-N", "headline": "{A:1:L:Chinese (Simplified)}x", "time": "2026-12-21 18:14:00.0"},
+        {"id": "BRFG$1", "provider_code": "BRFG", "headline": "{A:1:L:en}Widget Co cut to Hold", "time": "2026-12-21 14:55:00.0"},
+        {"id": None, "provider_code": "BRFG", "headline": "no id", "time": "2026-12-21 14:55:00.0"},
+    ]
+    out = gw.shape_items(rows, {"DJ-N": "Dow Jones Global Equity Trader", "BRFG": "Briefing.com"})
+    assert [(o["id"], o["headline"]) for o in out] == [
+        ("BRFG$1", "Widget Co cut to Hold"), ("DJ-N$3", "Insider Review For Week")]
+    assert out[0]["published_at"] == "2026-12-21T14:55:00+00:00"
+    assert out[1]["provider"] == "Dow Jones Global Equity Trader"
+
+
+class _FakeIB:
+    """Enough of ib_insync.IB for the connect loop."""
+    def __init__(self, script):
+        self.script, self.disconnected = script, False
+        self.client = SimpleNamespace(connectAsync=lambda *a: "connect", getAccounts=lambda: script.get("accounts", ["DU1"]))
+
+    def run(self, what):
+        if hasattr(what, "close"):
+            what.close()
+            what = "providers"
+        r = self.script[what]
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    def sleep(self, _):
+        pass
+
+    def reqNewsProvidersAsync(self):
+        async def _c():
+            return None
+        return _c()
+
+    def disconnect(self):
+        self.disconnected = True
+
+
+def test_the_gateway_is_retried_until_it_lists_providers():
+    scripts = [{"connect": ConnectionRefusedError("refused")},
+               {"connect": None, "providers": []},
+               {"connect": None, "providers": [SimpleNamespace(code="DJ-N", name="Dow Jones")]}]
+    made = []
+    def make():
+        made.append(_FakeIB(scripts[len(made)]))
+        return made[-1]
+    waits = []
+    ib, providers, why = gw.connect_with_retry(make, "h", 1, attempts=5, wait_s=30, sleep=waits.append)
+    assert why is None and ib is made[2] and providers[0].code == "DJ-N"
+    assert waits == [30, 30] and made[0].disconnected and made[1].disconnected
+
+
+def test_a_gateway_that_never_answers_fails_with_the_reason():
+    ib, providers, why = gw.connect_with_retry(lambda: _FakeIB({"connect": ConnectionRefusedError("refused")}),
+                                               "h", 1, attempts=2, wait_s=0, sleep=lambda s: None)
+    assert ib is None and providers == [] and "after 2 attempts" in why and "ConnectionRefusedError" in why
+
+
+def test_a_gateway_signed_in_to_a_live_account_is_refused_without_a_retry():
+    made = []
+    def make():
+        made.append(_FakeIB({"connect": None, "accounts": ["U1234567"], "providers": [1]}))
+        return made[-1]
+    ib, _, why = gw.connect_with_retry(make, "h", 1, attempts=5, wait_s=0, sleep=lambda s: None)
+    assert ib is None and "non-paper" in why and len(made) == 1 and made[0].disconnected
+
+
+def _run_main(monkeypatch, pause_json, connect, in_window=False):
+    posts = []
+    def post(url, **kw):
+        posts.append(url.rsplit("/api/", 1)[1])
+        r = MagicMock(status_code=200, text="")
+        r.json.return_value = pause_json if url.endswith("/pause") else {}
+        return r
+    monkeypatch.setattr("requests.post", post)
+    monkeypatch.setattr("tradepro_strategies.cli.push_to_api.load_credentials", lambda: ("http://api.test", "tok"))
+    monkeypatch.setattr(gw, "session_block", lambda now: "the US session window is open" if in_window else None)
+    monkeypatch.setattr(gw, "connect_with_retry", connect)
+    # main() only passes IB to connect_with_retry, which is replaced here: the
+    # tests must not depend on ib_insync being installed, nor on an event loop.
+    monkeypatch.setitem(sys.modules, "ib_insync", SimpleNamespace(IB=object))
+    return posts
+
+
+def test_the_login_is_handed_back_when_the_gateway_fails(monkeypatch, capsys):
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "2026-12-22T12:42:00Z"},
+                      lambda *a, **k: (None, [], "the Gateway could not be read after 8 attempts: refused"))
+    assert gw.main(["XYZ"]) == 1
+    assert posts == ["integrations/ibkr/pause", "integrations/ibkr/resume", "ingest/ibkr-news-run"]
+    assert "Nothing was stored" in capsys.readouterr().out
+
+
+def test_without_a_timed_pause_nothing_is_read_and_the_pause_is_cleared(monkeypatch, capsys):
+    posts = _run_main(monkeypatch, {"paused": True},
+                      lambda *a, **k: (_ for _ in ()).throw(AssertionError("the Gateway must not be touched")))
+    assert gw.main(["XYZ"]) == 1
+    assert posts == ["integrations/ibkr/pause", "integrations/ibkr/resume", "ingest/ibkr-news-run"]
+    assert "did not grant a timed pause" in capsys.readouterr().out
+
+
+def test_inside_the_session_window_nothing_is_paused(monkeypatch, capsys):
+    posts = _run_main(monkeypatch, {}, None, in_window=True)
+    assert gw.main(["XYZ"]) == 3 and posts == ["ingest/ibkr-news-run"]   # the outcome is reported, nothing else
+    assert "NOT RUN" in capsys.readouterr().out
+
+
+def test_a_successful_read_is_stored_after_the_login_is_handed_back(monkeypatch):
+    ib = MagicMock()
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "2026-12-22T12:42:00Z"},
+                      lambda *a, **k: (ib, [SimpleNamespace(code="DJ-N", name="Dow Jones")], None))
+    monkeypatch.setattr(gw, "read_names", lambda ib, p, syms, n: ([{"symbol": "XYZ", "items": []}], ["ABC: no contract"]))
+    assert gw.main(["XYZ", "ABC"]) == 4            # stored, with one name failed
+    assert posts == ["integrations/ibkr/pause", "integrations/ibkr/resume", "ingest/ibkr-news", "ingest/ibkr-news-run"]
+    ib.disconnect.assert_called()
+    assert gw._COUNTS == {"names": 1, "headlines": 0} and "1 names failed (ABC)" in gw._LINES[-1]
+
+
+@pytest.mark.parametrize("state,runs", [("pending", True), ("none", False), ("expired", False)])
+def test_the_poll_runs_only_for_a_pending_request(monkeypatch, state, runs):
+    posts = _run_main(monkeypatch, {}, None, in_window=True)
+    resp = MagicMock(status_code=200)
+    resp.json.return_value = {"request": state}
+    monkeypatch.setattr("requests.get", MagicMock(return_value=resp))
+    code = gw.main(["--if-requested"])
+    assert (code, posts) == ((3, ["ingest/ibkr-news-run"]) if runs else (0, []))
+
+
+def test_a_poll_that_cannot_reach_the_api_does_nothing(monkeypatch):
+    posts = _run_main(monkeypatch, {}, None)
+    monkeypatch.setattr("requests.get", MagicMock(side_effect=OSError("down")))
+    assert gw.main(["--if-requested"]) == 0 and posts == []
+
+
+# ── the read side: stored headlines never hide what came after them ──────────
+
+def _item(title, at, feed=None):
+    return NewsItem(title=title, publisher="Dow Jones" if feed is None else "Wire", link=None,
+                    published_at=at.isoformat(), thumbnail=None, feed=feed)
+
+
+def _gateway_api(monkeypatch, read_at, items):
+    resp = MagicMock(status_code=200)
+    resp.json.return_value = {"ok": True, "route": "gateway", "readAtUtc": read_at.isoformat(), "items": [
+        {"id": f"DJ-N${n}", "sourceCode": "DJ-N", "provider": "Dow Jones", "headline": t, "publishedAt": at.isoformat()}
+        for n, (t, at) in enumerate(items)]}
+    monkeypatch.setattr("requests.get", MagicMock(return_value=resp))
+    monkeypatch.setattr(news, "_api_base_and_token", lambda: ("http://api.test", "tok"))
+
+
+def test_headlines_after_the_gateway_read_come_from_finnhub_and_the_note_says_so(monkeypatch):
+    now = datetime.now(timezone.utc)
+    read_at = now - timedelta(hours=5)
+    _gateway_api(monkeypatch, read_at, [("Widget Co rated Buy", read_at - timedelta(hours=1))])
+    monkeypatch.setattr(news, "_finnhub", lambda s, l, a: ([
+        _item("Widget Co halts production", now - timedelta(hours=1)),
+        _item("Old story", read_at - timedelta(hours=3))], None))
+    r = news.read_news("XYZ")
+    assert [i.title for i in r.items] == ["Widget Co halts production", "Widget Co rated Buy"]
+    assert [i.feed for i in r.items] == ["finnhub", "ibkr"]
+    assert r.source == "ibkr" and "read over the Gateway at" in r.note and "1 later headline from Finnhub" in r.note
+    assert r.label == "IBKR · Dow Jones + Finnhub"
+
+
+def test_when_finnhub_cannot_be_read_the_note_says_later_news_is_unknown(monkeypatch):
+    now = datetime.now(timezone.utc)
+    _gateway_api(monkeypatch, now - timedelta(hours=5), [("Widget Co rated Buy", now - timedelta(hours=6))])
+    monkeypatch.setattr(news, "_finnhub", lambda s, l, a: ([], "finnhub via api: HTTP 500"))
+    r = news.read_news("XYZ")
+    assert len(r.items) == 1 and "anything later could not be read" in r.note
+    assert "finnhub via api: HTTP 500" in r.errors
+
+
+def test_a_web_api_read_carries_no_gateway_note(monkeypatch):
+    now = datetime.now(timezone.utc)
+    resp = MagicMock(status_code=200)
+    resp.json.return_value = {"ok": True, "route": "web_api", "items": [
+        {"id": "1", "sourceCode": "DJ-N", "provider": "Dow Jones", "headline": "x", "publishedAt": now.isoformat()}]}
+    monkeypatch.setattr("requests.get", MagicMock(return_value=resp))
+    monkeypatch.setattr(news, "_api_base_and_token", lambda: ("http://api.test", "tok"))
+    monkeypatch.setattr(news, "_finnhub", lambda s, l, a: (_ for _ in ()).throw(AssertionError("not asked")))
+    assert news.read_news("XYZ").note is None
+
+
+def test_the_gateway_client_asks_for_news_only():
+    """The handshake is the raw one and the module requests nothing that
+    reads the book or sends an order."""
+    import inspect
+    src = inspect.getsource(gw)
+    code = src.split('"""', 2)[2]
+    for banned in ("placeOrder", "cancelOrder", "reqPositions", "reqAccount", "reqOpenOrders", "ib.connect("):
+        assert banned not in code, banned
+    assert gw.CLIENT_ID == 19

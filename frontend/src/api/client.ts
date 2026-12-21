@@ -409,6 +409,11 @@ export const api = {
       ok: boolean; reason: string | null; title: string | null; text: string | null;
       provider: string | null; sourceCode: string | null; publishedAt: string | null; fetchedAtUtc: string;
     }>("/api/integrations/ibkr/market-news?category=briefing"),
+  /** The last Gateway headline read and any waiting "read now" request (NEWS_IBKR_V1 route B). */
+  ibkrNewsRead: () => get<IbkrNewsReadStatus>("/api/integrations/ibkr/news-read"),
+  /** Ask the Mac to read IBKR headlines over the Gateway. Leaves a request; the Mac picks it up within two minutes. */
+  requestIbkrNewsRead: () =>
+    post<IbkrNewsReadStatus, Record<string, never>>("/api/integrations/ibkr/news-read/request", {}),
   settingsKv: () =>
     get<{
       settings: Array<{
@@ -1338,4 +1343,11 @@ export type AdminStrategyVersionRow = {
   description: string;
   registered_at: string;
   deprecated_at: string | null;
+};
+
+export type IbkrNewsReadStatus = {
+  request: "none" | "pending" | "expired";
+  requestedAtUtc: string | null;
+  requestLivesMinutes: number;
+  lastRun: { finishedAtUtc: string; ok: boolean | null; detail: string | null; names: number | null; headlines: number | null } | null;
 };

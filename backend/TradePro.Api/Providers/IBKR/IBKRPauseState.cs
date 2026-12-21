@@ -16,21 +16,52 @@ namespace TradePro.Api.Providers.IBKR;
 public sealed class IBKRPauseState
 {
     private volatile bool _paused;
+    private long _untilTicks;   // 0 = no expiry (an operator pause holds until Resume)
 
-    public bool Paused => _paused;
+    /// <summary>The longest a timed pause may run. A job that lends the session
+    /// to the Gateway (NEWS_IBKR_V1 route B) must not be able to leave the paper
+    /// lanes without a session if it crashes before it resumes.</summary>
+    public const int MaxLeaseMinutes = 30;
+
+    /// <summary>True while paused. A timed pause ends by itself at
+    /// <see cref="PausedUntilUtc"/>: nothing has to call Resume.</summary>
+    public bool Paused
+    {
+        get
+        {
+            if (!_paused) return false;
+            var until = Interlocked.Read(ref _untilTicks);
+            if (until != 0 && Now().Ticks >= until) { Resume(); return false; }
+            return true;
+        }
+    }
     public DateTime? PausedAtUtc { get; private set; }
+    public DateTime? PausedUntilUtc
+    {
+        get
+        {
+            var t = Interlocked.Read(ref _untilTicks);
+            return _paused && t != 0 ? new DateTime(t, DateTimeKind.Utc) : null;
+        }
+    }
     public string? Reason { get; private set; }
 
-    public void Pause(string? reason)
+    /// <summary>The clock, replaceable in tests.</summary>
+    public Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+
+    public void Pause(string? reason, int? minutes = null)
     {
-        _paused = true;
-        PausedAtUtc = DateTime.UtcNow;
+        PausedAtUtc = Now();
+        Interlocked.Exchange(ref _untilTicks,
+            minutes is > 0 ? PausedAtUtc.Value.AddMinutes(Math.Min(minutes.Value, MaxLeaseMinutes)).Ticks : 0);
         Reason = string.IsNullOrWhiteSpace(reason) ? "operator paused (free the IBKR portal)" : reason;
+        _paused = true;
     }
 
     public void Resume()
     {
         _paused = false;
+        Interlocked.Exchange(ref _untilTicks, 0);
         PausedAtUtc = null;
         Reason = null;
     }
