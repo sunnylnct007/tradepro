@@ -8,15 +8,17 @@ THE LIGHT, once each evening on the last close:
          not up more than 30% in 5 sessions, and more than 50% of S&P 500
          members above their 50-day.
   AMBER  SPY and QQQ above their 200-day but another GREEN condition fails, or
-         the macro regime (get_macro_regime) is not GREEN.
+         the macro regime (get_macro_regime) is AMBER.
   RED    SPY or QQQ closes below its 200-day, or VIX is up more than 30% in 5
-         sessions.
+         sessions, or the macro regime is RED (owner's correction, 21 Dec).
 An input that could not be read never counts as passed: the light is then
 NOT KNOWN, unless a RED condition already holds.
 
 THE TOP 10: the names on the desk's two lists (held in TradePro settings, not
 read from IBKR), funds left out, ranked by the momentum engine's own score: the
-mean of the 3-, 6- and 12-month returns.
+mean of the 3-, 6- and 12-month returns. A name below its 200-day, or with both
+its 3- and 6-month returns negative, is FADING: it is shown apart and the ten
+shown for new buys are the next names down. The score itself is unchanged.
 """
 from __future__ import annotations
 
@@ -95,13 +97,14 @@ def light(spy: list[float] | None, qqq: list[float] | None, vix: list[float] | N
     if macro not in (GREEN, AMBER, RED):
         rows.append({"input": "macro_regime", "read": False, "note": notes.get("macro_regime") or "macro regime not read"})
     else:
-        rows.append({"input": "macro_regime", "read": True, "passes": macro == GREEN, "value": f"macro regime {macro}", "flip": None})
+        rows.append({"input": "macro_regime", "read": True, "passes": macro == GREEN, "red": macro == RED,
+                     "value": f"macro regime {macro}", "flip": None})
 
     by = {r["input"]: r for r in rows}
     failed = lambda k: by[k]["read"] and not by[k]["passes"]          # noqa: E731
     unread = [r["input"] for r in rows if not r["read"]]
-    red_keys = ("spy_200d", "qqq_200d", "vix_5_sessions")
-    red = [k for k in red_keys if failed(k)]
+    red_keys = ("spy_200d", "qqq_200d", "vix_5_sessions", "macro_regime")    # each can make the light RED
+    red = [k for k in red_keys if failed(k) and by[k].get("red", True)]
     if red:
         colour, why = RED, "; ".join(by[k]["value"] for k in red)
     elif any(k in unread for k in red_keys):
@@ -119,8 +122,8 @@ def light(spy: list[float] | None, qqq: list[float] | None, vix: list[float] | N
             "desk_line": RED_LINE if colour == RED else None,
             "line": f"Market light {colour} ({LABEL}): {why}" + (f". {RED_LINE[0].upper()}{RED_LINE[1:]}." if colour == RED else ""),
             "rule": "GREEN: SPY and QQQ above their 200-day, QQQ above its 50-day, VIX not up over 30% in 5 sessions, over 50% of S&P members "
-                    "above their 50-day. AMBER: both above the 200-day but another condition fails, or the macro regime is not GREEN. "
-                    "RED: SPY or QQQ below its 200-day, or VIX up over 30% in 5 sessions.",
+                    "above their 50-day. AMBER: both above the 200-day but another condition fails, or the macro regime is AMBER. "
+                    "RED: SPY or QQQ below its 200-day, or VIX up over 30% in 5 sessions, or the macro regime is RED.",
             "note": "Display only. It sizes nothing by itself, and the four-asset core ignores it."}
 
 
@@ -131,7 +134,9 @@ def momentum_row(symbol: str, closes: list[float]) -> dict | None:
     c = closes[-1]
     rets = [c / closes[-1 - n] - 1 for n in LOOKBACKS]
     s50, s200 = sum(closes[-50:]) / 50, sum(closes[-200:]) / 200
+    fading = [w for w, hit in (("below its 200-day", c < s200), ("3- and 6-month returns both negative", rets[0] < 0 and rets[1] < 0)) if hit]
     return {"symbol": symbol, "score": round(100 * sum(rets) / len(rets), 2),
+            "fading": bool(fading), "fading_why": " and ".join(fading) or None,
             "ret_3m_pct": round(100 * rets[0], 1), "ret_6m_pct": round(100 * rets[1], 1), "ret_12m_pct": round(100 * rets[2], 1),
             "vs_50d_pct": round((c / s50 - 1) * 100, 1), "vs_200d_pct": round((c / s200 - 1) * 100, 1), "close": round(c, 2)}
 
@@ -151,17 +156,26 @@ def top10(closes_of: dict[str, list[float] | None], *, funds: set[str], desk_row
             continue
         ranked.append(row)
     ranked.sort(key=lambda r: -r["score"])
+    for i, r in enumerate(ranked, 1):
+        r["rank"] = i                                        # the engine's rank, fading or not
+    shown = [r for r in ranked if not r["fading"]][:TOP_N]
+    last = shown[-1]["rank"] if shown else 0
+    fading = [r for r in ranked if r["fading"] and (r["rank"] <= last or len(shown) < TOP_N)]
     out = []
-    for i, r in enumerate(ranked[:TOP_N], 1):
+    for r in shown + fading:
         d = desk_rows.get(r["symbol"]) or {}
         e = (d.get("verify") or {}).get("earnings") or {}
-        out.append({"rank": i, **r,
+        out.append({**r,
                     "next_earnings": e.get("next"), "next_earnings_estimated": bool(e.get("next_estimated")) if e.get("next") else None,
                     "earnings_note": None if e.get("next") else (e.get("note") or "earnings date not read"),
                     "desk_verdict": d.get("verdict"), "desk_reason": d.get("reason"),
                     "desk_note": None if d else "no desk verdict for this name today"})
     return {"heading": "Watchlist momentum top 10" + (": no new buys (the market light is RED)" if light_colour == RED else ""),
-            "no_new_buys": light_colour == RED, "label": LABEL, "rows": out, "ranked": len(ranked), "left_out": left_out,
+            "no_new_buys": light_colour == RED, "label": LABEL,
+            "rows": [r for r in out if not r["fading"]], "fading": [r for r in out if r["fading"]],
+            "fading_rule": "FADING = below its 200-day, or 3- and 6-month returns both negative. Not shown for new buys; "
+                           "the engine's score and rank are unchanged",
+            "ranked": len(ranked), "left_out": left_out,
             "universe": [{"name": li.get("name"), "names": len(li.get("symbols") or [])} for li in lists],
             "universe_note": "the desk's lists as held in TradePro settings (edited on the desk); not read from IBKR",
             "rule": "ranked by the momentum engine's score: the mean of the 3-, 6- and 12-month returns on adjusted closes"}

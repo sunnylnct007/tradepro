@@ -20,8 +20,9 @@ type TopRow = {
   rank: number; symbol: string; score: number; ret_3m_pct: number; ret_6m_pct: number; ret_12m_pct: number;
   vs_50d_pct: number; vs_200d_pct: number; next_earnings: string | null; next_earnings_estimated: boolean | null;
   earnings_note: string | null; desk_verdict: string | null; desk_reason: string | null; desk_note: string | null;
+  fading?: boolean; fading_why?: string | null;
 };
-type Top = { heading: string; no_new_buys: boolean; rows: TopRow[]; ranked: number; left_out: Record<string, string>;
+type Top = { heading: string; no_new_buys: boolean; rows: TopRow[]; fading?: TopRow[]; fading_rule?: string; ranked: number; left_out: Record<string, string>;
   universe: Array<{ name: string; names: number }>; universe_note: string; rule: string; desk_note?: string | null };
 type Art = { as_of_utc: string; bars_as_of: string | null; label: string; light: Light; top10: Top };
 type Override = { on: string; trade?: string; reason?: string };
@@ -129,10 +130,12 @@ export function MarketLightCard() {
                 </tr>
               </thead>
               <tbody>
-                {a.top10.rows.map((r) => (
-                  <tr key={r.symbol} style={{ borderTop: "1px solid var(--border)" }}>
+                {[...a.top10.rows, ...(a.top10.fading ?? [])].map((r) => (
+                  <tr key={r.symbol} style={{ borderTop: "1px solid var(--border)", opacity: r.fading ? 0.5 : 1 }}>
                     <td style={TD}>{r.rank}</td>
-                    <td style={{ ...TD, textAlign: "left", fontWeight: 600 }}>{r.symbol}</td>
+                    <td style={{ ...TD, textAlign: "left", fontWeight: 600 }} title={r.fading ? r.fading_why ?? undefined : undefined}>
+                      {r.symbol}{r.fading && <span style={{ fontWeight: 400 }}> · FADING ({r.fading_why})</span>}
+                    </td>
                     <td style={TD}>{r.score.toFixed(1)}</td>
                     <td style={TD}>{sgn(r.ret_3m_pct)}</td><td style={TD}>{sgn(r.ret_6m_pct)}</td><td style={TD}>{sgn(r.ret_12m_pct)}</td>
                     <td style={TD}>{sgn(r.vs_50d_pct)}</td><td style={TD}>{sgn(r.vs_200d_pct)}</td>
@@ -152,7 +155,7 @@ export function MarketLightCard() {
           <div style={{ fontSize: 11, color: DIM, marginTop: 6, lineHeight: 1.5 }}>
             {a.top10.ranked} names ranked from {a.top10.universe.map((u) => `${u.name} (${u.names})`).join(" and ")}: {a.top10.universe_note}.
             {" "}{a.top10.rule}.{Object.keys(a.top10.left_out).length > 0 && ` Left out: ${Object.entries(a.top10.left_out).map(([k, v]) => `${k} (${v})`).join("; ")}.`}
-            {a.top10.desk_note && ` ${a.top10.desk_note}.`} A ranking, not a buy list: {a.label}.
+            {a.top10.fading_rule && ` ${a.top10.fading_rule}.`}{a.top10.desk_note && ` ${a.top10.desk_note}.`} A ranking, not a buy list: {a.label}.
           </div>
         </>
       )}
