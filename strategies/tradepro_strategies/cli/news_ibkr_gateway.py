@@ -46,6 +46,17 @@ def session_block(now_utc: datetime, before_min: int = 45, after_min: int = 10) 
     return None
 
 
+def port_open(host: str, port: int, timeout: float = 3.0) -> bool:
+    """Checked BEFORE the API is asked to stand down: with no Gateway running
+    there is nothing to lend the login to."""
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def clean_headline(raw: str) -> tuple[str, str | None]:
     """IBKR prefixes Gateway headlines with a metadata tag such as
     `{A:800015:L:en}`. Returns (headline without it, language or None)."""
@@ -250,6 +261,11 @@ def _run(a) -> int:
     except ImportError as exc:
         _say(f"NOT RUN: ib_insync is not installed ({exc}).")
         return 2
+
+    if not port_open(a.host, a.port):
+        _say(f"NOT RUN: nothing is listening on port {a.port} (the IB Gateway is not running). "
+             "The API was not asked to stand down. Nothing was read.")
+        return 5
 
     paused = False
     ib = None
