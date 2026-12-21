@@ -213,12 +213,16 @@ def earnings_dates(rows: list[dict] | None, as_of: str) -> dict:
     an estimate 13 weeks after the last report, said to be an estimate."""
     if rows is None:
         return {"held": False, "note": "EARNINGS NOT READ: the calendar could not be reached"}
-    from .events import ESTIMATE_GAP_DAYS, one_row_per_print
-    days = sorted({str(r.get("report_date"))[:10] for r in one_row_per_print(rows) if r.get("report_date")})
+    from .events import ESTIMATE_GAP_DAYS, is_estimate_source, one_row_per_print
+    kept = [r for r in one_row_per_print(rows) if r.get("report_date")]
+    days = sorted({str(r.get("report_date"))[:10] for r in kept})
+    projected = {str(r.get("report_date"))[:10] for r in kept if is_estimate_source(r.get("source"))}
     if not days:
         return {"held": False, "note": "EARNINGS NOT HELD: the calendar has no report for this name"}
     past, ahead = [d for d in days if d <= as_of], [d for d in days if d > as_of]
     out = {"held": True, "last": past[-1] if past else None, "next": ahead[0] if ahead else None, "next_estimated": False}
+    if ahead and ahead[0] in projected:
+        out.update(next_estimated=True, note=f"NEXT DATE IS AN ESTIMATE: {ahead[0]} is a projected date, not yet confirmed by the company")
     if not ahead and past:
         d = date.fromisoformat(past[-1])
         while d.isoformat() <= as_of:

@@ -274,10 +274,13 @@ def events_between(symbol: str, start: date, end: date, *, api_base: str,
                 continue
             if start <= d <= end:
                 sess = ev.get("session")
+                src = str(ev.get("source") or "earnings_calendar")
+                est = is_estimate_source(src)
                 w.events.append(Event(
-                    kind="earnings", on=d, scope=sym, severity="high",
-                    title=f"{sym} earnings" + (f" ({sess})" if sess else ""),
-                    source=str(ev.get("source") or "earnings_calendar")))
+                    kind="earnings", on=d, scope=sym, severity="high", estimated=est,
+                    title=f"{sym} earnings" + (f" ({sess})" if sess else "")
+                          + (" (ESTIMATED: a projected date, not yet confirmed by the company)" if est else ""),
+                    source=src))
         for e in estimated_prints(sym, data.get("events") or [], start, end):
             if not any(x.kind == "earnings" and abs((x.on - e.on).days) <= ESTIMATE_NEAR_DAYS for x in w.events):
                 w.events.append(e)
@@ -345,6 +348,12 @@ def events_between(symbol: str, start: date, end: date, *, api_base: str,
 ESTIMATE_GAP_DAYS = 91
 ESTIMATE_LOOKBACK_DAYS = 120
 ESTIMATE_NEAR_DAYS = 30
+
+
+def is_estimate_source(source: str | None) -> bool:
+    """A store row whose source name ends in `_estimate` is a projected date
+    (cli/earnings_fill_next.py writes `yahoo_estimate`), not a confirmed one."""
+    return str(source or "").lower().endswith("_estimate")
 
 
 def estimated_prints(sym: str, rows: list[dict], start: date, end: date) -> list[Event]:
