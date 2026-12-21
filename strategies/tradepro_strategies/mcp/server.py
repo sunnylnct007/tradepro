@@ -799,8 +799,9 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         STOP; a short call (or call credit spread) on a name in a daily uptrend
         is a STOP unless the name is at resistance AND shares cover the call.
         Also: would it leave a short call uncovered, open a short, sit within
-        2 sessions of the name's or its group leader's earnings, breach the
-        short-put limits, crowd one group, or sell over
+        2 sessions of the name's or its group leader's earnings, follow a
+        report in the last 5 sessions (CAUTION: the move is the earnings
+        reaction), breach the short-put limits, crowd one group, or sell over
         a third of a holding in one day. CLEAR means nothing was found
         against it, NOT that it is a good trade. Places nothing.
         trade: "SELL 25 MU" | "BUY 100 ORCL" | "SELL 1 MU 2027-02-19 900C" |
