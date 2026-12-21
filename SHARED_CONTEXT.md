@@ -2939,6 +2939,19 @@ Branch `feat/desk-verdict`. Owner's spec; rules in `strategies/DESK_VERDICT_V1.m
 - Desk verdict rows show the news source; `get_market_news` has categories `briefing` and `top`; the desk right rail shows the Briefing column or the reason it could not be read.
 - **Measured Sun 20 Dec: `iserver/news/briefing` answered 503 (it answered 200 on Sat 19 Dec).** Per-name and `top` 503 both days. `portfolio` 200 both days.
 - Not built: Gateway route B, article bodies. Build B only if Monday's per-name read is still 503.
+- **Re-test Mon 21 Dec, 11:04–11:08 UTC (a weekday, before the US session; the spec's window is 14:30–21:00 UTC, so one more run is owed):**
+
+  | Read | Status | Result |
+  |---|---|---|
+  | per name, 5 names | 503 | "server id not found" with an unprimed snapshot; "Service Unavailable" after 10.1 s once the snapshot was primed |
+  | `iserver/news/top` | 503 | "Service Unavailable" after 10.1 s, with or without `source(s)` / `limit` |
+  | `iserver/news/portfolio` | 200 | live: newest headline 5 minutes old; StreetInsider analyst actions and Reuters among the sources |
+  | `iserver/news/briefing` | 200 | Friday's column, 4,464 characters, no time sent |
+  | `iserver/news/sources` | 200 | 16 codes, all "top" feeds (DJTOP, SITOP, RTT*, RDPO*) |
+
+- **"server id not found" explained:** the news route needs the conid's market-data server, which only a primed snapshot names (`server_id`). My single prime read was not enough; fixed to read until `server_id` appears. Past that, IBKR itself times out at 10 s.
+- **IBKR news times are Central European wall-clock, not UTC,** including the `_r` "epoch" fields: at 11:07 UTC the newest row was stamped 12:02:12. Fixed in `IBKRNews.FromIbkrNewsClock` (one winter reading; summer from zone rules).
+- `conids=` gives 400 "conid required", so `conid=` is the right parameter name.
 
 ## 2026-12-19 (Sat, night) — desk verdicts amendment 5, from two agent reviews of the 18 Dec list
 
