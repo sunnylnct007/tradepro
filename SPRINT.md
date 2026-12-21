@@ -218,7 +218,7 @@ or tenkan/kijun not stacked, or chikou behind".
 
 ## TWS setup (one-time — unblocks Friday replay)
 
-`ib_insync 0.9.86` is installed. **TWS is already connected** on port **7497** (live account U25124456).
+`ib_insync 0.9.86` is installed. **TWS is already connected** on port **7497** (the live account).
 
 ### One-time setup (already done — for reference)
 

@@ -724,7 +724,7 @@ public class IBKRAuthTest
             Mode = "live",
             ClientIdLive = "cid-live", ClientKeyId = "kid",
             CredentialLive = "user-live", PrivateKey = "pem",
-            AccountIdLive = "U25124456",
+            AccountIdLive = "U1234567",
             AllowOrders = false, // the kill-switch (default)
         };
         var client = NewClient(handler, options);
