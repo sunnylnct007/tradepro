@@ -312,3 +312,11 @@ def test_ibc_is_found_only_when_its_start_script_is_executable(monkeypatch, tmp_
 def test_stop_says_so_when_ibc_cannot_be_reached(monkeypatch):
     monkeypatch.setattr(gw, "IBC_COMMAND_PORT", 1)        # nothing listens on port 1
     assert "could not be told to close" in gw.stop_gateway(wait_s=0)
+
+
+def test_the_reported_outcome_is_the_verdict_not_the_clean_up():
+    lines = ["API stood down until x", "FAILED: the Gateway could not be read. Nothing was stored.",
+             "Gateway closed", "API resumed (HTTP 200)"]
+    assert gw.outcome_line(lines).startswith("FAILED")
+    assert gw.outcome_line(["providers (8): A", "API resumed (HTTP 200)", "  failed ABC: x", "stored: 4 names, 90 headlines"]).startswith("stored")
+    assert gw.outcome_line([]) == "no output"

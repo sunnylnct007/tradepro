@@ -253,8 +253,17 @@ def main(argv: list[str] | None = None) -> int:
     if a.if_requested and not _requested():
         return 0
     code = _run(a)
-    _report(code, _LINES[-1] if _LINES else "no output")
+    _report(code, outcome_line(_LINES))
     return code
+
+
+def outcome_line(lines: list[str]) -> str:
+    """The line that says how the run ended. Clean-up lines ("API resumed")
+    come after it and must not be reported as the outcome."""
+    for line in reversed(lines):
+        if line.startswith(("NOT RUN", "FAILED", "stored")):
+            return line
+    return lines[-1] if lines else "no output"
 
 
 def _requested() -> bool:
