@@ -287,3 +287,16 @@ Not changed, and why:
   pullback" at step 7 is NO when its daily highs and lows are both falling.
   Whether that order is right is what item 1 will now measure.
 - **The live book is still not read** (amendment 1, the owner's ruling).
+
+## Amendment 6 — 21 Dec 2026: a report in the last 5 sessions is said on the row
+
+Owner's December lessons (docs/LIVE_BOOK_LESSONS_2026_12.md, step 2, approved
+21 Dec): a stock was called a dip-buy the day after its earnings. A
+post-earnings move is not a dip.
+
+- The earnings row now looks back 5 sessions as well as ahead. A report inside
+  that window adds "CAUTION: reported on <date>: the move since is the earnings
+  reaction, not a dip" to a BUY row's reason.
+- **It decides nothing.** No verdict changes, so the forward record and its
+  grading are unchanged. The first verdicts were logged on 21 Dec 2026, the
+  day of this amendment.

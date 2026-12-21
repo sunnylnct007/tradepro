@@ -12,10 +12,10 @@ NOT here, on purpose: the day-trend and retest rules from the same spec. They
 failed their test (BREAKOUT_RETEST_V1_RESULT.md), so they may not veto a trade.
 
 DECEMBER 2026 GATES (docs/LIVE_BOOK_LESSONS_2026_12.md, the owner's rules, not
-tested edges), step 1: the trade's purpose (hedge or bet), a daily downtrend
-stops a stock purchase, and a daily uptrend stops a short call unless the name
-is at resistance and shares cover it. An override of a STOP is logged with its
-reason and counted.
+tested edges), steps 1 and 2: the trade's purpose (hedge or bet), a daily
+downtrend stops a stock purchase, a daily uptrend stops a short call unless the
+name is at resistance and shares cover it, and a report in the last 5 sessions
+is a caution. An override of a STOP is logged with its reason and counted.
 
 THE BOOK IS AN END-OF-DAY STATEMENT (owner ruling 28 Nov). Trades made since
 its close are not in it; `done_today` adds them.
@@ -35,7 +35,7 @@ GROUPS = {"MU": "SNDK WDC STX SKHY", "NVDA": "AMD AVGO MRVL ARM TSM QCOM", "AMAT
 LEADER = {m: k for k, v in GROUPS.items() for m in [k, *v.split()]}
 DEFAULTS = {"group_cap_pct": 30.0, "earnings_sessions": 2, "max_risk_gbp": 500.0, "new_put_delta": 0.30,
             "fx_gbp_per_usd": 0.79, "max_trim_share": 1 / 3,
-            "resistance_pct": 2.0, "hedge_index_stop_pct": -2.0}
+            "earnings_lookback_sessions": 5, "resistance_pct": 2.0, "hedge_index_stop_pct": -2.0}
 PURPOSES = ("hedge", "bet")
 OVERRIDES_KEY = "pre_trade_overrides"
 EXAMPLES = ["SELL 25 MU", "BUY 100 ORCL", "SELL 1 MU 2027-02-19 900C", "SELL 2 AMD 2027-01-15 400P/380P"]
@@ -131,14 +131,15 @@ def _opens(before: float, after: float) -> bool:
 def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, sessions: list[date], events_for,
              price: float | None, price_source: str, stop: float | None = None, cfg: dict | None = None,
              purpose: str | None = None, desk: dict | None = None, index: dict | None = None,
-             spread: dict | None = None) -> dict:
+             spread: dict | None = None, events_back=None) -> dict:
     """Pure. `art`: the live-book-risk artifact. `sessions`: exchange sessions
     covering the last two weeks and the next two. `events_for(symbol, end)` -> window dict.
 
     The December 2026 gates run only when their input is given:
     `purpose` ("hedge" | "bet"; "" = not stated), `desk` (the name's desk-verdict
     row, or {"error": ...}), `index` ({"symbol", "change_pct"} today, for a hedge),
-    `spread` (a spread_check result, for a credit spread that is a bet)."""
+    `spread` (a spread_check result, for a credit spread that is a bet),
+    `events_back(symbol, start)` -> window dict from `start` to today."""
     s, sym, rows = {**DEFAULTS, **(cfg or {})}, trade.symbol, []
     exp = art.get("exposure") or {}
     legs, nav, as_of = exp.get("legs"), art.get("nav_usd"), str(art.get("report_date") or "")
@@ -219,6 +220,26 @@ def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, session
                 rows.append(_row("earnings", UNKNOWN, f"could not confirm {name}'s earnings date: {'; '.join(w.get('gaps') or ['no answer'])[:160]}"))
             else:
                 rows.append(_row("earnings", CLEAR, f"no {name} earnings up to {end}"))
+
+    # ── earnings look-back: a move just after a report is the reaction, not a dip ──
+    if opening and events_back is not None and past:
+        back = past[-int(s["earnings_lookback_sessions"]):]
+        try:
+            wb = events_back(sym, back[0])
+        except Exception as exc:  # noqa: BLE001
+            wb = {"verified": False, "gaps": [str(exc)[:100]]}
+        seen = sorted(str(e["on"])[:10] for e in wb.get("events") or [] if e.get("kind") == "earnings"
+                      and str(e.get("scope") or sym).upper() == sym and not e.get("estimated")
+                      and back[0].isoformat() <= str(e["on"])[:10] < today.isoformat())
+        if seen:
+            n = len([d for d in past if d.isoformat() >= seen[-1]])
+            rows.append(_row("earnings", CAUTION, f"{sym} reported on {seen[-1]}, {n} session(s) ago: the move since is the "
+                                                  f"earnings reaction, not a dip"))
+        elif wb.get("verified"):
+            rows.append(_row("earnings", CLEAR, f"no {sym} report in the last {len(back)} sessions"))
+        else:
+            rows.append(_row("earnings", UNKNOWN, f"could not confirm whether {sym} reported in the last {len(back)} sessions: "
+                                                  f"{'; '.join(wb.get('gaps') or ['no answer'])[:160]}"))
 
     # ── daily structure first (December 2026) ──
     buys_stock = trade.shares > 0 and after.shares > 0
@@ -337,7 +358,7 @@ def evaluate(trade: Trade, *, art: dict, done: list[Trade], today: date, session
             "stop_is_final": v == STOP,
             "not_checked": "whether the trade is a good idea. The daily-structure and purpose rows are the owner's rules of "
                            "December 2026, not tested edges: the tested day-trend, rebound-day and resistance entry rules failed "
-                           "on 16 and 17 Dec 2026. Not checked yet: a report in the last 5 sessions, a hedge's size against the exposure it covers, the combined "
+                           "on 16 and 17 Dec 2026. Not checked yet: a hedge's size against the exposure it covers, the combined "
                            "payoff with legs already held, the hedge calendar, the position count, the market light",
             "placed_orders": 0}
 
@@ -472,7 +493,8 @@ def check(trade: str, *, base: str, token: str | None, done_today: str = "", pri
                 spread = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:100]}"}
     out = evaluate(t, art=art, done=done, today=today, sessions=ses, price=px, price_source=src, stop=stop or None, cfg=cfg,
                    purpose=purpose or "", desk=desk, index=index, spread=spread,
-                   events_for=lambda sym, end: events_between(sym, today, end, api_base=base, include_market=False).to_dict())
+                   events_for=lambda sym, end: events_between(sym, today, end, api_base=base, include_market=False).to_dict(),
+                   events_back=lambda sym, start: events_between(sym, start, today, api_base=base, include_market=False).to_dict())
     out["today"] = today.isoformat()
     return out
 

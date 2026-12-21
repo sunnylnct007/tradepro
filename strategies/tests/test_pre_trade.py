@@ -162,6 +162,18 @@ def test_a_short_call_in_a_daily_uptrend_is_a_stop_unless_at_resistance_and_cove
     assert status(run(spread, shares, desk=desk("Up"), price=109.0, report="2026-11-01"), "daily structure") == ["CANNOT TELL"]
 
 
+def test_a_report_in_the_last_five_sessions_is_a_caution():
+    def back(on, verified=True):
+        return lambda sym, start: {"verified": verified, "gaps": [] if verified else ["store unreachable"],
+                                   "events": [{"kind": "earnings", "on": on, "scope": sym}] if on else []}
+    o = run("BUY 10 ORCL", events_back=back("2026-12-15"))
+    assert "CAUTION" in status(o, "earnings") and "reported on 2026-12-15, 1 session(s) ago" in o["summary"]
+    assert "earnings reaction, not a dip" in o["summary"]
+    assert status(run("BUY 10 ORCL", events_back=back("2026-12-01")), "earnings") == ["CLEAR", "CLEAR"]   # 11 sessions ago
+    assert "CANNOT TELL" in status(run("BUY 10 ORCL", events_back=back(None, verified=False)), "earnings")
+    assert "CAUTION" not in status(run("SELL 10 ORCL", [leg("ORCL", "stock", 100)], events_back=back("2026-12-15")), "earnings")
+
+
 def test_purpose_is_required_for_a_trade_that_opens():
     o = run("BUY 10 ORCL", purpose="")
     assert o["verdict"] == "CANNOT TELL" and "purpose=hedge" in o["summary"]
