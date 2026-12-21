@@ -28,6 +28,10 @@ Mon 21 Dec, 11:04 UTC (weekday, before the US session): per-name and `top`
 503 after a 10-second wait at IBKR; `portfolio` and `briefing` 200. Times on
 IBKR news rows are Central European wall-clock, not UTC.
 
+Mon 21 Dec, 15:10 UTC (inside the US session): per-name 503 for five names,
+`top` 503, `briefing` 503, `portfolio` 200 with 22 headlines. **Route A does
+not serve per-name news on this session; route B is the next build.**
+
 ## Step 1: weekday re-test (decides the route)
 
 Run `tradepro-news-ibkr-retest` with five names between 14:30 and 21:00 UTC on
