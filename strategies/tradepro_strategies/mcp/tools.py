@@ -557,6 +557,20 @@ def desk_verdicts(symbols: str = "") -> dict:
             "placed_orders": 0}
 
 
+def get_market_light() -> dict:
+    """The desk's market light (GREEN / AMBER / RED, "not proven") with every
+    input, its value and the close that flips it, and the watchlist momentum
+    top 10. Built each evening on the last close (desk_market.py). Display
+    only; places nothing."""
+    try:
+        out = _get("/api/today-setups/desk-market/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_market_light", "no record yet: it is built each evening after the daily harvest" if "404" in str(e) else str(e)[:200])
+    art = (out or {}).get("artifact") or {}
+    return {"_source": "api://today-setups/desk-market/latest", "fetched_at": _now_iso(), "ok": True, **_freshness(out),
+            "headline": (art.get("light") or {}).get("line"), **art}
+
+
 def core_candidates() -> dict:
     """Core-building candidates (CORE_CANDIDATES_V1): names above their 50-
     and 200-day averages whose sector fund is above its 50-day, left out when
