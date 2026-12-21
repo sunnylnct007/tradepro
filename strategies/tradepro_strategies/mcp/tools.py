@@ -543,7 +543,10 @@ def desk_verdicts(symbols: str = "") -> dict:
         paper_orders = ({**_freshness(ob), **ob["artifact"]} if (ob or {}).get("artifact")
                         else {"error": "never published — this is NOT an empty book"})
     except Exception as e:  # noqa: BLE001
-        paper_orders = {"error": f"not readable: {str(e)[:120]}"}
+        # A 404 is the lane's record not written yet, which is not a fault before its first run.
+        paper_orders = ({"error": "no record yet — this is NOT an empty book. The paper lane writes it on its first run of a "
+                                  "weekday (from 09:00 New York) and sends its orders at the US open (09:30 New York)"}
+                        if "404" in str(e) else {"error": f"not readable: {str(e)[:120]}"})
     return {"headline": head, "_source": f"api://today-setups/{_d.ARTIFACT_UNIVERSE}/latest", "fetched_at": _now_iso(), "ok": True,
             "label": _d.LABEL, "status": "judgement rules, not a tested edge. A signal list: the owner's live book is NOT read, and whether to trade a row in the live account is his decision",
             "rule": "Do not give a BUY that this list shows as WAIT or NO without saying why.",
