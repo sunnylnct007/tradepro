@@ -54,7 +54,20 @@ MEMBER_ASSET = "us_equity"
 SEED_DAYS = 365 * HISTORY_YEARS + 30
 SEED_MIN_BARS = 500
 REFRESH_DAYS = 10
-HARVEST_MAX_SECONDS = 2400
+HARVEST_MAX_SECONDS = 600
+
+
+def tracked(members: dict[str, str | None], scope: set[str] | None = None) -> dict[str, str | None]:
+    """The members the desk already harvests every night (owner, 22 Dec 2026:
+    "we shd reduce number of symbols as its wastye of time"). The first nightly
+    run loaded all ~500 members into their own tree and took 5 h 08 min, plus
+    66 minutes in the swing playbook, with 282 names still not reached. The
+    feeds now read only members in the main nightly harvest, which are already
+    current, so the member harvest has nothing to fetch on a normal night."""
+    if scope is None:
+        from .universe import harvest_symbols
+        scope = set(harvest_symbols())
+    return {s: g for s, g in members.items() if s in scope}
 
 
 def _load_member(sym: str, session: str, loader: Callable) -> Optional[pd.DataFrame]:
@@ -440,7 +453,8 @@ def build(base: str, token: str | None, *, loader: Callable | None = None,
         from .daily_bars import load_bars
         loader = lambda sym, asset_class="us_etf", fetched_by="sector_washout": load_bars(  # noqa: E731
             sym, "1d", asset_class=asset_class, fetched_by=fetched_by)
-    members = read_members(base, token)
+    all_members = read_members(base, token)
+    members = tracked(all_members)
     record = read_record(base, token)
     on_record = tuple(sorted({s for bs in record.values() for b in bs for s in b["symbols"]} - set(W.FUNDS)))
     spy = loader("SPY")
@@ -457,6 +471,8 @@ def build(base: str, token: str | None, *, loader: Callable | None = None,
     info["members_with_a_bar_for_the_session"] = current
     info["member_bar_providers"] = sources
     info["member_harvest"] = got["note"]
+    info["member_set"] = (f"{len(members)} of {len(all_members)} S&P 500 members: the ones the desk harvests "
+                          f"every night (from 22 Dec 2026)")
     mapped = info["members_mapped_to_a_fund"]
     if current < 0.9 * mapped:
         raise RuntimeError(f"only {current} of {mapped} members have a bar for {session}: breadth cannot be "

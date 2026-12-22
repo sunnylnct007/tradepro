@@ -73,15 +73,23 @@ def _yahoo_raw(sym: str) -> pd.DataFrame | None:
 
 
 def convert(stored: pd.DataFrame, yahoo: pd.DataFrame | None, *,
-            early_floor: pd.Timestamp | None = EARLY_FLOOR) -> tuple[pd.DataFrame, dict]:
+            early_floor: pd.Timestamp | None = EARLY_FLOOR,
+            ibkr_far_pct: float | None = None) -> tuple[pd.DataFrame, dict]:
     """The stored rows in the one convention, with yahoo's sessions added
     where the store has none: inside the stored span, and before its first
     bar back to `early_floor` (None = not before the first bar). Added rows
-    are labelled yfinance. Pure: no I/O."""
+    are labelled yfinance. Pure: no I/O.
+
+    `ibkr_far_pct` (a repair, never the nightly step): an IBKR row whose close
+    is further than this from yahoo's raw close for the same session is NOT
+    kept; it takes yahoo's prices like any other row. 22 Dec 2026: APH split
+    2-for-1 on 2 Sep 2026 and its IBKR rows from before stayed unadjusted
+    (about 160) between yahoo rows at about 80, 29 false moves of 47% to 107%;
+    six names held one IBKR row dated a session it did not trade."""
     out = stored.copy()
     days = pd.to_datetime([str(i)[:10] for i in out.index])
     is_ibkr = out["source"].astype(str).str.startswith("ibkr").values
-    stats = {"rows": len(out), "ibkr_kept": int(is_ibkr.sum()), "replaced": 0,
+    stats = {"rows": len(out), "ibkr_kept": int(is_ibkr.sum()), "replaced": 0, "ibkr_replaced_far": 0,
              "no_yahoo_date": 0, "gap_filled": 0, "early_filled": 0, "ibkr_vs_yahoo_raw_p95": None}
     if yahoo is None:
         stats["no_yahoo_date"] = int((~is_ibkr).sum())
@@ -92,6 +100,13 @@ def convert(stored: pd.DataFrame, yahoo: pd.DataFrame | None, *,
     # nearest known factor for dates yahoo lacks
     near = yahoo["adj_factor"].reindex(days, method="nearest").values
 
+    if ibkr_far_pct is not None:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            off = np.abs(out["close"].values.astype(float) / y["close"].values.astype(float) - 1) * 100
+        far = is_ibkr & have & (np.nan_to_num(off, nan=0.0) > ibkr_far_pct)
+        is_ibkr = is_ibkr & ~far
+        stats["ibkr_replaced_far"] = int(far.sum())
+        stats["ibkr_kept"] = int(is_ibkr.sum())
     out["adj_factor"] = np.where(have, fac, near)
     rep = (~is_ibkr) & have
     for c in _PRICE:
@@ -165,7 +180,7 @@ def _rewrite_provider(frame: pd.DataFrame, name: str):
     return p
 
 
-def _one(sym: str, reader, dry_run: bool) -> dict:
+def _one(sym: str, reader, dry_run: bool, ibkr_far_pct: float | None = None) -> dict:
     """Rewrite one symbol. Returns its stats (or {'failed': msg})."""
     from ..bar_cache.providers import register_provider
     from ..bar_cache.store import BarStore
@@ -175,7 +190,7 @@ def _one(sym: str, reader, dry_run: bool) -> dict:
         return {"skipped": True}
     stored = stored[~stored.index.duplicated(keep="last")].sort_index()
     yahoo = _yahoo_raw(sym)
-    new, st = convert(stored, yahoo)
+    new, st = convert(stored, yahoo, ibkr_far_pct=ibkr_far_pct)
     st["no_yahoo"] = yahoo is None
     st["before"], _ = switch_jumps(stored)
     st["after"], _ = switch_jumps(new)
@@ -190,7 +205,7 @@ def _one(sym: str, reader, dry_run: bool) -> dict:
     return st
 
 
-def run(symbols: list[str], *, dry_run: bool, workers: int = 1) -> int:
+def run(symbols: list[str], *, dry_run: bool, workers: int = 1, ibkr_far_pct: float | None = None) -> int:
     """Each symbol is independent and the rewrite is idempotent (re-running a
     half-written symbol gives the same result), so symbols run in parallel.
     The cost is S3 uploads (~230 partitions a symbol), not CPU."""
@@ -205,7 +220,7 @@ def run(symbols: list[str], *, dry_run: bool, workers: int = 1) -> int:
     worst: list[tuple[str, float]] = []
     failed: list[str] = []
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
-        futs = {ex.submit(_one, s, reader, dry_run): s for s in symbols}
+        futs = {ex.submit(_one, s, reader, dry_run, ibkr_far_pct): s for s in symbols}
         for i, f in enumerate(as_completed(futs), 1):
             sym = futs[f]
             try:
@@ -225,8 +240,8 @@ def run(symbols: list[str], *, dry_run: bool, workers: int = 1) -> int:
             totals["still_jumpy"] += int(st["after"] > 0.05)
             if st["ibkr_vs_yahoo_raw_p95"] is not None:
                 worst.append((sym, st["ibkr_vs_yahoo_raw_p95"]))
-            log.info("%s rows=%d ibkr_kept=%d replaced=%d gap_filled=%d no_yahoo_date=%d "
-                     ">10%%-at-switch %.3f -> %.3f", sym, st["rows"], st["ibkr_kept"],
+            log.info("%s rows=%d ibkr_kept=%d ibkr_replaced_far=%d replaced=%d gap_filled=%d no_yahoo_date=%d "
+                     ">10%%-at-switch %.3f -> %.3f", sym, st["rows"], st["ibkr_kept"], st["ibkr_replaced_far"],
                      st["replaced"], st["gap_filled"], st["no_yahoo_date"],
                      st["before"], st["after"])
             if i % 50 == 0:
@@ -383,8 +398,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pending", action="store_true",
                     help="only names not yet recorded as converted (the nightly step); with --symbols")
     ap.add_argument("--limit", type=int, default=PENDING_LIMIT, help="--pending: most rewrites in one run")
+    ap.add_argument("--replace-ibkr-beyond-pct", type=float, default=None,
+                    help="REPAIR, with --symbols only: an IBKR row whose close is further than this "
+                         "from yahoo's raw close takes yahoo's prices (an unapplied split, a misdated row)")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if a.replace_ibkr_beyond_pct is not None and (a.pending or a.all or a.replace_ibkr_beyond_pct < 1):
+        ap.error("--replace-ibkr-beyond-pct is a named-symbol repair: use it with --symbols, at 1 or more")
     if a.pending:
         if not a.symbols:
             ap.error("--pending needs --symbols")
@@ -406,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         syms = [s.strip().upper() for s in a.symbols.split(",") if s.strip()]
     if a.start_from:
         syms = [x for x in syms if x >= a.start_from.upper()]
-    return run(syms, dry_run=a.dry_run, workers=a.workers)
+    return run(syms, dry_run=a.dry_run, workers=a.workers, ibkr_far_pct=a.replace_ibkr_beyond_pct)
 
 
 if __name__ == "__main__":

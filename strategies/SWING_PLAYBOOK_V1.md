@@ -257,3 +257,10 @@ lanes read the nightly log (§8) and never recompute it:
 These lanes change no gate and no number above. The §8 log remains the test of
 the rule; the lanes measure what orders get against it. The rule failed §7 on
 daily closes, so this is execution practice, in the paper account only.
+
+## Amendment, 22 Dec 2026: member set reduced
+
+Owner: the nightly load of every S&P member is a waste of time. The forward log
+reads only the members the desk harvests every night (about 225 of 503), plus
+the watch names. "The 100 largest" is taken among those. Made the day after the
+forward log started, before any entry was logged.

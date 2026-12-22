@@ -3149,3 +3149,22 @@ creds missing") because the nightly host has no mail credentials.
 ran 21:46 to 02:54 (5 h 08 min) loading S&P members, and the swing-playbook step
 another 66 minutes on the same load. Every other step took 0 to 7 minutes. The
 40-minute cap applies per harvest call, not to the step.
+
+## 22 Dec 2026 — A repair for IBKR rows far from Yahoo's raw close; member load cut to tracked names
+
+**Repair.** `tradepro-bar-cache-reconvention --symbols X --replace-ibkr-beyond-pct 3`:
+an IBKR row whose close is more than 3% from Yahoo's raw close for the same
+session takes Yahoo's prices. Named symbols only; refused with `--pending` or
+`--all`, so the nightly step still never replaces an IBKR row. Built for APH (IBKR
+rows from before its 2 Sep 2026 2-for-1 split left unadjusted) and the six
+names with one misdated row. Daily bars only: APH's 5-minute and 1-minute bars
+from before the split are not touched.
+
+**Member load (owner: "we shd reduce number of symbols as its wastye of time").**
+`sector_washout_feed.tracked()`: the sector-washout feed, the swing playbook log
+and the market light's breadth read only the S&P members in the main nightly
+harvest (about 225 of 503). Those are already current, so the members' own
+harvest has nothing to fetch on a normal night; its cap is 600 s. Recorded as
+note 13 in SECTOR_WASHOUT_FORWARD_V1.md and an amendment in SWING_PLAYBOOK_V1.md:
+both forward tests now measure the tracked names, not every member, changed
+before either had logged a trigger.

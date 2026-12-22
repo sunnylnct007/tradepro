@@ -222,3 +222,11 @@ def test_a_member_the_harvest_could_not_bring_to_the_session_is_named_not_hidden
     mb = mb[(mb["date"] <= cut) & ~((mb["symbol"] == "K6") & (mb["date"] == cut))]
     eng, info = F.make_engine(spy[spy.index <= cut], {f: d[d.index <= cut] for f, d in funds.items()}, mb, MEMBERS)
     assert info["members_without_a_bar_for_the_session"] == ["K6"]
+
+
+def test_only_tracked_members_are_read():
+    """22 Dec 2026: loading all ~500 members took over five hours a night."""
+    from tradepro_strategies import sector_washout_feed as F
+    members = {"AAPL": "Information Technology", "ZZZZ": "Energy", "XOM": "Energy"}
+    assert F.tracked(members, scope={"AAPL", "XOM", "SPY"}) == {"AAPL": "Information Technology", "XOM": "Energy"}
+    assert F.HARVEST_MAX_SECONDS <= 600
