@@ -3205,3 +3205,40 @@ loss a spread is sized to lives in settings `paper_spread_book`.
 
 Also: the seam check counts two read-and-accepted flags (AMZN 2026-02-05, DELL
 2023-12-01) as `reviewed`; its tolerance is unchanged.
+
+## 22 Dec 2026 — Paper spread book built (PAPER_SPREAD_BOOK_V1); trade-log amendment registered (spec only)
+
+**Paper spread book.** Spec `strategies/PAPER_SPREAD_BOOK_V1.md` (#688). It sends no orders.
+
+- Storage: migration 084, tables `paper_spread_book` (one row per name, expiry and arm; never edited),
+  `paper_spread_mark` (one per spread per session), `paper_spread_exit` (one per spread, exit and fill).
+  Routes `GET /api/paper-spread-book` and `POST /api/ingest/paper-spread-book`; a re-run adds nothing.
+- Rule code `tradepro_strategies/paper_spread_book.py` (pure); job `cli/paper_spread_book.py`
+  (`tradepro-paper-spread-book --push`). One run a session, 75 minutes before the close (14:45 New York;
+  11:45 on a half-day), retried every 5 minutes while the chain is dark until 30 minutes before the close,
+  then the day is stored as missed with the reason. Board `paper_spread_book`; MCP tool `get_paper_spread_book`.
+- Per-day summary with every skip reason: settings `paper_spread_book_days`. The owner's maximum loss per
+  spread lives only in settings `paper_spread_book` (`max_loss_gbp`); without it no money figure is shown.
+- How the build read the spec where it left room:
+  - Chains come from the same IBKR route the candidates screen uses (`/api/ibkr/chain/{sym}`), one expiry per
+    name: Fridays 30 to 45 days out are tried nearest 37 first, and the first one IBKR lists is used.
+  - A spot that is a prior close, a leg without two sides, or four quotes equal to the last evening capture
+    of an earlier session: no row, reason stored.
+  - IV now is IBKR's 30-day figure (snapshot field 7283); the year of readings is `options_iv_daily`.
+  - A name already in CONTROL for an expiry may later enter RULE once (`also_control`); no other second entry.
+  - Dollar figures use the fallback pound/dollar rate and say so.
+- IV history: on 22 Dec every one of the 121 names held under 100 readings (most 20 to 60), so RULE would
+  have been empty. `tradepro-iv-backfill --only-missing` (new flag: days already captured are left as they
+  are) was run through the Mac Gateway with the timed API pause at 12:00 UTC on 22 Dec, outside US hours:
+  120 of 121 names now hold about 251 readings; the Gateway was closed and the API resumed. BRK-B was not
+  served ("no OPTION_IMPLIED_VOLATILITY bars", most likely the symbol form) and stays UNRANKED with 19.
+  Readings per name are on the board under `iv_history`.
+- Not done here: the Fargate schedule (ccit-infra), and the first scheduled run.
+
+**Trade log for every strategy.** `strategies/SHADOW_BOOKS_V1_TRADE_LOG.md` and
+`strategies/EVALUATION_CONDITIONS_V2.md` are registered as the owner wrote them, before any labelled trade
+is stored. Nothing of it is built yet. Build order step 1 (table, writer, V2 labels for swing, pullback and
+relative_drop) is next. Stopping or closing a paper lane is the owner's action and is not part of the build.
+
+**Deploy window (from the spread book spec §6):** no merge that redeploys the API between 12:00 and 16:15
+New York (17:00 to 21:15 UTC in winter).

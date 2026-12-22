@@ -1850,6 +1850,30 @@ def get_process_status(days: int = 7) -> dict:
         return _err("get_process_status", str(e))
 
 
+def get_paper_spread_book() -> dict:
+    """The paper put-spread book (PAPER_SPREAD_BOOK_V1): put credit spreads the
+    frozen rule would have opened, priced once a session from in-session IBKR
+    quotes, with NO orders. Returns today's signals (the top two RULE spreads by
+    IV rank), everything entered today, open spreads with their last mark, the
+    record by arm (RULE / CONTROL / UNRANKED) x exit (X1 half the credit, X2
+    three times the credit, X3 expiry) x fill (mid / q25 / natural), how far the
+    first read (30 closed RULE spreads under X1) and the verdict (100 closed
+    across 12 independent expiries) are, days the run missed and why, and the
+    share of marks missing, and under `iv_history` the IV readings held per
+    name and the names that cannot be ranked yet. The rule it copies FAILED its test on captured
+    quotes (IV_RANK_NO_EARNINGS_V1); this is a forward record, not a call to
+    trade. Money figures appear only when the owner's maximum loss is set."""
+    try:
+        d = _get("/api/today-setups/paper_spread_book/latest")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_paper_spread_book", str(e))
+    art = d.get("artifact") or {}
+    if not art:
+        return _err("get_paper_spread_book", "never published — this is NOT an empty book")
+    return {"_source": "api://today-setups/paper_spread_book/latest", "fetched_at": _now_iso(), "ok": True,
+            **_freshness(d), **art}
+
+
 def get_fundamentals(symbol: str) -> dict:
     """Fundamentals snapshot for a single ticker — expense ratio, AUM,
     dividend yield, top-10 holdings, sector weights, fund family,

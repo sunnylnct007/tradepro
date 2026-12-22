@@ -1130,6 +1130,16 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_process_status(days))
 
     @mcp.tool()
+    @instrumented("get_paper_spread_book")
+    def get_paper_spread_book() -> str:
+        """The paper put-spread book: spreads the frozen put-spread rule would
+        have opened, from in-session IBKR quotes, with no orders. Today's
+        signals, open spreads and their marks, the record by arm, exit and
+        fill, progress to the first read and the verdict, and missed days.
+        The rule failed its backtest; this is the forward record of it."""
+        return _json(t.get_paper_spread_book())
+
+    @mcp.tool()
     @instrumented("get_fundamentals")
     def get_fundamentals(symbol: str) -> str:
         """Fundamentals for a single ETF or stock — expense ratio,

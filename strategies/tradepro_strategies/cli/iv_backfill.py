@@ -71,27 +71,43 @@ def _universe() -> list[str]:
     return list(DEFAULT_UNIVERSE)
 
 
-def _coverage(base: str, token: str | None, sym: str) -> int:
-    """How many distinct days we already hold. Reported before AND after, so
-    the run's effect is a measured delta rather than a claim."""
+def _held_days(base: str, token: str | None, sym: str) -> set[str] | None:
+    """The days already held for a name, or None when the store could not be read."""
     try:
         r = requests.get(f"{base.rstrip('/')}/api/options/iv-daily/{sym}?days=400",
                          headers={"Authorization": f"Bearer {token}"} if token else {},
                          timeout=20)
         if r.status_code != 200:
-            return -1
+            return None
         d = r.json() or {}
         rows = d.get("rows") or d.get("series") or []
-        return len({str(x.get("tradeDate") or x.get("trade_date") or "")[:10]
-                    for x in rows if x})
+        return {str(x.get("tradeDate") or x.get("trade_date") or "")[:10] for x in rows if x}
     except Exception:  # noqa: BLE001 — unknown coverage, not zero coverage
-        return -1
+        return None
+
+
+def _coverage(base: str, token: str | None, sym: str) -> int:
+    """How many distinct days we already hold. Reported before AND after, so
+    the run's effect is a measured delta rather than a claim."""
+    held = _held_days(base, token, sym)
+    return -1 if held is None else len(held)
+
+
+def only_missing(series: list[tuple[str, float]], held: set[str] | None) -> list[tuple[str, float]]:
+    """The readings for days the store does not hold. A day already captured keeps
+    its own reading, source and realised-volatility figure: the write replaces the
+    whole row. An unreadable store gives nothing to write, not everything."""
+    if held is None:
+        raise RuntimeError("held days could not be read; nothing written for this name")
+    return [(d, iv) for d, iv in series if str(d)[:10] not in held]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--symbols", help="comma-separated; default = wheel universe")
     ap.add_argument("--lookback", default="1 Y", help='IBKR duration, e.g. "1 Y"')
+    ap.add_argument("--only-missing", action="store_true",
+                    help="write only days the store does not hold; captured days are left as they are")
     ap.add_argument("--dry-run", action="store_true",
                     help="report current coverage and exit without connecting")
     a = ap.parse_args()
@@ -138,6 +154,13 @@ def main() -> int:
         for i, sym in enumerate(syms, 1):
             try:
                 series = fetch_iv_history(sym, ib, lookback=a.lookback)
+                if a.only_missing:
+                    series = only_missing(series, _held_days(base, token, sym))
+                    if not series:
+                        ok += 1
+                        print(f"  [{i:3d}/{len(syms)}] {sym:6s} nothing missing")
+                        time.sleep(PACE_S)
+                        continue
                 payload = {"rows": [{"symbol": sym, "tradeDate": d, "iv": iv,
                                      "hv30": None, "source": SOURCE}
                                     for d, iv in series]}
@@ -152,8 +175,8 @@ def main() -> int:
                     raise RuntimeError(f"HTTP {r.status_code}: {r.text[:100]}")
                 rows_written += len(series)
                 ok += 1
-                print(f"  [{i:3d}/{len(syms)}] {sym:6s} {before[sym]:3d} -> "
-                      f"{len(series):3d} days")
+                print(f"  [{i:3d}/{len(syms)}] {sym:6s} {before[sym]:3d} held, "
+                      f"{len(series):3d} written")
             except Exception as e:  # noqa: BLE001 — one symbol must not end the run
                 failed += 1
                 print(f"  [{i:3d}/{len(syms)}] {sym:6s} FAILED: {str(e)[:90]}")
