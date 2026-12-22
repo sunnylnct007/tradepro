@@ -1,0 +1,339 @@
+"""One trade log for every recorded strategy — NO orders.
+
+Spec: SHADOW_BOOKS_V1_TRADE_LOG.md; labels: EVALUATION_CONDITIONS_V2.md. Both
+were committed (22 Dec 2026) before any labelled trade was stored.
+
+Each book is replayed from its start every night (shadow_books). This module
+turns a book's trades into rows of one format, labels each with the market,
+sector and stock conditions AT ITS SIGNAL SESSION, and hands one book at a
+time to the store. The store keeps the first entry and labels it was given: a
+later replay that disagrees is logged as a revision there, not written over.
+
+Every label reads settled bars up to and including the signal session and
+nothing later: each series is cut at the session before any figure is taken.
+A missing input gives "unknown", never a guess. This module imports no broker
+or order code.
+
+Step 1 of the build order covers swing, pullback and relative_drop.
+"""
+from __future__ import annotations
+
+import math
+from typing import Callable
+
+import numpy as np
+import pandas as pd
+
+CONDITIONS_VERSION = "EVALUATION_CONDITIONS_V2"
+#: The day this log started. A trade is `forward` only when its signal came on
+#: or after BOTH this date and the date its rule was frozen; older trades load
+#: as history and are never added to forward ones.
+LOG_START = "2026-12-22"
+MIN_CELL = 30                    # a cell with fewer closed trades shows a count only
+UNKNOWN = "unknown"
+TEXT_LABELS = ("market_trend", "volatility", "day_type", "sector_selloff", "spy_state", "spy_vol_third",
+               "sector_trend", "atr_third", "stock_trend", "earnings_near")
+EARNINGS_SESSIONS = 5
+EARNINGS_DUE_AFTER_DAYS = 75     # nothing scheduled this long after the last report: the next one may be near
+ATR_PERIOD, ATR_YEAR, ATR_MIN_HISTORY = 14, 252, 126
+EXCESS_MIN_OBS = 100
+
+
+# ── labels ─────────────────────────────────────────────────────────────
+
+
+def cut(df: pd.DataFrame | None, session: str) -> pd.DataFrame | None:
+    """The frame up to and including `session`, or None unless that session is its last row.
+    Everything a label reads goes through here: a later bar cannot reach a label."""
+    if df is None or not len(df):
+        return None
+    out = df[df.index <= pd.Timestamp(session)]
+    if not len(out) or out.index[-1] != pd.Timestamp(session):
+        return None
+    return out
+
+
+def v1_labels(spy: pd.Series | None, qqq: pd.Series | None, sector: pd.Series | None) -> dict:
+    """EVALUATION_CONDITIONS_V1, unchanged (the formulas of daily_evaluation.conditions).
+    Each series is closes already cut at the session."""
+    out = {"market_trend": UNKNOWN, "volatility": UNKNOWN, "day_type": UNKNOWN, "sector_selloff": UNKNOWN}
+    if spy is not None:
+        if len(spy) >= 200:
+            out["market_trend"] = "up" if spy.iloc[-1] >= spy.tail(200).mean() else "down"
+        if len(spy) >= 21:
+            vol = float(spy.pct_change().tail(20).std() * math.sqrt(252))
+            out["volatility"] = "calm" if vol < 0.15 else "normal" if vol <= 0.25 else "stressed"
+    if qqq is not None and len(qqq) > 1:
+        r = float(qqq.iloc[-1] / qqq.iloc[-2] - 1)
+        out["day_type"] = "Up" if r > 0.005 else "Down" if r < -0.005 else "Flat"
+    if sector is not None and len(sector) > 5:
+        out["sector_selloff"] = "yes" if float(sector.iloc[-1] / sector.iloc[-6] - 1) <= -0.03 else "no"
+    return out
+
+
+def spy_state_labels(spy: pd.DataFrame | None) -> dict:
+    """SPY's state and volatility third from spy_regime.state_at, at the frame's last bar."""
+    from .spy_regime import state_at
+    out = {"spy_state": UNKNOWN, "spy_vol_third": UNKNOWN}
+    if spy is None or not {"high", "low", "close"} <= set(spy.columns):
+        return out
+    c, h, l = (list(map(float, spy[k])) for k in ("close", "high", "low"))
+    s = state_at(c, h, l, len(c) - 1)
+    if s:
+        out["spy_vol_third"], out["spy_state"] = {"med": "medium"}.get(s[0], s[0]), s[1]
+    return out
+
+
+def sector_trend_label(sector: pd.Series | None) -> str:
+    if sector is None or len(sector) < 50:
+        return UNKNOWN
+    return "above" if sector.iloc[-1] >= sector.tail(50).mean() else "below"
+
+
+def stock_labels(stock: pd.DataFrame | None) -> dict:
+    """ATR(14) as % of close, where that sits in the stock's own past year, and the 200-day trend."""
+    from .indicators import atr
+    out = {"atr_pct": None, "atr_third": UNKNOWN, "stock_trend": UNKNOWN}
+    if stock is None:
+        return out
+    c = stock["close"].astype(float)
+    if len(c) >= 200:
+        out["stock_trend"] = "above" if c.iloc[-1] >= c.tail(200).mean() else "below"
+    if {"high", "low"} <= set(stock.columns):
+        pct = (atr(stock["high"].astype(float), stock["low"].astype(float), c, ATR_PERIOD) / c * 100).dropna()
+        if len(pct) and pct.index[-1] == c.index[-1] and math.isfinite(float(pct.iloc[-1])):
+            now = float(pct.iloc[-1])
+            out["atr_pct"] = round(now, 3)
+            hist = sorted(float(x) for x in pct.iloc[-1 - ATR_YEAR:-1])     # the year BEFORE this session
+            if len(hist) >= ATR_MIN_HISTORY:
+                lo, hi = hist[len(hist) // 3], hist[2 * len(hist) // 3]
+                out["atr_third"] = "low" if now <= lo else "high" if now >= hi else "medium"
+    return out
+
+
+def earnings_near(dates: list[str] | None, session: str) -> str:
+    """A report within 5 sessions of the signal: `before` (the report is still to come), `after`
+    (it has happened, the signal day included), `none`, or `unknown`. No dates held is unknown;
+    so is nothing scheduled when the last report is old enough that the next may be due."""
+    if not dates:
+        return UNKNOWN
+    d0 = np.datetime64(session)
+    ahead, back = np.busday_offset(d0, EARNINGS_SESSIONS, roll="forward"), np.busday_offset(d0, -EARNINGS_SESSIONS, roll="backward")
+    ds = sorted(np.datetime64(str(d)[:10]) for d in dates)
+    if any(d0 < d <= ahead for d in ds):
+        return "before"
+    if any(back <= d <= d0 for d in ds):
+        return "after"
+    past = [d for d in ds if d <= d0]
+    if not any(d > d0 for d in ds) and (not past or (d0 - past[-1]).astype(int) >= EARNINGS_DUE_AFTER_DAYS):
+        return UNKNOWN
+    return "none"
+
+
+class Context:
+    """The data the labels read, loaded once per symbol. `ohlc(sym)` gives adjusted
+    open/high/low/close indexed by session, or None; `sector_of(sym)` the sector name
+    or None; `earnings(sym)` the report dates held, or None when the store was not read."""
+
+    def __init__(self, ohlc: Callable, sector_of: Callable, earnings: Callable):
+        self._ohlc, self.sector_of, self._earnings = ohlc, sector_of, earnings
+        self._frames: dict = {}
+        self._dates: dict = {}
+        self._labels: dict = {}
+
+    def ohlc(self, sym: str | None):
+        if not sym:
+            return None
+        if sym not in self._frames:
+            try:
+                self._frames[sym] = self._ohlc(sym)
+            except Exception:  # noqa: BLE001 — unread is unknown, by name of the label
+                self._frames[sym] = None
+        return self._frames[sym]
+
+    def earnings(self, sym: str):
+        if sym not in self._dates:
+            try:
+                self._dates[sym] = self._earnings(sym)
+            except Exception:  # noqa: BLE001
+                self._dates[sym] = None
+        return self._dates[sym]
+
+
+def labels(sym: str, session: str, ctx: Context) -> dict:
+    """Every V2 label for one trade, from data up to and including `session`."""
+    key = (sym, session)
+    if key in ctx._labels:
+        return ctx._labels[key]
+    from .momentum_rotation import SECTOR_ETF
+    close = lambda df: None if df is None else df["close"].astype(float)   # noqa: E731
+    spy, qqq = cut(ctx.ohlc("SPY"), session), cut(ctx.ohlc("QQQ"), session)
+    etf = SECTOR_ETF.get(ctx.sector_of(sym) or "")
+    sec = close(cut(ctx.ohlc(etf), session))
+    out = {"conditions_version": CONDITIONS_VERSION, **v1_labels(close(spy), close(qqq), sec),
+           **spy_state_labels(spy), "sector_trend": sector_trend_label(sec),
+           **stock_labels(cut(ctx.ohlc(sym), session)),
+           "earnings_near": earnings_near(ctx.earnings(sym), session) if etf else UNKNOWN}
+    ctx._labels[key] = out
+    return out
+
+
+# ── rows ───────────────────────────────────────────────────────────────
+
+
+def signed_pct(side: str, entry: float, exit_: float, cost: float = 0.0) -> float:
+    """Percent result, positive when the trade makes money: a short at 100 covered at 95 is +5."""
+    move = exit_ / entry - 1
+    return round(100 * ((-move if side == "short" else move) - cost), 3)
+
+
+def excess(sym: str, side: str, pct: float | None, sessions: int | None, until: str | None, ctx: Context) -> float | None:
+    """The result minus the same stock's average over the same number of sessions (close to
+    close, on bars up to the exit). For a short the comparison is shorting it on an average
+    day. Empty when the stock holds too few bars for a fair average."""
+    if pct is None or not sessions or sessions < 1 or not until:
+        return None
+    df = ctx.ohlc(sym)
+    if df is None:
+        return None
+    c = df["close"].astype(float)
+    r = c[c.index <= pd.Timestamp(until)].pct_change(int(sessions)).dropna()
+    if len(r) < EXCESS_MIN_OBS:
+        return None
+    avg = 100 * float(r.mean())
+    return round(pct - (-avg if side == "short" else avg), 3)
+
+
+def _at(day: str | None) -> str | None:
+    """Daily books trade at a session's open: the row carries the session date at 00:00 UTC."""
+    return f"{str(day)[:10]}T00:00:00Z" if day else None
+
+
+def rows_for(book: str, rule_version: str, rule_start: str, closed: list[dict], open_: list[dict], ctx: Context,
+             *, side: str = "long", sha: str | None = None, timed_exit: str | None = None) -> list[dict]:
+    """A book's closed and open trades as trade-log rows. `timed_exit`: the reason stored for a
+    book whose only exit is its holding length."""
+    forward_from = max(rule_start, LOG_START)
+    out = []
+    for status, trades in (("closed", closed), ("open", open_)):
+        for r in trades:
+            sym, sig = r["symbol"], str(r["signal_date"])[:10]
+            sessions = r.get("sessions", r.get("sessions_held"))
+            pct = r.get("pct")
+            row = {"book": book, "rule_version": rule_version, "symbol": sym, "side": side, "kind": r.get("kind"),
+                   "signal_date": sig, "entry_at": _at(r["entry_date"]), "git_sha": sha, "status": status,
+                   "entry": r.get("entry"), "exit": None, "exit_at": None, "exit_why": None, "sessions": None,
+                   "pct": pct, "excess_pct": None, "mark": None, "mark_date": None,
+                   **labels(sym, sig, ctx), "gate_date": None, "gate_on": None, "forward": sig >= forward_from}
+            if status == "closed":
+                row.update(exit=r.get("exit"), exit_at=_at(r.get("exit_date")), sessions=sessions,
+                           exit_why=r.get("exit_why") or timed_exit,
+                           excess_pct=excess(sym, side, pct, sessions, r.get("exit_date"), ctx))
+            else:
+                row.update(mark=r.get("mark"), mark_date=r.get("mark_date"))
+            out.append(row)
+    return out
+
+
+def books_spec() -> dict:
+    """Step 1's books: (rule_version, rule start, the reason stored for a timed-only exit)."""
+    from . import relative_drop as RD
+    from . import shadow_books as SB
+    return {"swing": (SB.VERSION, SB.DAILY_BOOKS["swing"]["start"], None),
+            "pullback": (SB.VERSION, SB.DAILY_BOOKS["pullback"]["start"], None),
+            "relative_drop": (RD.VERSION, RD.START, f"{RD.HOLD} sessions held")}
+
+
+def write_books(sink: dict, ctx: Context, post: Callable[[str, str, list[dict]], dict], *, sha: str | None = None,
+                spec: dict | None = None) -> dict:
+    """Write each book on its own. A book the replay did not produce, or one that raises here,
+    is NAMED in the result and the others are still written."""
+    out = {}
+    for book, (version, start, timed) in (spec or books_spec()).items():
+        if book not in sink:
+            out[book] = {"ok": False, "error": "the replay produced no trades list for this book tonight"}
+            continue
+        try:
+            rows = _plain(rows_for(book, version, start, sink[book]["closed"], sink[book]["open"], ctx,
+                                   sha=sha, timed_exit=timed))
+            out[book] = {"ok": True, "rows": len(rows), "closed": sum(r["status"] == "closed" for r in rows),
+                         **(post(book, version, rows) or {})}
+        except Exception as exc:  # noqa: BLE001 — one failing book must not stop the others; it is named
+            out[book] = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:240]}"}
+    return out
+
+
+def _plain(o):
+    """numpy scalars as plain numbers, NaN as None: a numpy integer in a record stopped the
+    whole shadow-books publish on 17 and 18 Dec 2026."""
+    if isinstance(o, dict):
+        return {k: _plain(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_plain(v) for v in o]
+    if isinstance(o, np.bool_):
+        return bool(o)
+    if isinstance(o, np.integer):
+        return int(o)
+    if isinstance(o, (float, np.floating)):
+        return None if not math.isfinite(float(o)) else float(o)
+    return o
+
+
+# ── reading ────────────────────────────────────────────────────────────
+
+
+def cell(rows: list[dict]) -> dict:
+    """One cell of the record: closed trades only. Under MIN_CELL it is a count and nothing else.
+    Trades from one day are close to one event, so signal dates sit beside the trade count."""
+    closed = [r for r in rows if r.get("status") == "closed" and r.get("pct") is not None]
+    out = {"closed": len(closed), "signal_dates": len({str(r["signal_date"])[:10] for r in closed})}
+    if len(closed) >= MIN_CELL:
+        p = np.array([float(r["pct"]) for r in closed])
+        out.update(avg_pct=round(float(p.mean()), 3), win_pct=round(float((p > 0).mean() * 100), 1))
+    else:
+        out["note"] = f"under {MIN_CELL} closed trades: count only"
+    return out
+
+
+def summary(rows: list[dict], by: str = "spy_state") -> dict:
+    """Per book: the whole record and one cell per value of the label `by`. The caller passes
+    forward rows OR history rows; the two are never added together."""
+    out = {}
+    for book in sorted({r["book"] for r in rows}):
+        mine = [r for r in rows if r["book"] == book]
+        out[book] = {"all": cell(mine), "open": sum(r.get("status") == "open" for r in mine),
+                     "by": {str(v): cell([r for r in mine if r.get(by) == v])
+                            for v in sorted({str(r.get(by)) for r in mine})}}
+    return out
+
+
+# ── the live context (the only part that reads the store) ─────────────
+
+
+def live_context(base: str, token: str | None) -> Context:
+    import requests
+
+    from .daily_bars import load_daily
+    from .universe import load_universe
+
+    def ohlc(sym):
+        df = load_daily(sym, require_ohlc=True, lookback_days=1500 if sym == "SPY" else 720, fetched_by="strategy-trades")
+        if df is None or not len(df):
+            return None
+        f = df["adj_factor"].fillna(1.0).astype(float) if "adj_factor" in df.columns else 1.0
+        out = pd.DataFrame({k: df[k].astype(float) * f for k in ("open", "high", "low", "close") if k in df.columns})
+        out.index = pd.to_datetime([str(t)[:10] for t in df.index])
+        return out[~out.index.duplicated(keep="last")].sort_index()
+
+    sectors = {r["symbol"]: r.get("sector") for r in load_universe()["symbols"]}
+
+    def earnings(sym):
+        from .events import one_row_per_print
+        r = requests.get(f"{base.rstrip('/')}/api/earnings-calendar/{sym}", timeout=30,
+                         headers={"Authorization": f"Bearer {token}"} if token else {}, params={"back": 800, "ahead": 400})
+        if r.status_code != 200:
+            return None
+        ev = one_row_per_print((r.json() or {}).get("events") or [])
+        return sorted({str(e.get("report_date") or "")[:10] for e in ev if e.get("report_date")})
+
+    return Context(ohlc, sectors.get, earnings)

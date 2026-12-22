@@ -204,7 +204,7 @@ def _no_sector_symbols() -> set[str]:
     return {r["symbol"] for r in load_universe()["symbols"] if not r.get("sector")}
 
 
-def daily_books(symbols: list[str] | None = None) -> dict:
+def daily_books(symbols: list[str] | None = None, sink: dict | None = None) -> dict:
     from .universe import poison_check, universe_symbols
     syms = symbols or universe_symbols()
     spy = _adjusted("SPY")
@@ -237,6 +237,8 @@ def daily_books(symbols: list[str] | None = None) -> dict:
     for key, spec in DAILY_BOOKS.items():
         cl = sorted(acc[key]["closed"], key=lambda r: (r["exit_date"], r["symbol"]))
         rec = summarise(cl)
+        if sink is not None:                     # every trade, for the trade log; the board keeps its recent slice
+            sink[key] = {"closed": cl, "open": list(acc[key]["open"])}
         since = int((spy.index >= pd.Timestamp(spec["start"])).sum())
         books[key] = {
             "name": spec["name"], "record_start": spec["start"], "record": rec,
@@ -323,11 +325,11 @@ def intraday_gate() -> dict:
 # ── stocks far behind SPY in a falling market (RELATIVE_DROP_BOOK_V1) ──
 
 
-def relative_drop(symbols: list[str] | None = None) -> dict:
+def relative_drop(symbols: list[str] | None = None, sink: dict | None = None) -> dict:
     from . import relative_drop as RD
     from .universe import universe_symbols
     funds = _no_sector_symbols()
-    return RD.build(_adjusted, [s for s in (symbols or universe_symbols()) if s not in funds and s != "SPY"])
+    return RD.build(_adjusted, [s for s in (symbols or universe_symbols()) if s not in funds and s != "SPY"], sink=sink)
 
 
 # ── the scoreboard ─────────────────────────────────────────────────────
@@ -347,12 +349,13 @@ def _plain(o):
     raise TypeError(f"{type(o).__name__} cannot go in the published record")
 
 
-def build(symbols: list[str] | None = None) -> dict:
+def build(symbols: list[str] | None = None, sink: dict | None = None) -> dict:
+    """`sink`, when given, receives every closed and open trade per book for the trade log."""
     out = {"as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "version": VERSION,
            "errors": {}, "placed_orders": 0,
            "how": "Frozen rules replayed on settled bars from the date each was frozen. No order is ever sent."}
-    for key, fn in (("daily", lambda: daily_books(symbols)), ("rotation_defensive", rotation_defensive),
-                    ("intraday_gate", intraday_gate), ("relative_drop", lambda: relative_drop(symbols))):
+    for key, fn in (("daily", lambda: daily_books(symbols, sink)), ("rotation_defensive", rotation_defensive),
+                    ("intraday_gate", intraday_gate), ("relative_drop", lambda: relative_drop(symbols, sink))):
         try:
             # through JSON here, so a value that cannot be published fails THIS book by name
             out[key] = json.loads(json.dumps(fn(), default=_plain))

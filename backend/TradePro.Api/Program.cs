@@ -445,6 +445,7 @@ api.MapTodaySetupsUserEndpoints();
 api.MapDeskCheckUserEndpoints();
 api.MapRunLogUserEndpoints();
 api.MapPaperSpreadBookUserEndpoints();
+api.MapStrategyTradeUserEndpoints();
 api.MapManualTradesEndpoints();
 api.MapLivePortfolioUserEndpoints();
 api.MapPositionsEndpoints();
@@ -488,6 +489,7 @@ ingest.MapTodaySetupsIngestEndpoints();
 ingest.MapDeskCheckIngestEndpoints();
 ingest.MapRunLogIngestEndpoints();
 ingest.MapPaperSpreadBookIngestEndpoints();
+ingest.MapStrategyTradeIngestEndpoints();
 ingest.MapLivePortfolioIngestEndpoints();
 ingest.MapSentimentIngestEndpoints();
 

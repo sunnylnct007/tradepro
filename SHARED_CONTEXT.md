@@ -3248,3 +3248,39 @@ New York (17:00 to 21:15 UTC in winter).
 - **Flex answers again.** One read of `/api/integrations/ibkr/flex/positions` at 12:16 UTC 22 Dec returned the statement of 21 Dec (owner asked for the test). The live-risk job's own direct read had already worked at 22:51 UTC 21 Dec.
 - **Why the live book still read "STALE, no statement date":** `live_risk._flex_direct` (the route the Mac uses by default) never copied `reportDate`, so every book it published had `report_date` null. Fixed: the direct read keeps the date (`yyyyMMdd` or `yyyy-MM-dd`; anything else is no date).
 - The 21 Dec live-risk run took from 22:51 to 09:05 UTC (chain-greek reads timing out, most likely with the Mac asleep). Not fixed here.
+
+## 22 Dec 2026 — Trade log, build step 1: table, writer and V2 labels for swing, pullback and relative drop
+
+Spec `strategies/SHADOW_BOOKS_V1_TRADE_LOG.md`, labels `strategies/EVALUATION_CONDITIONS_V2.md` (both in #689,
+before any labelled trade was stored). Step 1 only. No orders; no lane stopped or closed.
+
+- Storage: migration 085, `strategy_trade` (unique on book, rule_version, symbol, entry_at) and
+  `strategy_trade_revision`. `POST /api/ingest/strategy-trades {book, rule_version, rows}` takes ONE book's
+  full replay in one transaction: new trades are inserted; an open trade follows the replay until it closes;
+  the entry, signal date and every label never change, and a closed result never changes: a replay that
+  disagrees writes one revision line and the stored row is kept; a trade the replay no longer produces is
+  kept and flagged `missing_in_replay`. `GET /api/strategy-trades?book=&from=&to=&forward=&<label>=`.
+- Writer: `tradepro_strategies/strategy_trades.py`; it runs at the end of the nightly `tradepro-shadow-books
+  --push`, AFTER the scoreboard is published and inside its own guard, one book at a time. A book that fails
+  is named and the others are written.
+- MCP: `get_strategy_trades(book, date_from, date_to, forward, by, filters, rows)`: rows plus, per book, one
+  cell per label value. Under 30 closed trades a cell is a count only; signal dates sit beside trades;
+  forward and history are never added together (forward is the default).
+- How the build read the spec where it left room:
+  - `forward` is true when the signal date is on or after both the rule's start and 22 Dec 2026, the day
+    the log started. Every trade loaded on the first night is therefore history.
+  - Daily books carry `entry_at` and `exit_at` as the session date at 00:00 UTC (they trade at the open).
+  - `excess_pct`: the result minus that stock's average close-to-close return over the same number of
+    sessions, on bars up to the exit; empty under 100 observations. The relative-drop board keeps its own
+    pre-registered excess (against the other stocks on the same days); the log uses the spec's definition
+    for every book.
+  - `earnings_near`: `before` = a report in the 5 sessions after the signal; `after` = one in the 5 sessions
+    up to and including it; `unknown` when no date is held, when nothing is scheduled and the last report
+    is 75 or more days old, or when the name has no sector (funds).
+  - `atr_third` compares with the 252 sessions before the signal and needs 126 of them.
+  - Trades the replays drop for a bad bar are not stored yet: the replays return them as text lines only.
+- Dry run on the Mac (nothing stored; the Mac's bars are not the nightly host's): swing 62 closed and 14
+  open, pullback 117 and 36, relative drop 0 and 10; counts and averages equal the scoreboard's. Building
+  the rows took 26 seconds on top of the 51-second replay.
+- First rows are written by the nightly run on 22 Dec. Not built: steps 2 to 6 (intraday books, the desk
+  card, `downtrend_short`, rotation and the other books, put-spread results).

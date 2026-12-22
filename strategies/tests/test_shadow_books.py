@@ -130,10 +130,10 @@ def test_the_record_can_always_be_published_a_numpy_number_never_reaches_it(monk
     import numpy as np
 
     from tradepro_strategies import shadow_books as B
-    monkeypatch.setattr(B, "daily_books", lambda s: {"n": np.int64(3), "avg": np.float64(1.5), "ok": np.bool_(True)})
+    monkeypatch.setattr(B, "daily_books", lambda s, sink=None: {"n": np.int64(3), "avg": np.float64(1.5), "ok": np.bool_(True)})
     monkeypatch.setattr(B, "rotation_defensive", lambda: {"x": object()})          # cannot be published at all
     monkeypatch.setattr(B, "intraday_gate", lambda: {})
-    monkeypatch.setattr(B, "relative_drop", lambda s: {"open": [{"sessions_held": np.int64(2)}]})
+    monkeypatch.setattr(B, "relative_drop", lambda s, sink=None: {"open": [{"sessions_held": np.int64(2)}]})
     monkeypatch.setattr(B, "scoreboard", lambda out: [])
     art = B.build()
     json.dumps(art, allow_nan=False)                                               # what the publish does
