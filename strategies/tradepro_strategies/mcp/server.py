@@ -872,6 +872,38 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_market_news(category, limit))
 
     @mcp.tool()
+    @instrumented("get_ibkr_headlines")
+    def get_ibkr_headlines(symbol: str, limit: int = 50) -> str:
+        """IBKR headlines for one name (Dow Jones, Briefing and the other
+        feeds the paper login carries), newest first, up to 100. Raw: no
+        sentiment score and no other feed mixed in; use this to read the news
+        on a name. `route` = `gateway` means the stored read taken before the
+        US open (`read_at_utc`); later headlines are not in it. Only names on
+        the candidate lists are covered. ok=false = could NOT be read, which
+        is not a quiet tape. Cite as `live://ibkr/headlines/<symbol>/items[<i>]`."""
+        return _json(t.get_ibkr_headlines(symbol, limit))
+
+    @mcp.tool()
+    @instrumented("get_ibkr_news_read_status")
+    def get_ibkr_news_read_status() -> str:
+        """When the IBKR Gateway headline read last ran, whether it worked
+        (`last_run`), and whether a requested read is waiting (`request` =
+        none | pending | expired)."""
+        return _json(t.get_ibkr_news_read_status())
+
+    @mcp.tool()
+    @instrumented("request_ibkr_news_read")
+    def request_ibkr_news_read() -> str:
+        """Ask for a fresh IBKR headline read over the Gateway (the same as
+        the desk's "Read now" button). It leaves a request; the owner's Mac
+        picks it up within about 2 minutes and the read takes about 3, during
+        which the PAPER API session is paused. Refused inside the US session
+        window (from 45 minutes before the open to 10 after the close). Then
+        poll get_ibkr_news_read_status. Reads headlines only: PAPER login, no
+        orders, nothing from the live account."""
+        return _json(t.request_ibkr_news_read())
+
+    @mcp.tool()
     @instrumented("get_regime_history")
     def get_regime_history(
         universe: str,
