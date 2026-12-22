@@ -93,6 +93,16 @@ def test_live_risk_attaches_covered_calls_and_mcp_serves_it(monkeypatch):
     import tradepro_strategies.income_spreads as I
     monkeypatch.setattr(I, "_kv_get", lambda b, t, k: {"covered_call": {"min_premium_pct_per_month": 2.0}})
     monkeypatch.setattr(I, "_expiries", lambda b, t, s: ["2027-01-15", "2027-02-19"])
+    # The expiries above are fixed dates, so the clock is too: on the real
+    # calendar the January expiry fell under the 25-day minimum on 22 Dec 2026
+    # and this test began to fail for every branch.
+    import tradepro_strategies.covered_calls as M
+    class _Day(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 10)
+    monkeypatch.setattr(L, "date", _Day)
+    monkeypatch.setattr(M, "date", _Day)
     monkeypatch.setattr(L, "_spots", lambda syms: {s: 100.0 for s in syms})
     import tradepro_strategies.events as E
     class _W:
