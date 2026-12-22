@@ -3128,3 +3128,24 @@ non-zero though its board published, the sector-washout member load hit its
 40-minute cap (282 of 324 not reached), and the chain ended 04:25 UTC.
 The main daily harvest was clean: 239 names, all from IBKR, 21:46 UTC. The "319
 from Yahoo" on data readiness is the washout job's member load, not the desk's list.
+
+## 22 Dec 2026 — What the 21 Dec nightly run's failures were (read from the task log)
+
+**Seam check, 56 false moves in 9 of 239 series.** Its first nightly run over the
+whole list (added 19 Dec), so these are old faults first seen, not new damage.
+None is from the sector-washout member load (a different tree).
+
+| Series | False moves | Cause | State |
+|---|---|---|---|
+| APH | 29, Aug 2024 to Aug 2026, 47% to 107% | 2-for-1 split on 2 Sep 2026: IBKR rows before it are unadjusted (about 160), Yahoo rows adjusted (about 80), alternating by month | OPEN. `bar_cache_reconvention` keeps IBKR rows, and `bar_cache_split_check` would halve every earlier row including the already-adjusted ones. Needs a repair that replaces only IBKR rows far from Yahoo's raw close. APH history is not usable until then |
+| AGG | 19, 2023 to Mar 2026, 1% to 11% | dividend-adjusted Yahoo rows beside raw IBKR rows, though recorded as converted | FIXED 22 Dec: `bar_cache_reconvention --symbols AGG` on Fargate, 3,760 rows replaced, seam check clean |
+| AMAT, AMZN, INTC, KLAC, LRCX, DELL | 1 each at 2024-08-01 (DELL 2023-12-01) | at an `ibkr_web` to `ibkr` join the row dated the 1st holds a different session's close (AMZN stored −8.3%, traded −1.6%) | OPEN, one row each |
+| VNQ 2008-12-01, DELL 2018-12-24 | 1 each | stored move within 0.5 to 4.3 points of Yahoo's on a real crash day | OPEN, marginal |
+
+**Daily evaluation exit 1:** its list published; the email step failed ("SMTP
+creds missing") because the nightly host has no mail credentials.
+
+**Why the chain took 6 h 40 min (21:46 to 04:25 UTC):** the sector-washout step
+ran 21:46 to 02:54 (5 h 08 min) loading S&P members, and the swing-playbook step
+another 66 minutes on the same load. Every other step took 0 to 7 minutes. The
+40-minute cap applies per harvest call, not to the step.
