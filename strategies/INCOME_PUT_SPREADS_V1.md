@@ -364,3 +364,9 @@ names that already pass every §4.1 gate.
   (the engine's credit gate is now the owner's class minimum: index / HV30 <
   40% → 20%, volatile → ⅓; `min_credit_to_width` remains the fallback when the
   owner's rule is unset). Every row still shows both figures and which one gated.
+
+## 14. Amendment (owner, 22 Dec 2026) — the paper spread book
+
+A forward record of put spreads at in-session IBKR quotes, marked daily, no
+orders: `PAPER_SPREAD_BOOK_V1.md`. Registered before its first row. (§13 is the
+owner-history work, recorded in SHARED_CONTEXT.)

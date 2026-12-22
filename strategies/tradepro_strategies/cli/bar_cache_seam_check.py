@@ -31,6 +31,17 @@ WINDOW = 60
 AGREE_PTS = 0.5
 ASSET = "us_etf"
 
+#: Flags a person has read and accepted (owner, 22 Dec 2026). Each is a real
+#: move day where the stored move and Yahoo's differ by just over AGREE_PTS and
+#: the IBKR row is within 1% of Yahoo's close: two closes for one session, not
+#: a seam. Keyed by (symbol, session) so nothing else in the series is excused;
+#: the tolerance itself is not loosened, because 0.5 points is what catches a
+#: dividend seam. A listed flag is counted as `reviewed`, never hidden.
+REVIEWED = {
+    ("AMZN", "2026-02-05"): "stored −4.95%, Yahoo −4.42%",
+    ("DELL", "2023-12-01"): "stored −6.02%, Yahoo −5.19%",
+}
+
 SECTOR_FUNDS = ("XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "XLRE", "XLC", "SMH")
 
 
@@ -90,7 +101,8 @@ def run(symbols: list[str], *, reader=None, yahoo_of=None) -> tuple[int, dict]:
     if yahoo_of is None:
         from .bar_cache_reconvention import _yahoo_raw
         yahoo_of = _yahoo_raw
-    out = {"checked": 0, "no_bars": [], "false_moves": {}, "unconfirmed": {}, "real_moves_at_a_join": 0}
+    out = {"checked": 0, "no_bars": [], "false_moves": {}, "unconfirmed": {}, "real_moves_at_a_join": 0,
+           "reviewed": {}}
     for sym in dict.fromkeys(s.upper() for s in symbols):
         try:
             df = reader.read(sym, ASSET, "1d", fetched_by="seam-check").df
@@ -108,7 +120,9 @@ def run(symbols: list[str], *, reader=None, yahoo_of=None) -> tuple[int, dict]:
         except Exception:  # noqa: BLE001
             y = None
         for f in confirm(flags, y):
-            if f["false_move"] is True:
+            if f["false_move"] is True and (sym, str(f["session"])[:10]) in REVIEWED:
+                out["reviewed"].setdefault(sym, []).append(f)
+            elif f["false_move"] is True:
                 out["false_moves"].setdefault(sym, []).append(f)
             elif f["false_move"] is None:
                 out["unconfirmed"].setdefault(sym, []).append(f)
@@ -131,7 +145,8 @@ def main(argv: list[str] | None = None) -> int:
         from ..run_log import log_run
         log_run("bar-seams", "read", "fail" if rc else "ok",
                 summary=(f"{out['checked']} series checked, {sum(map(len, out['false_moves'].values()))} false moves in "
-                         f"{len(out['false_moves'])} series, {sum(map(len, out['unconfirmed'].values()))} unconfirmed"))
+                         f"{len(out['false_moves'])} series, {sum(map(len, out['unconfirmed'].values()))} unconfirmed, "
+                         f"{sum(map(len, out['reviewed'].values()))} reviewed and accepted"))
     except Exception:  # noqa: BLE001 — the log is extra
         pass
     return rc

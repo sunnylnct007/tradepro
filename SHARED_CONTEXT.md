@@ -3192,3 +3192,16 @@ APH split in September is not yet known.
 
 **Swing playbook lanes' 404 (21 Dec):** they ran before the log's first publish
 (04:01 UTC 22 Dec). A record-only run at 11:06 UTC 22 Dec read the log with no issues.
+
+## 22 Dec 2026 — PAPER_SPREAD_BOOK_V1 registered (spec only; nothing built yet)
+
+Owner's amendment to INCOME_PUT_SPREADS_V1, committed as
+`strategies/PAPER_SPREAD_BOOK_V1.md` before any row exists: a forward record of
+put spreads (30 to 45 days, 0.25-delta short, IV rank ≥ 50 RULE arm against a
+CONTROL arm) at in-session IBKR quotes, three fills (mid, q25 judged, natural),
+three exits, marked once a day at 14:45 New York on Fargate, no orders. The
+owner's names and money figure were taken out of the committed text; the maximum
+loss a spread is sized to lives in settings `paper_spread_book`.
+
+Also: the seam check counts two read-and-accepted flags (AMZN 2026-02-05, DELL
+2023-12-01) as `reviewed`; its tolerance is unchanged.
