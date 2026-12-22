@@ -3229,7 +3229,10 @@ Also: the seam check counts two read-and-accepted flags (AMZN 2026-02-05, DELL
   - Dollar figures use the fallback pound/dollar rate and say so.
 - IV history: on 22 Dec every one of the 121 names held under 100 readings (most 20 to 60), so RULE would
   have been empty. `tradepro-iv-backfill --only-missing` (new flag: days already captured are left as they
-  are) is run through the Mac Gateway with the timed API pause, outside US hours. Result in the next entry.
+  are) was run through the Mac Gateway with the timed API pause at 12:00 UTC on 22 Dec, outside US hours:
+  120 of 121 names now hold about 251 readings; the Gateway was closed and the API resumed. BRK-B was not
+  served ("no OPTION_IMPLIED_VOLATILITY bars", most likely the symbol form) and stays UNRANKED with 19.
+  Readings per name are on the board under `iv_history`.
 - Not done here: the Fargate schedule (ccit-infra), and the first scheduled run.
 
 **Trade log for every strategy.** `strategies/SHADOW_BOOKS_V1_TRADE_LOG.md` and

@@ -89,11 +89,14 @@ public class SqlTableNamesExistTest
                                                   RegexOptions.IgnoreCase))
                     local.Add(c.Groups[1].Value);
 
+                // A name followed by "(" after FROM or JOIN is a set-returning
+                // function (jsonb_populate_recordset(...), unnest(...)), not a
+                // table. INTO keeps the plain form: INSERT INTO t (cols) is a table.
                 foreach (Match m in Regex.Matches(sql,
-                             @"\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_][a-z0-9_]*)",
+                             @"\b(?:INTO|UPDATE)\s+([a-z_][a-z0-9_]*)|\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)\b(?!\s*\()",
                              RegexOptions.IgnoreCase))
                 {
-                    var t = m.Groups[1].Value;
+                    var t = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
                     // Keywords that legitimately follow these words: DO UPDATE
                     // SET, INSERT INTO ... SELECT, FROM (SELECT ...).
                     if (Keywords.Contains(t)) continue;
