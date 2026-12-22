@@ -3168,3 +3168,27 @@ harvest has nothing to fetch on a normal night; its cap is 600 s. Recorded as
 note 13 in SECTOR_WASHOUT_FORWARD_V1.md and an amendment in SWING_PLAYBOOK_V1.md:
 both forward tests now measure the tracked names, not every member, changed
 before either had logged a trigger.
+
+## 22 Dec 2026 — Seam repairs run on the nightly host: 56 false moves in 9 series down to 2 marginal
+
+All through `bar_cache_reconvention` on Fargate (never the Mac cache), dry run read first each time.
+
+| Run | Names | Result |
+|---|---|---|
+| plain rewrite | AGG | 3,760 rows replaced; clean |
+| `--replace-ibkr-beyond-pct 3` | APH, AMAT, AMZN, INTC, KLAC, LRCX, DELL | APH: 507 IBKR rows replaced, jumps at a source switch 49.3% to 0%; the others 3 to 10 rows each |
+| `--replace-ibkr-beyond-pct 1` | AMAT, AMZN, INTC, KLAC, LRCX, DELL, VNQ | 4 to 29 more rows each (IBKR rows over 1% from Yahoo's raw close; the p95 gap of IBKR rows is under 0.6%) |
+
+Seam check on the nine afterwards: APH, AGG, AMAT, INTC, KLAC, LRCX, VNQ clean.
+Two flags remain, both on real move days with our figure 0.5 to 0.8 points from
+Yahoo's and the IBKR row within 1% of Yahoo's close: AMZN 2026-02-05 (−4.95% vs
+−4.42%) and DELL 2023-12-01 (−6.02% vs −5.19%). The check's 0.5-point tolerance
+is what catches a dividend seam, so it was not loosened. Until the owner rules
+on these two, the nightly seam check still exits 1.
+
+Not done: APH's 5-minute and 1-minute bars before 2 Sep 2026 are still on the
+pre-split scale. Why the nightly split check (45-day window) did not apply the
+APH split in September is not yet known.
+
+**Swing playbook lanes' 404 (21 Dec):** they ran before the log's first publish
+(04:01 UTC 22 Dec). A record-only run at 11:06 UTC 22 Dec read the log with no issues.
