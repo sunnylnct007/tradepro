@@ -170,7 +170,9 @@ DORMANT_AFTER_DAYS = 10
 # preearnings-watch and today-setups-push — the check flagged both as
 # "not scheduled at all" the same evening, which is exactly its job.
 SCHEDULED_JOBS = (
-    "com.tradepro.option-chain-capture",
+    # com.tradepro.option-chain-capture left the Mac on 22 Dec 2026 (owner: "no
+    # duplicate"): the evening capture is the Fargate schedule
+    # ccit-dev-tradepro-jobs-option-chain-capture; the plist is unloaded and deleted.
     # com.tradepro.bar-cache-harvest-daily — moved to the Fargate schedule
     # ccit-dev-tradepro-jobs-harvest-daily on 25 Nov 2026 (plist moved aside).
     # trade-alerts and live-risk left the Mac on 23 Nov 2026 (Lambda rules

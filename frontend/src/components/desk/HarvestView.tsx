@@ -15,6 +15,7 @@ import { RES_OPTS, TF_FOR_RES, rangeFor } from "./chartResolutions";
 import { api } from "../../api/client";
 import { CandleIchimokuChart } from "./CandleIchimokuChart";
 import { RunLogCard } from "./RunLogCard";
+import { ProcessStatusCard } from "./ProcessStatusCard";
 import { DataReloadCard } from "./DataReloadCard";
 
 type Row = Awaited<ReturnType<typeof api.barCacheHealth>>["health"][number];
@@ -410,6 +411,9 @@ export function HarvestView() {
           22 Aug 2026): the dashboard keeps a one-line indicator; the detail
           lives with the rest of the data-operations story. Identical rows
           are collapsed ×N inside the card. */}
+      <div style={{ marginBottom: 12 }}>
+        <ProcessStatusCard />
+      </div>
       <div style={{ marginBottom: 12 }}>
         <RunLogCard />
       </div>

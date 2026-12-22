@@ -88,8 +88,10 @@ def test_a_follow_up_that_fails_is_named_on_the_run_log(monkeypatch, capsys):
     from tradepro_strategies.cli import harvest_5m
     monkeypatch.setattr(harvest_5m, "_run_cli", lambda name, module, argv: 1 if name == "tradepro-shadow-books" else 0)
     assert HD.main(["--no-email"]) == 1
-    (args, kw), = LOGGED
+    args, kw = LOGGED[-1]                                # the chain's own row comes last
     assert args[:3] == ("harvest-daily", "follow-ups", "fail") and "tradepro-shadow-books" in kw["summary"]
+    steps = {a[1]: a[2] for a, _ in LOGGED[:-1]}         # one row per step (22 Dec 2026)
+    assert steps["shadow-books"] == "fail" and steps["desk-market"] == "ok"
 
 
 def test_a_failed_harvest_stops_the_chain(monkeypatch, capsys):
@@ -107,7 +109,7 @@ def test_a_good_harvest_runs_every_follow_up(monkeypatch, capsys):
                      "tradepro-trade-fit-scan", "tradepro-desk-verdicts", "tradepro-desk-market", "tradepro-bar-cache-reconvention", "tradepro-bar-cache-seam-check",
                      "tradepro-harvest-overseas", "tradepro-panel-snapshot"]
     assert "all steps ok" in capsys.readouterr().out
-    assert LOGGED[0][0][:3] == ("harvest-daily", "follow-ups", "ok")
+    assert LOGGED[-1][0][:3] == ("harvest-daily", "follow-ups", "ok")
 
 
 def test_an_empty_scope_is_fatal(monkeypatch, capsys):
@@ -115,3 +117,16 @@ def test_an_empty_scope_is_fatal(monkeypatch, capsys):
     monkeypatch.setattr(HD, "scope", lambda: [])
     assert HD.main([]) == 2
     assert "returned nothing" in capsys.readouterr().err
+
+
+def test_each_nightly_step_is_logged_with_its_time(monkeypatch):
+    """22 Dec 2026: a failed or slow step was only in the task's own output."""
+    from tradepro_strategies import run_log
+    from tradepro_strategies.cli import harvest_daily as hd
+    seen = []
+    monkeypatch.setattr(run_log, "log_run", lambda *a, **k: seen.append((a, k)) or True)
+    hd._log_step("tradepro-desk-market", 0, 125)
+    hd._log_step("tradepro-bar-cache-seam-check", 1, 9)
+    assert seen[0][0] == ("harvest-daily", "desk-market", "ok") and seen[0][1]["summary"] == "took 2 min 5 s"
+    assert seen[1][0][2] == "fail" and seen[1][1]["error"] == "exited 1"
+    assert hd.step_minutes({"tradepro-a": 600, "tradepro-b": 3000, "c": 60}, n=2) == "b 50 min, a 10 min"

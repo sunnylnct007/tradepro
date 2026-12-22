@@ -3101,3 +3101,30 @@ names lean to large, liquid stocks, so this can read differently from full-index
 - **Any agent pausing IBKR for a job must use `minutes=`.** An untimed pause holds until someone resumes it.
 - **Desk:** right rail shows the last read's outcome and a "Read now" button; the Mac polls for the request every two minutes.
 - **Limits:** the Gateway must be running and signed in to the paper user; after the API takes the login back the Gateway needs "Reconnect This Session" clicked. Not installed on the Mac until the two plists are loaded from the deploy checkout. Article text is not built.
+
+## 22 Dec 2026 — Process status, and one option capture
+
+Owner: "we shd have status of proces" / "yes no duplicate".
+
+**Process status.** `GET /api/run-log/status?days=7` gives one row per (process,
+host, kind): last run, status, message, last clean run, runs not ok in 24 hours;
+not-ok rows first. MCP tool `get_process_status`. On the Data screen as the
+"Process status" card above the run log. The nightly chain now writes one
+run-log row per step (process `harvest-daily`, kind = the step, with how long it
+took), and its closing row names the slowest three: before this a failed or slow
+step was only in the task's own output. A process that stopped writing is absent
+from this view, not red; absence is still the stale list on `/api/run-log/recent`.
+
+**Option capture runs on the nightly host only.** The Mac launchd job
+`com.tradepro.option-chain-capture` is unloaded (plist moved to
+`~/.tradepro/retired-plists/`, deleted from `strategies/scripts/`, dropped from
+`desk_check.SCHEDULED_JOBS`). On 21 Dec the Mac slept and captured 2 of 128; the
+Fargate catch-up captured 123. ccit-infra #18 enables the 17:15 New York Fargate
+capture; the 20:20 catch-up stays as the net.
+
+**Read from the 21 Dec nightly run log (not yet diagnosed, AWS login expired):**
+`bar-seams` FAIL (56 false moves in 9 of 239 series), `daily-evaluation` exited
+non-zero though its board published, the sector-washout member load hit its
+40-minute cap (282 of 324 not reached), and the chain ended 04:25 UTC.
+The main daily harvest was clean: 239 names, all from IBKR, 21:46 UTC. The "319
+from Yahoo" on data readiness is the washout job's member load, not the desk's list.
