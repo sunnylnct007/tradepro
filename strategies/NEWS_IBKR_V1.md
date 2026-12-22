@@ -128,6 +128,15 @@ before the US open (owner, 21 Dec: "we can harvest news before market opens"):
   check, and reports the outcome (`POST /api/ingest/ibkr-news-run`). A request
   not picked up in 20 minutes expires and the desk says so.
 
+Catch-up (owner, 22 Dec: "a process that picks up the job in case it didn't run
+due to power or something"): the two-minute poll also runs the read when today's
+scheduled one has not succeeded by 12:45 local time. Inside the US session
+window it waits without reporting and runs after the close. After a finished
+attempt it waits 45 minutes, so a read that keeps failing is tried a few times
+a day. Its outcome line ends "(catch-up for the missed scheduled read)". Only
+one read runs at a time on the Mac (a lock), whichever of the three started it.
+It cannot help while the Mac is off: it runs once the Mac is back on.
+
 Gateway sign-in without a click (owner, 21 Dec: "install ibc with paper password
 stored"): IBC 3.24.2 is installed on the Mac in `~/ibc` (not in this repo; the
 paper login is in `~/ibc/config.ini`, mode 600). When no Gateway is running the

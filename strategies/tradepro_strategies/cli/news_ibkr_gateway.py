@@ -248,13 +248,87 @@ def main(argv: list[str] | None = None) -> int:
                     help="run even inside the US session window (the paper lanes lose the login meanwhile)")
     ap.add_argument("--if-requested", action="store_true",
                     help="run only if the desk's 'read now' button left a request (the 2-minute poll)")
+    ap.add_argument("--catch-up", action="store_true",
+                    help="with --if-requested: also run when today's scheduled read has not succeeded "
+                         "(the Mac was off or asleep), once the session window allows it")
+    ap.add_argument("--due", default="12:45", help="local time after which a missing read is caught up (HH:MM)")
+    ap.add_argument("--catch-up-gap-minutes", type=int, default=45,
+                    help="least time between a finished attempt and the next catch-up attempt")
     a = ap.parse_args(argv)
     del _LINES[:]
-    if a.if_requested and not _requested():
-        return 0
-    code = _run(a)
-    _report(code, outcome_line(_LINES))
-    return code
+    why = "asked"
+    if a.if_requested:
+        status = _status()
+        now = datetime.now(timezone.utc)
+        if status is not None and status.get("request") == "pending":
+            why = "requested"
+        elif (a.catch_up and status is not None and not a.in_session and session_block(now) is None
+              and catch_up_due(status, now.astimezone(), a.due, a.catch_up_gap_minutes)):
+            why = "catch-up"      # in the session window it waits silently: no report every two minutes
+        else:
+            return 0
+    with single_run() as mine:
+        if not mine:
+            if why != "asked":
+                return 0          # the scheduled read is running: the poll leaves it to it
+            print("NOT RUN: another Gateway news read is running on this Mac.")
+            return 6
+        if why == "catch-up":
+            _say("catch-up: today's scheduled read has not succeeded; running it now", flush=True)
+        code = _run(a)
+        line = outcome_line(_LINES)
+        _report(code, f"{line} (catch-up for the missed scheduled read)" if why == "catch-up" else line)
+        return code
+
+
+def catch_up_due(status: dict, now_local: datetime, due: str = "12:45", gap_minutes: int = 45) -> bool:
+    """True when today's scheduled read is missing and should be run now.
+
+    Weekdays only, after `due` local time (the schedule fires at 12:30; the
+    margin lets it finish first), when no read has succeeded since local
+    midnight. After any finished attempt it waits `gap_minutes`, so a read
+    that keeps failing (wrong password, IBKR down) is tried a few times a day,
+    not every two minutes with the API stood down each time."""
+    if now_local.weekday() >= 5:
+        return False
+    try:
+        hh, mm = (int(x) for x in due.split(":"))
+    except ValueError:
+        return False
+    if (now_local.hour, now_local.minute) < (hh, mm):
+        return False
+    run = status.get("lastRun") or {}
+    try:
+        finished = datetime.fromisoformat(str(run.get("finishedAtUtc")).replace("Z", "+00:00"))
+    except ValueError:
+        return True                      # nothing has ever been reported
+    if finished.tzinfo is None:
+        finished = finished.replace(tzinfo=timezone.utc)
+    finished = finished.astimezone(now_local.tzinfo)
+    if run.get("ok") and finished.date() == now_local.date():
+        return False
+    return (now_local - finished) >= timedelta(minutes=gap_minutes)
+
+
+class single_run:
+    """One Gateway news read at a time on this Mac: the scheduled read, the
+    button and the catch-up share one Gateway and one API pause."""
+    def __enter__(self) -> bool:
+        import fcntl
+        import tempfile
+        from pathlib import Path
+        self._f = open(Path(tempfile.gettempdir()) / "tradepro-news-ibkr-gateway.lock", "w")
+        try:
+            fcntl.flock(self._f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            self._f.close()
+            self._f = None
+            return False
+
+    def __exit__(self, *exc) -> None:
+        if self._f is not None:
+            self._f.close()
 
 
 def outcome_line(lines: list[str]) -> str:
@@ -266,8 +340,8 @@ def outcome_line(lines: list[str]) -> str:
     return lines[-1] if lines else "no output"
 
 
-def _requested() -> bool:
-    """True when the desk asked for a read and nothing has answered it yet.
+def _status() -> dict | None:
+    """The API's record of the last read and any pending request, or None.
     A poll that cannot reach the API is silent: it runs every two minutes."""
     import requests
 
@@ -276,9 +350,9 @@ def _requested() -> bool:
         base, token = load_credentials()
         r = requests.get(f"{base}/api/integrations/ibkr/news-read", timeout=20,
                          headers={"Authorization": f"Bearer {token}"})
-        return r.status_code == 200 and r.json().get("request") == "pending"
+        return r.json() if r.status_code == 200 else None
     except Exception:  # noqa: BLE001
-        return False
+        return None
 
 
 def _report(code: int, last_line: str) -> None:

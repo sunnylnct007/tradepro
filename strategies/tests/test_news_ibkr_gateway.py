@@ -320,3 +320,71 @@ def test_the_reported_outcome_is_the_verdict_not_the_clean_up():
     assert gw.outcome_line(lines).startswith("FAILED")
     assert gw.outcome_line(["providers (8): A", "API resumed (HTTP 200)", "  failed ABC: x", "stored: 4 names, 90 headlines"]).startswith("stored")
     assert gw.outcome_line([]) == "no output"
+
+
+# ── catch-up: a scheduled read the Mac missed is run later the same day ──────
+
+def _local(h, m, day=22):
+    return datetime(2026, 12, day, h, m, tzinfo=timezone.utc)      # Tuesday 22 Dec; UK winter time = UTC
+
+
+def _st(finished=None, ok=None):
+    return {"request": "none", "lastRun": None if finished is None else {"finishedAtUtc": finished.isoformat(), "ok": ok}}
+
+
+def test_a_missed_read_is_due_after_the_margin_on_a_weekday():
+    yesterday_ok = _st(_local(12, 31, day=21), True)
+    assert gw.catch_up_due(yesterday_ok, _local(12, 44)) is False        # the 12:30 read may still be running
+    assert gw.catch_up_due(yesterday_ok, _local(12, 45)) is True
+    assert gw.catch_up_due(yesterday_ok, _local(21, 12)) is True         # after the close, if it could not run before
+    assert gw.catch_up_due(_st(), _local(13, 0)) is True                 # nothing ever reported
+    assert gw.catch_up_due(yesterday_ok, _local(13, 0, day=26)) is False  # Saturday
+
+
+def test_a_read_that_succeeded_today_is_not_repeated():
+    assert gw.catch_up_due(_st(_local(9, 3), True), _local(13, 0)) is False
+    assert gw.catch_up_due(_st(_local(12, 31), True), _local(23, 0)) is False
+
+
+def test_a_failing_read_is_retried_after_the_gap_not_every_two_minutes():
+    failed = _st(_local(12, 34), False)
+    assert gw.catch_up_due(failed, _local(12, 50)) is False
+    assert gw.catch_up_due(failed, _local(13, 18)) is False
+    assert gw.catch_up_due(failed, _local(13, 19)) is True
+
+
+def _poll(monkeypatch, status, in_window):
+    posts = _run_main(monkeypatch, {"pausedUntilUtc": "x"}, lambda *a, **k: (None, [], "refused"), in_window=in_window)
+    monkeypatch.setattr(gw, "_status", lambda: status)
+    monkeypatch.setattr(gw, "catch_up_due", lambda st, now, due, gap: True)
+    return posts
+
+
+def test_a_catch_up_run_says_so_in_its_outcome(monkeypatch):
+    posts = _poll(monkeypatch, _st(), in_window=False)
+    sent = []
+    real = gw._report
+    monkeypatch.setattr(gw, "_report", lambda code, line: sent.append(line) or real(code, line))
+    assert gw.main(["--if-requested", "--catch-up", "XYZ"]) == 1
+    assert posts[0] == "integrations/ibkr/pause" and posts[-1] == "ingest/ibkr-news-run"
+    assert sent[0].startswith("FAILED") and sent[0].endswith("(catch-up for the missed scheduled read)")
+
+
+def test_inside_the_session_a_catch_up_waits_without_reporting(monkeypatch):
+    posts = _poll(monkeypatch, _st(), in_window=True)
+    assert gw.main(["--if-requested", "--catch-up", "XYZ"]) == 0 and posts == []
+
+
+def test_without_the_flag_the_poll_does_not_catch_up(monkeypatch):
+    posts = _poll(monkeypatch, _st(), in_window=False)
+    assert gw.main(["--if-requested", "XYZ"]) == 0 and posts == []
+
+
+def test_a_second_read_does_not_start_while_one_is_running(monkeypatch, capsys):
+    posts = _poll(monkeypatch, {"request": "pending"}, in_window=False)
+    with gw.single_run() as mine:
+        assert mine
+        assert gw.main(["--if-requested", "XYZ"]) == 0 and posts == []      # the poll leaves it alone
+        assert gw.main(["XYZ"]) == 6 and posts == []                        # a run by hand is told why
+    assert "another Gateway news read is running" in capsys.readouterr().out
+    assert gw.main(["--if-requested", "XYZ"]) == 1                          # free again
