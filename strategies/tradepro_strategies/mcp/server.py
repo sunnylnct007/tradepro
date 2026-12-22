@@ -1130,6 +1130,20 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_process_status(days))
 
     @mcp.tool()
+    @instrumented("get_strategy_trades")
+    def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", forward: bool = True,
+                            by: str = "spy_state", filters: str = "", rows: int = 50) -> str:
+        """One trade log for every recorded strategy, each trade labelled with the
+        market, sector and stock conditions at its signal. Answers "which strategy
+        works in which market": per book, the record and one cell per value of
+        `by` (market_trend, volatility, day_type, sector_selloff, spy_state,
+        spy_vol_third, sector_trend, atr_third, stock_trend, earnings_near).
+        Cells under 30 closed trades show a count only. forward=true is trades
+        since the log started (22 Dec 2026); false is history; never added
+        together. filters: "label=value,label=value". No orders."""
+        return _json(t.get_strategy_trades(book, date_from, date_to, forward, by, filters, rows))
+
+    @mcp.tool()
     @instrumented("get_paper_spread_book")
     def get_paper_spread_book() -> str:
         """The paper put-spread book: spreads the frozen put-spread rule would

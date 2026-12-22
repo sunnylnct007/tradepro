@@ -40,7 +40,7 @@ def verdict(rec: dict) -> str:
     return "below the mark — keep recording"
 
 
-def run(frames: dict[str, pd.DataFrame], spy: pd.Series, start: str = START) -> dict:
+def run(frames: dict[str, pd.DataFrame], spy: pd.Series, start: str = START, sink: dict | None = None) -> dict:
     """`frames`: adjusted open/close (and raw_close) per stock; `spy`: adjusted close."""
     cal = spy.index
     o = pd.DataFrame({s: f["open"] for s, f in frames.items()}).reindex(cal)
@@ -86,6 +86,8 @@ def run(frames: dict[str, pd.DataFrame], spy: pd.Series, start: str = START) -> 
                 open_.append({**row, "mark_date": str(cal[x].date()), "mark": round(float(end), 2)})
             free_from = i + HOLD                 # one position per name
     rec = stat(closed)
+    if sink is not None:                         # every trade, for the trade log
+        sink["relative_drop"] = {"closed": list(closed), "open": list(open_)}
     active = bool(below.iloc[-1])
     return {"version": VERSION, "name": NAME, "record_start": start, "last_session": str(cal[-1].date()),
             "market_condition_met": active,
@@ -101,7 +103,7 @@ def run(frames: dict[str, pd.DataFrame], spy: pd.Series, start: str = START) -> 
                         "backtest, 62% of that gain came from one year and the worst trade lost 64%.")}
 
 
-def build(load: Callable[[str], pd.DataFrame | None], symbols: list[str]) -> dict:
+def build(load: Callable[[str], pd.DataFrame | None], symbols: list[str], sink: dict | None = None) -> dict:
     from .universe import poison_check
     spy = load("SPY")
     if spy is None or len(spy) < 201:
@@ -120,4 +122,4 @@ def build(load: Callable[[str], pd.DataFrame | None], symbols: list[str]) -> dic
         frames[s] = df
     if not frames:
         raise RuntimeError("no stock has daily bars")
-    return {**run(frames, spy["close"]), "missing": missing, "stale": stale}
+    return {**run(frames, spy["close"], sink=sink), "missing": missing, "stale": stale}

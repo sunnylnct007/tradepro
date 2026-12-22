@@ -18,7 +18,7 @@ namespace TradePro.Api.Tests.Endpoints;
 public class SqlTableNamesExistTest
 {
     private static readonly HashSet<string> Keywords =
-        new(StringComparer.OrdinalIgnoreCase) { "select", "set", "values", "unnest", "generate_series", "true", "false", "null" };
+        new(StringComparer.OrdinalIgnoreCase) { "select", "set", "values", "unnest", "generate_series", "lateral", "true", "false", "null" };
 
     private static DirectoryInfo Root()
     {

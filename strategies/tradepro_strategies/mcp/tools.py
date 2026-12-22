@@ -1850,6 +1850,56 @@ def get_process_status(days: int = 7) -> dict:
         return _err("get_process_status", str(e))
 
 
+def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", forward: bool = True,
+                        by: str = "spy_state", filters: str = "", rows: int = 50) -> dict:
+    """The one trade log for every recorded strategy (SHADOW_BOOKS_V1_TRADE_LOG):
+    each trade with the market, sector and stock conditions at its signal session
+    (EVALUATION_CONDITIONS_V2). No orders. `summary` gives, per book, the whole
+    record and one cell per value of the label `by` (market_trend, volatility,
+    day_type, sector_selloff, spy_state, spy_vol_third, sector_trend, atr_third,
+    stock_trend, earnings_near). A cell under 30 closed trades shows a count
+    only; signal dates are shown beside trades because one day's trades are
+    close to one event. `forward` true (default) is trades signalled after the
+    rule was frozen AND the log started (22 Dec 2026); false is history; the two
+    are never added together. `filters` is "label=value,label=value". A strong
+    cell is a lead to name at the monthly review, not proof; a book that fails
+    overall is not rescued by its best cell. Books so far: swing, pullback,
+    relative_drop."""
+    from .. import strategy_trades as ST
+    if by not in ST.TEXT_LABELS:
+        return _err("get_strategy_trades", f"`by` must be one of {', '.join(ST.TEXT_LABELS)}")
+    params: dict = {"forward": "true" if forward else "false", "limit": 20000}
+    if book.strip():
+        params["book"] = book.strip()
+    if date_from.strip():
+        params["from"] = date_from.strip()
+    if date_to.strip():
+        params["to"] = date_to.strip()
+    for part in [x for x in filters.split(",") if x.strip()]:
+        k, sep, v = part.partition("=")
+        if not sep or k.strip() not in ST.TEXT_LABELS + ("status", "side", "kind", "symbol"):
+            return _err("get_strategy_trades", f"filter {part!r} is not label=value on a known label")
+        params[k.strip()] = v.strip()
+    try:
+        d = _get("/api/strategy-trades", params=params)
+    except ApiUnreachable as e:
+        return _unreachable_envelope("get_strategy_trades", e)
+    except Exception as e:  # noqa: BLE001
+        return _err("get_strategy_trades", str(e))
+    got = d.get("rows") or []
+    books = d.get("books") or []
+    n = max(0, min(int(rows or 0), 500))
+    return {"_source": f"{_api_base()}/api/strategy-trades", "fetched_at": _now_iso(), "ok": True,
+            "headline": (f"{len(got)} {'forward' if forward else 'history'} trade(s)" + (f" in {book}" if book.strip() else "")
+                         + (f"; the log holds {sum(int(b.get('trades') or 0) for b in books)} trades in {len(books)} book(s)"
+                            if books else "; the log holds no trades yet (first written by the nightly run)")),
+            "set": "forward" if forward else "history", "by": by, "min_cell": ST.MIN_CELL,
+            "summary": ST.summary(got, by), "books": books,
+            "revisions": d.get("revisions") or [],
+            "rows": got[-n:] if n else [], "rows_shown": min(n, len(got)), "rows_total": len(got),
+            "placed_orders": 0}
+
+
 def get_paper_spread_book() -> dict:
     """The paper put-spread book (PAPER_SPREAD_BOOK_V1): put credit spreads the
     frozen rule would have opened, priced once a session from in-session IBKR
