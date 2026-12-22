@@ -117,8 +117,24 @@ def _flex_direct(token: str, query_id: str) -> list[dict]:
             "unrealizedPnl": _f(e.get("fifoPnlUnrealized")),
             "currency": e.get("currency"),
             "conid": e.get("conid"),
+            # The statement's date. Left out until 22 Dec 2026, so every book
+            # read by this route was published with no date and shown as
+            # STALE, however fresh. Same key and shape as the API's read.
+            "reportDate": _flex_date(e.get("reportDate")),
         })
     return out
+
+
+def _flex_date(raw) -> str | None:
+    """IBKR writes yyyyMMdd (some query settings: yyyy-MM-dd). Anything else
+    is None: an unreadable date must show as no date, never as a wrong one."""
+    s = str(raw or "").strip()[:10]
+    for fmt in ("%Y%m%d", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s if fmt == "%Y-%m-%d" else s[:8], fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
 
 
 def _spots(symbols: set[str]) -> dict[str, float | None]:

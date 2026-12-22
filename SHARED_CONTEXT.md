@@ -3242,3 +3242,9 @@ relative_drop) is next. Stopping or closing a paper lane is the owner's action a
 
 **Deploy window (from the spread book spec §6):** no merge that redeploys the API between 12:00 and 16:15
 New York (17:00 to 21:15 UTC in winter).
+
+## 22 Dec 2026 — Flex lock cleared; the Mac's direct Flex read dropped the statement date
+
+- **Flex answers again.** One read of `/api/integrations/ibkr/flex/positions` at 12:16 UTC 22 Dec returned the statement of 21 Dec (owner asked for the test). The live-risk job's own direct read had already worked at 22:51 UTC 21 Dec.
+- **Why the live book still read "STALE, no statement date":** `live_risk._flex_direct` (the route the Mac uses by default) never copied `reportDate`, so every book it published had `report_date` null. Fixed: the direct read keeps the date (`yyyyMMdd` or `yyyy-MM-dd`; anything else is no date).
+- The 21 Dec live-risk run took from 22:51 to 09:05 UTC (chain-greek reads timing out, most likely with the Mac asleep). Not fixed here.
