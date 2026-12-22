@@ -1369,17 +1369,31 @@ public static class IntegrationsEndpoints
         // briefing = the Briefing.com market column (full text); top = IBKR's
         // top headlines; portfolio = headlines for the PAPER session's holdings.
         app.MapGet("/integrations/ibkr/market-news", async (
-            IBKRClient ibkr, CancellationToken ct, string? category, int limit = 30) =>
+            IBKRClient ibkr, Npgsql.NpgsqlDataSource db, CancellationToken ct, string? category, int limit = 30) =>
         {
             var cat = string.IsNullOrWhiteSpace(category) ? "briefing" : category.Trim().ToLowerInvariant();
             if (cat == "briefing")
             {
-                var b = await ibkr.GetNewsBriefingAsync(ct);
+                // IBKR's briefing read fails for stretches. The last column it
+                // served is kept and shown with its read time; a store fault
+                // must not hide a good live read, nor turn a failure into a 500.
+                var live = await ibkr.GetNewsBriefingAsync(ct);
+                IBKRBriefing? kept = null; DateTimeOffset? keptAt = null;
+                try
+                {
+                    if (live.Ok) await IBKRBriefingStore.SaveAsync(db, live, ct);
+                    else (kept, keptAt) = await IBKRBriefingStore.LoadAsync(db, ct);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested) { }
+                var v = IBKRBriefingStore.Choose(live, kept, keptAt, DateTimeOffset.UtcNow);
+                var b = v.Briefing;
                 return Results.Ok(new
                 {
-                    ok = b.Ok, reason = b.Reason, source = "ibkr", category = cat, httpStatus = b.HttpStatus,
-                    title = b.Title, text = b.Text, provider = b.Provider, sourceCode = b.SourceCode,
-                    publishedAt = b.PublishedAt, fetchedAtUtc = DateTimeOffset.UtcNow,
+                    ok = v.Ok, reason = v.Reason, source = "ibkr", category = cat, httpStatus = live.HttpStatus,
+                    route = v.Route, readAtUtc = v.ReadAtUtc, note = v.Note,
+                    title = v.Ok ? b.Title : null, text = v.Ok ? b.Text : null,
+                    provider = b.Provider, sourceCode = b.SourceCode,
+                    publishedAt = v.Ok ? b.PublishedAt : null, fetchedAtUtc = DateTimeOffset.UtcNow,
                 });
             }
             if (cat is not ("top" or "portfolio"))
