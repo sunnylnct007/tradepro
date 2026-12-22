@@ -1160,7 +1160,9 @@ def get_market_news(category: str = "general", limit: int = 20) -> dict:
             return {"_source": src, "fetched_at": _now_iso(), "ok": True, "category": cat,
                     "source_label": "IBKR · " + (d.get("provider") or "Briefing.com"), "source_code": d.get("sourceCode"),
                     "title": d.get("title"), "published_at": d.get("publishedAt"), "text": d.get("text"),
-                    "note": None if d.get("publishedAt") else "IBKR sent no time with this column; read the first line for its date"}
+                    "route": d.get("route"), "read_at_utc": d.get("readAtUtc"),
+                    # A stored column says so first: it is not the current one.
+                    "note": d.get("note") or (None if d.get("publishedAt") else "IBKR sent no time with this column; read the first line for its date")}
         items = [{"headline": r.get("headline"), "source": r.get("provider") or r.get("sourceCode"),
                   "source_code": r.get("sourceCode"), "source_label": "IBKR · " + (r.get("provider") or r.get("sourceCode") or "source not named"),
                   "id": r.get("id"), "url": r.get("link"), "related": r.get("symbol"), "published_at": r.get("publishedAt"),

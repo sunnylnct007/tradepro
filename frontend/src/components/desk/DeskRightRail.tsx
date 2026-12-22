@@ -197,8 +197,11 @@ function MarketColumn() {
           <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 2 }}>{b.title || "Untitled"}</div>
           <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 6 }}>
             IBKR · {b.provider ?? b.sourceCode ?? "Briefing.com"}
-            {b.publishedAt ? ` · ${new Date(b.publishedAt).toLocaleString()}` : ` · read ${new Date(b.fetchedAtUtc).toLocaleTimeString()}`}
+            {b.publishedAt ? ` · ${new Date(b.publishedAt).toLocaleString()}` : ` · read ${new Date(b.readAtUtc ?? b.fetchedAtUtc).toLocaleString()}`}
           </div>
+          {b.note && (
+            <div style={{ fontSize: 11, color: "#d29922", marginBottom: 6 }}>{b.note}</div>
+          )}
           <div style={{ fontSize: 11, lineHeight: 1.45, whiteSpace: "pre-wrap", color: "var(--text-dim)" }}>
             {open || !long ? text : `${text.slice(0, 600)}…`}
           </div>

@@ -3290,3 +3290,8 @@ before any labelled trade was stored). Step 1 only. No orders; no lane stopped o
 - Three MCP tools: `get_ibkr_headlines(symbol, limit)` (the stored IBKR headlines for a name, raw, up to 100, with route and read time), `get_ibkr_news_read_status()`, and `request_ibkr_news_read()` (the same request as the desk's "Read now" button).
 - The request tool refuses inside the US session window (45 minutes before the open to 10 after the close) and posts nothing; outside it the Mac poll picks the request up within about 2 minutes. Only names on the candidate lists are read.
 - First unattended 12:30 read ran on 22 Dec: 58 names, 2,167 headlines, login back with the API at 12:31 UTC.
+
+## 22 Dec 2026 — Briefing column held while IBKR's read fails; news scoring has no model on the server
+
+- **Briefing:** IBKR's briefing read was answering 503 at 14:09 UTC. The API now keeps the last column IBKR served (table `ibkr_news_briefing`, migration 086) and serves it for up to 24 hours with `route: stored`, its read time and a note naming the live failure. `top` is unchanged: the Web API has never served it on the paper session.
+- **Scoring ("provider unavailable" on every headline):** the MCP server on AWS defaults to Ollama, which is not installed there, and the `tradepro/all` secret holds no `anthropic-api-key`. Nothing in the code is broken; scoring needs the owner to store a key and set `TRADEPRO_LLM_SENTIMENT=claude`. Not done.

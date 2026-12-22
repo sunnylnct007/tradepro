@@ -417,6 +417,8 @@ export const api = {
     get<{
       ok: boolean; reason: string | null; title: string | null; text: string | null;
       provider: string | null; sourceCode: string | null; publishedAt: string | null; fetchedAtUtc: string;
+      /** "stored" = the last column IBKR served, kept while the live read fails; `note` says when it was read. */
+      route?: string; readAtUtc?: string | null; note?: string | null;
     }>("/api/integrations/ibkr/market-news?category=briefing"),
   /** The last Gateway headline read and any waiting "read now" request (NEWS_IBKR_V1 route B). */
   ibkrNewsRead: () => get<IbkrNewsReadStatus>("/api/integrations/ibkr/news-read"),
