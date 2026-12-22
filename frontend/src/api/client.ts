@@ -314,6 +314,15 @@ export const api = {
   todaySetupsArtifact: (universe: string) =>
     get<{ universe: string; label: string; asOfUtc: string; artifact: any }>(
       `/api/today-setups/${universe}/latest`),
+  processStatus: (days = 7) =>
+    get<{
+      generatedAtUtc: string; days: number;
+      rows: Array<{
+        process: string; machine: string; kind: string; status: string;
+        error: string | null; summary: string | null;
+        last_run_utc: string; last_ok_utc: string | null; not_ok_24h: number; runs_24h: number;
+      }>;
+    }>(`/api/run-log/status?days=${days}`),
   runLog: (limit = 60, status?: string) =>
     get<{
       rows: Array<{

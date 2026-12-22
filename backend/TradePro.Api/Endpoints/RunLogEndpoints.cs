@@ -132,6 +132,40 @@ public static class RunLogEndpoints
             return Results.Ok(new { rows, health24h = health, processes });
         });
 
+        // GET /api/run-log/status?days=7 — ONE ROW PER PROCESS (owner, 22 Dec 2026:
+        // "we shd have status of proces"). The recent stream answers "what just
+        // happened"; this answers "is each process all right": the latest run of
+        // every (process, host, kind) seen in the window, when it last ran clean,
+        // and how many runs in the last 24 hours did not. A process that has
+        // stopped writing drops out after `days`, so absence is still the
+        // `processes` list on /recent, not this.
+        group.MapGet("/status", async (int? days, NpgsqlDataSource db) =>
+        {
+            var d = Math.Clamp(days ?? 7, 1, 30);
+            await using var conn = await db.OpenConnectionAsync();
+            var rows = (await conn.QueryAsync(@"
+                WITH w AS (
+                    SELECT process, COALESCE(machine, '') AS machine, kind, status, error, summary, created_at_utc
+                    FROM run_log
+                    WHERE created_at_utc > NOW() - make_interval(days => @d)
+                ), latest AS (
+                    SELECT DISTINCT ON (process, machine, kind) *
+                    FROM w ORDER BY process, machine, kind, created_at_utc DESC
+                ), agg AS (
+                    SELECT process, machine, kind,
+                           MAX(created_at_utc) FILTER (WHERE status = 'ok') AS last_ok_utc,
+                           COUNT(*) FILTER (WHERE status <> 'ok' AND created_at_utc > NOW() - INTERVAL '24 hours') AS not_ok_24h,
+                           COUNT(*) FILTER (WHERE created_at_utc > NOW() - INTERVAL '24 hours') AS runs_24h
+                    FROM w GROUP BY process, machine, kind
+                )
+                SELECT l.process, l.machine, l.kind, l.status, l.error, l.summary,
+                       l.created_at_utc AS last_run_utc, a.last_ok_utc, a.not_ok_24h, a.runs_24h
+                FROM latest l JOIN agg a USING (process, machine, kind)
+                ORDER BY (l.status = 'ok'), l.process, l.machine, l.kind;",
+                new { d })).ToList();
+            return Results.Ok(new { generatedAtUtc = DateTime.UtcNow, days = d, rows });
+        });
+
         return app;
     }
 

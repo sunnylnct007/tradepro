@@ -1829,6 +1829,27 @@ def get_health() -> dict:
         return _err("get_health", str(e))
 
 
+def get_process_status(days: int = 7) -> dict:
+    """Every process that writes the run log, one row each: host, last run,
+    its status and message, last clean run, and runs not ok in 24 hours.
+    Rows that are not ok come first. Nightly steps appear as process
+    'harvest-daily' with the step as `kind`. A process that stopped writing
+    drops out after `days`: absence is not shown here."""
+    try:
+        d = _get("/api/run-log/status", params={"days": max(1, min(int(days or 7), 30))})
+        rows = d.get("rows") or []
+        bad = [r for r in rows if r.get("status") != "ok"]
+        return {"_source": f"{_api_base()}/api/run-log/status", "fetched_at": _now_iso(), "ok": True,
+                "headline": (f"{len(bad)} of {len(rows)} processes not ok on their last run: "
+                             + ", ".join(sorted({f"{r['process']}/{r['kind']}" for r in bad}))
+                             if bad else f"all {len(rows)} processes ok on their last run"),
+                "data": d}
+    except ApiUnreachable as e:
+        return _unreachable_envelope("get_process_status", e)
+    except Exception as e:  # noqa: BLE001
+        return _err("get_process_status", str(e))
+
+
 def get_fundamentals(symbol: str) -> dict:
     """Fundamentals snapshot for a single ticker — expense ratio, AUM,
     dividend yield, top-10 holdings, sector weights, fund family,

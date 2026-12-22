@@ -1119,6 +1119,17 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json({**t.get_health(), "mcp_tools": {"count": len(names), "names": names}})
 
     @mcp.tool()
+    @instrumented("get_process_status")
+    def get_process_status(days: int = 7) -> str:
+        """Status of every process: one row per process, host and kind with its
+        last run, status and message, its last clean run, and how many runs
+        were not ok in 24 hours. Not-ok rows first. Nightly steps are process
+        'harvest-daily' with the step name as kind and how long it took. Use
+        this for "is everything running"; get_data_readiness for whether the
+        DATA is current. A process that stopped writing is absent, not red."""
+        return _json(t.get_process_status(days))
+
+    @mcp.tool()
     @instrumented("get_fundamentals")
     def get_fundamentals(symbol: str) -> str:
         """Fundamentals for a single ETF or stock — expense ratio,

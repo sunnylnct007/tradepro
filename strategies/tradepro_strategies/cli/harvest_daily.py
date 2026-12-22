@@ -36,6 +36,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import time
 from datetime import date, timedelta
 
 log = logging.getLogger("tradepro.harvest_daily")
@@ -132,6 +133,24 @@ def follow_ups(*, email: bool, symbols: list[str] = ()) -> list[tuple[str, str, 
     return out
 
 
+def step_minutes(took: dict[str, int], n: int = 3) -> str:
+    """The n slowest steps as 'name 41 min, name 12 min'."""
+    top = sorted(took.items(), key=lambda kv: -kv[1])[:n]
+    return ", ".join(f"{k.removeprefix('tradepro-')} {v // 60} min" for k, v in top) or "none"
+
+
+def _log_step(name: str, rc: int, seconds: int) -> None:
+    """One run-log row per nightly step (owner, 22 Dec 2026: "we shd have status
+    of proces"). Before this the run log held one row for the whole chain, so a
+    failed or slow step was only in the task's own output."""
+    try:
+        from ..run_log import log_run
+        log_run("harvest-daily", name.removeprefix("tradepro-"), "fail" if rc else "ok",
+                error=(f"exited {rc}" if rc else None), summary=f"took {seconds // 60} min {seconds % 60} s")
+    except Exception:  # noqa: BLE001 — the log is extra; the chain goes on
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -161,9 +180,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"harvest_daily: FATAL — harvest exited {rc}; nothing below it ran "
               f"(a verdict on stale bars must not be published as tonight's)", file=sys.stderr)
         return rc
-    results = {}
+    results, took = {}, {}
     for name, module, args in follow_ups(email=not a.no_email, symbols=syms):
+        t0 = time.monotonic()
         results[name] = _run_cli(name, module, args)
+        took[name] = int(time.monotonic() - t0)
+        _log_step(name, results[name], took[name])
     bad = {k: v for k, v in results.items() if v}
     print(f"harvest_daily: {len(syms)} symbols harvested · "
           + (f"FAILED steps {bad}" if bad else "all steps ok"))
@@ -173,7 +195,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from ..run_log import log_run
         log_run("harvest-daily", "follow-ups", "fail" if bad else "ok",
-                summary=(f"FAILED: {', '.join(sorted(bad))}" if bad else f"all {len(results)} steps ok"))
+                summary=(f"FAILED: {', '.join(sorted(bad))}" if bad else f"all {len(results)} steps ok")
+                + f" · {sum(took.values()) // 60} min; slowest {step_minutes(took)}")
     except Exception:  # noqa: BLE001 — the log is extra; the exit code still says it
         pass
     return 1 if bad else 0
