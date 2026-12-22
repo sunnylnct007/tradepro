@@ -1069,6 +1069,77 @@ def income_ledger() -> dict:
             "settings_source": s.get("source"), "fx_note": "GBP/USD is the labelled fallback until a live balances route exists"}
 
 
+def _ibkr_news_read_view(d: dict) -> dict:
+    last = d.get("lastRun") or {}
+    return {"request": d.get("request"), "requested_at_utc": d.get("requestedAtUtc"),
+            "request_lives_minutes": d.get("requestLivesMinutes"),
+            "last_run": {"finished_at_utc": last.get("finishedAtUtc"), "ok": last.get("ok"),
+                         "detail": last.get("detail"), "names": last.get("names"),
+                         "headlines": last.get("headlines")} if last else None}
+
+
+def get_ibkr_headlines(symbol: str, limit: int = 50) -> dict:
+    """IBKR headlines for one name, as stored: no scoring, no other feed mixed
+    in. `route` says how they were read (`web_api` live, or `gateway` = the
+    stored read taken before the US open, with `read_at_utc`). Only names on
+    the candidate lists are read over the Gateway. ok=false with a reason means
+    they could NOT be read; that is not a quiet tape."""
+    sym = (symbol or "").strip().upper()
+    if not sym:
+        return _err("get_ibkr_headlines", "symbol is required")
+    src = f"live://ibkr/headlines/{sym}"
+    try:
+        d = _get(f"/api/integrations/ibkr/news/{sym}", params={"limit": max(1, min(int(limit), 100))})
+    except Exception as e:  # noqa: BLE001
+        return _err("get_ibkr_headlines", str(e), symbol=sym)
+    out = {"_source": src, "fetched_at": _now_iso(), "symbol": sym, "account": d.get("account"),
+           "route": d.get("route"), "read_at_utc": d.get("readAtUtc"), "note": d.get("note")}
+    if not d.get("ok"):
+        return {**out, "ok": False, "items": [],
+                "error": f"IBKR headlines for {sym} could not be read — this is NOT 'no news': "
+                         f"{d.get('reason') or 'no reason given'}"}
+    items = [{"headline": r.get("headline"), "published_at": r.get("publishedAt"),
+              "source": r.get("provider") or r.get("sourceCode"), "source_code": r.get("sourceCode"),
+              "id": r.get("id"), "url": r.get("link"), "_source": f"{src}/items[{i}]"}
+             for i, r in enumerate(d.get("items") or [])]
+    return {**out, "ok": True, "count": len(items), "items": items}
+
+
+def get_ibkr_news_read_status() -> dict:
+    """The Gateway headline read: the last run's outcome and whether a
+    requested read is waiting."""
+    try:
+        d = _get("/api/integrations/ibkr/news-read")
+    except Exception as e:  # noqa: BLE001
+        return _err("get_ibkr_news_read_status", str(e))
+    return {"_source": "live://ibkr/news-read", "fetched_at": _now_iso(), "ok": True,
+            **_ibkr_news_read_view(d)}
+
+
+def request_ibkr_news_read(now_utc: "datetime | None" = None) -> dict:
+    """Ask for a fresh Gateway headline read. This only leaves a request: the
+    owner's Mac picks it up within about two minutes, takes the PAPER login
+    from the API for a few minutes, reads the candidate lists and reports.
+    Refused here inside the US session window, when the paper lanes need that
+    login. Nothing is read from the live account and no order path is touched."""
+    from ..cli.news_ibkr_gateway import session_block
+    src = "live://ibkr/news-read"
+    why = session_block(now_utc or datetime.now(timezone.utc))
+    if why:
+        return {"_source": src, "fetched_at": _now_iso(), "ok": False, "requested": False,
+                "error": f"read not requested: {why}. Ask again after the window; "
+                         f"the stored headlines stay readable with get_ibkr_headlines."}
+    try:
+        d = _post("/api/integrations/ibkr/news-read/request")
+    except Exception as e:  # noqa: BLE001
+        return _err("request_ibkr_news_read", str(e))
+    return {"_source": src, "fetched_at": _now_iso(), "ok": True, "requested": True,
+            "next": "the Mac polls every 2 minutes and a read takes about 3; call "
+                    "get_ibkr_news_read_status until last_run.finished_at_utc is later "
+                    "than requested_at_utc. If the Mac is off the request expires unread.",
+            **_ibkr_news_read_view(d)}
+
+
 def get_market_news(category: str = "general", limit: int = 20) -> dict:
     """Market-wide news through the TradePro API. `briefing` is the
     Briefing.com market column from IBKR, full text (NEWS_IBKR_V1); `top` is

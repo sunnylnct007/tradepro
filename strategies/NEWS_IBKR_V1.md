@@ -151,3 +151,7 @@ Limits: a Gateway version change needs `TWS_MAJOR_VRSN` updated in
 `~/ibc/gatewaystartmacos.sh`. IBC renames the Gateway app to
 "IB Gateway 10.54-1.app" so it is not started without IBC by accident. Article
 text (step 4) is not built.
+
+## MCP (22 Dec 2026)
+
+`get_ibkr_headlines` reads the stored headlines for one name; `get_ibkr_news_read_status` reports the last Gateway read; `request_ibkr_news_read` leaves a read request for the Mac and is refused inside the US session window.

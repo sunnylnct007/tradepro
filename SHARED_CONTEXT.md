@@ -3284,3 +3284,9 @@ before any labelled trade was stored). Step 1 only. No orders; no lane stopped o
   the rows took 26 seconds on top of the 51-second replay.
 - First rows are written by the nightly run on 22 Dec. Not built: steps 2 to 6 (intraday books, the desk
   card, `downtrend_short`, rotation and the other books, put-spread results).
+
+## 22 Dec 2026 — IBKR headlines over MCP, and a Gateway read on request
+
+- Three MCP tools: `get_ibkr_headlines(symbol, limit)` (the stored IBKR headlines for a name, raw, up to 100, with route and read time), `get_ibkr_news_read_status()`, and `request_ibkr_news_read()` (the same request as the desk's "Read now" button).
+- The request tool refuses inside the US session window (45 minutes before the open to 10 after the close) and posts nothing; outside it the Mac poll picks the request up within about 2 minutes. Only names on the candidate lists are read.
+- First unattended 12:30 read ran on 22 Dec: 58 names, 2,167 headlines, login back with the API at 12:31 UTC.
