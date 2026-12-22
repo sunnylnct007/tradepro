@@ -193,3 +193,26 @@ def test_history_before_a_late_first_bar_is_added_back_to_the_floor_and_labelled
     assert list(out["close"]) == [91.0, 92.0, 100.0, 101.0] and list(out["adj_factor"][:2]) == [0.5, 0.5]
     same, st2 = convert(s, y, early_floor=None)
     assert len(same) == 2 and st2["early_filled"] == 0
+
+
+def test_the_repair_replaces_only_ibkr_rows_far_from_yahoo_raw():
+    """22 Dec 2026, APH: IBKR rows from before a 2-for-1 split stayed at 160
+    between yahoo rows at 80. The nightly step keeps IBKR rows; the named
+    repair replaces the ones far from yahoo's raw close and no others."""
+    y = _yahoo(DAYS, [80.0, 81.0, 82.0, 83.0], np.array([1.0] * 4))
+    s = _stored(DAYS, [160, 81, 164, 83.4], ["ibkr_web", "yfinance", "ibkr_web", "ibkr"])
+    kept, st0 = convert(s, y)
+    assert list(kept["close"]) == [160.0, 81.0, 164.0, 83.4] and st0["ibkr_replaced_far"] == 0   # default: untouched
+    out, st = convert(s, y, ibkr_far_pct=3.0)
+    assert list(out["close"]) == [80.0, 81.0, 82.0, 83.4]          # the near IBKR row keeps its own price
+    assert list(out["source"]) == ["yfinance", "yfinance", "yfinance", "ibkr"]
+    assert st["ibkr_replaced_far"] == 2 and st["ibkr_kept"] == 1 and switch_jumps(out)[0] == 0.0
+
+
+def test_the_repair_is_refused_for_the_nightly_step_and_for_every_symbol():
+    import pytest
+    for argv in (["--pending", "--symbols", "APH", "--replace-ibkr-beyond-pct", "3"],
+                 ["--all", "--replace-ibkr-beyond-pct", "3"],
+                 ["--symbols", "APH", "--replace-ibkr-beyond-pct", "0.5"]):
+        with pytest.raises(SystemExit):
+            RC.main(argv)

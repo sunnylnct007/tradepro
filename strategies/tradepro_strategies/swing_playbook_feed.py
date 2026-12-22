@@ -327,7 +327,7 @@ def build(base: str, token: str | None, *, loader: Callable | None = None,
         from .daily_bars import load_bars
         loader = lambda sym, asset_class="us_etf", fetched_by="swing_playbook": load_bars(  # noqa: E731
             sym, "1d", asset_class=asset_class, fetched_by=fetched_by)
-    members = WF.read_members(base, token)
+    members = WF.tracked(WF.read_members(base, token))      # tracked names only, 22 Dec 2026
     for s in PB.WATCH:
         members.setdefault(s, WATCH_SECTOR)
     record = read_record(base, token)

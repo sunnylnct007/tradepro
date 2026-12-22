@@ -180,3 +180,10 @@ and review files `strategies/SECTOR_WASHOUT_FORWARD_V1_REVIEW_15.md` and
     segment the latest live-book publish marks over its cap. If the book
     cannot be read the flag says "not read", never "clear".
 12. **No orders.** The feed publishes a list; nothing in it reaches a broker.
+13. **Member set reduced (owner, 22 Dec 2026, before any trigger was published).**
+    The feed reads only the S&P 500 members the desk harvests every night
+    (about 225 of 503), not all members. The first nightly run of the full load
+    took 5 h 08 min and left 282 names unreached. Breadth and baskets are
+    therefore measured on the tracked names, which lean to large, liquid
+    stocks; the tested configuration used every member. The artifact states the
+    count in `data.member_set`. Nothing else in the rule changed.

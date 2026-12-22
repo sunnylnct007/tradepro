@@ -58,13 +58,15 @@ def build(base: str, token: str | None) -> dict:
     br = None
     try:
         members = read_members(root, token)
+        from ..sector_washout_feed import tracked
+        tracked_members = tracked(members)   # the names the nightly harvest keeps current (22 Dec 2026)
         from ..daily_bars import load_bars
         from ..sector_washout_feed import _load_member
         # the members' own tree is brought to the session by the sector-washout job earlier in the nightly chain
         loader = lambda sym, asset_class="us_etf", fetched_by="desk-market": load_bars(  # noqa: E731
             sym, "1d", lookback_days=110, asset_class=asset_class, fetched_by=fetched_by)
         above = counted = 0
-        for sym in members:
+        for sym in tracked_members:
             df = _load_member(sym, as_of or "", loader)
             if df is None or str(df.index[-1])[:10] != as_of:
                 continue
