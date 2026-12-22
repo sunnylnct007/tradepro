@@ -76,3 +76,21 @@ def test_the_nightly_harvest_runs_the_check_after_the_rewrite():
     from tradepro_strategies.cli.harvest_daily import FOLLOW_UPS
     names = [n for n, _m, _a in FOLLOW_UPS]
     assert names.index("tradepro-bar-cache-seam-check") == names.index("tradepro-bar-cache-reconvention") + 1
+
+
+def test_a_reviewed_flag_is_counted_not_failed_and_excuses_only_its_own_session(monkeypatch):
+    """22 Dec 2026: two flags on real move days were read and accepted."""
+    df = _series(jump_at=90, jump=0.028, switch_at=90)
+
+    class Reader:
+        def read(self, sym, asset, res, fetched_by=None):
+            return type("F", (), {"df": df})()
+
+    flat = pd.DataFrame({"close": df["close"]})
+    flat.iloc[90:] = flat.iloc[90:] / np.exp(0.028)
+    session = str(df.index[90])[:10]
+    monkeypatch.setattr(sc, "REVIEWED", {("XLU", session): "read"})
+    rc, out = sc.run(["XLU", "XLK"], reader=Reader(), yahoo_of=lambda s: flat)
+    assert rc == 1 and list(out["false_moves"]) == ["XLK"] and list(out["reviewed"]) == ["XLU"]
+    rc, out = sc.run(["XLU"], reader=Reader(), yahoo_of=lambda s: flat)
+    assert rc == 0 and len(out["reviewed"]["XLU"]) == 1
