@@ -2466,6 +2466,57 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "chart_checks_spread_loss_v1",
+   "date": "2026-12-23",
+   "title": "Do the chart checks reduce spread losses? The repeat on TradePro's own bars",
+   "gatesFile": "strategies/CHART_CHECKS_SPREAD_LOSS_GATES_V1.md",
+   "gatesCommit": "757043dc",
+   "resultFile": "strategies/CHART_CHECKS_SPREAD_LOSS_V1_RESULT.md",
+   "question": "On TradePro's daily bars, does a credit spread placed on a day that passes a chart check lose less at expiry than one placed on a day that fails it?",
+   "prediction": "The owner's assistant, 47 names, 2022-2026: no chart check reduced losses (C1 +0.5, C2 +0.3, C3 +0.4, all three +1.2, call checks +1.6 points of width). High volatility lost 3.8 points less.",
+   "headline": "136 names, 2007-2026, 117,255 test dates: the three put chart checks together lost 6.09% of width against 7.12% (-1.0 point, range -1.9 to -0.3, both halves). High volatility lost 5.37% against 7.19% (-1.8). No single chart check and no call check passes. In 2022-2026 five of six figures agree with the assistant and no chart check helps",
+   "verdict": "2 of 6 PASS (three put checks together; high volatility) — NO CHANGE, TRADE LIST FROZEN TO 29 JAN",
+   "why": "The assistant's six-year result holds on TradePro's bars: nothing from the chart checks in 2022-2026. The 20-year result differs because of the earlier years. Loss only, no option prices, surviving names only: calm rising days usually pay less credit, so a point less loss is not yet a point more profit. Both passes are on the 29 Jan review list. The checks were not changed.",
+   "gates": [
+    {
+     "id": "C1",
+     "test": "rising swing lows: upper end of the 95% range below zero, and negative in both halves",
+     "result": "-0.55 (range -1.22 to +0.09); halves -0.77, -0.35",
+     "pass": false
+    },
+    {
+     "id": "C2",
+     "test": "close above the 50-day: same marks",
+     "result": "-0.85 (range -1.85 to +0.03); halves -1.57, -0.13",
+     "pass": false
+    },
+    {
+     "id": "C3",
+     "test": "5% or more below the 12-month high: same marks",
+     "result": "+0.27 (range -0.70 to +1.24); halves +0.76, -0.31",
+     "pass": false
+    },
+    {
+     "id": "C4",
+     "test": "C1, C2 and C3 together: same marks",
+     "result": "-1.03 (range -1.86 to -0.27); halves -1.19, -0.92",
+     "pass": true
+    },
+    {
+     "id": "C5",
+     "test": "call chart checks together: same marks",
+     "result": "+0.43 (range -0.85 to +1.76); halves -0.14, +0.95",
+     "pass": false
+    },
+    {
+     "id": "C6",
+     "test": "30-day volatility over 1.5 times its one-year median: same marks",
+     "result": "-1.82 (range -3.26 to -0.26); halves -1.63, -2.04",
+     "pass": true
+    }
+   ]
   }
  ]
 }
