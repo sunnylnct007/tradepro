@@ -3498,7 +3498,8 @@ assistant and did not reduce losses. **Nothing in the checks, the results or the
 - Acceptance, check 4 average loss for the 15 Jan expiry: the three named put pairs give 12.5%, 10.9% and
   18.8% against the spec's about 8%, 8% and 20%. The first two are higher. Known differences from the
   assistant's test: 136 names from January 2021 against 47 names from January 2022, and 18 weekday sessions
-  to expiry here (holidays are not removed by `sessions_between`) against 17. Not investigated further and
-  the check was not changed.
+  to expiry here (holidays are not removed by `sessions_between`) against 17. The check was not changed.
+  Owner, 23 Dec: TradePro's figures are correct and replace the spec's in acceptance test 2; the spec's came
+  from only 47 names, and the chart test in the spec used the same 47 names.
 - OWED before 29 Jan: repeat the chart-check test on TradePro's own bars (full universe, earlier years),
   pre-register it, and report any disagreement instead of changing the checks.

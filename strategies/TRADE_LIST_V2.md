@@ -92,6 +92,9 @@ Nov 2026, 17 sessions to expiry, spread width 5% of price, strike one normal mov
 
 Average loss by strike distance, in normal moves: 0.5 = 18.2%, 0.75 = 12.4%, 1.0 = 8.3%, 1.25 = 5.4%, 1.5 = 3.4%.
 
+The chart test above used the same 47 names, so its figures carry the same limit as the first draft's check 4
+figures.
+
 Limits: today's surviving names only, expiry only (no early exits), no option prices in the test, and the
 volatility result was found on this same data, so it is not yet a rule.
 
@@ -106,8 +109,10 @@ rows are not added to PAPER_SPREAD_BOOK_V1.
 ## Acceptance
 
 - One call to `trade_list()` returns every owner name with a result and a reason. None missing.
-- Check 4 gives roughly these average losses on the 22 Dec 2026 closes, for the 15 Jan 2027 expiry: one name's
-  490/460 puts about 8%, another's 290/270 puts about 8%, a third's 265/255 puts about 20%.
+- Check 4 gives these average losses on the 22 Dec 2026 closes, for the 15 Jan 2027 expiry: one name's
+  490/460 puts 12.5%, another's 290/270 puts 10.9%, a third's 265/255 puts 18.8%. These are TradePro's own
+  figures (136 scan names from January 2021). The owner confirmed them on 23 Dec 2026 in place of the first
+  draft's about 8%, 8% and 20%, which came from only 47 names.
 - No row is READY on a stored, delayed or one-sided quote.
 - No chart field changes a result or the order. Covered by a test.
 - If a source is down, the list still publishes and names the source.
