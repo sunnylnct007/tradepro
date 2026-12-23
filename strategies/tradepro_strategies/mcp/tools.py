@@ -554,6 +554,91 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
         return _err("spread_candidates", str(e)[:200])
 
 
+_TRADE_LIST_NO_KEYS = ("symbol", "side", "result", "reason", "failed_check", "list", "price_now", "swing_level", "earnings_date")
+
+
+def _trade_list_reply(art: dict, now, session_open: bool, symbols: set[str] | None = None, all_rows: bool = False) -> dict:
+    """The published trade list as one reply. A READY row is only as good as its quote: when the
+    list is over 3 hours old or the session is shut, READY is shown as CHECK and says so."""
+    from datetime import datetime, timedelta
+    from .. import trade_list as _t
+    age = now - datetime.fromisoformat(str(art["as_of_utc"]).replace("Z", "+00:00"))
+    fresh = art.get("mode") == "live" and session_open and age <= timedelta(hours=3)
+    rows, demoted = [], 0
+    for r in art.get("rows") or []:
+        if symbols and r.get("symbol") not in symbols:
+            continue
+        r = dict(r)
+        if r.get("result") == _t.READY and not fresh:
+            demoted += 1
+            r.update(result=_t.CHECK, reason=f"was READY at {str(art['as_of_utc'])[11:16]} UTC on {str(art['as_of_utc'])[:10]}; "
+                                             f"that quote is no longer current: needs a quote from the session")
+        if r["result"] == _t.NO:
+            if not (symbols or all_rows or r.get("list") == "your lists"):
+                continue
+            r = {k: r.get(k) for k in _TRADE_LIST_NO_KEYS}
+        rows.append(r)
+    rows = _t.sort_rows(rows)
+    mine = {r["symbol"] for r in rows if r.get("list") == "your lists"}
+    return {"label": art.get("label"), "note": art.get("note"), "mode": art.get("mode"), "session": art.get("session"),
+            "as_of_utc": art.get("as_of_utc"),
+            "freshness_note": (f"LIVE: built {str(art['as_of_utc'])[11:16]} UTC from quotes read in this session" if fresh
+                               else f"NOT LIVE (built {str(art['as_of_utc'])[:16]} UTC, {art.get('mode')}): nothing is READY"
+                                    + (f"; {demoted} row(s) that were READY are shown as CHECK" if demoted else "")),
+            "headline": art.get("headline"), "counts_when_built": art.get("counts"), "no_by_check": art.get("no_by_check"),
+            "pass_checks_1_to_5": art.get("pass_checks_1_to_5"), "names": art.get("names"),
+            "your_names_returned": len(mine), "sources": art.get("sources"), "record": art.get("record"),
+            "record_note": art.get("record_note"),
+            "rows_note": ("every row" if all_rows or symbols else
+                          "every row for the names on your lists, and every READY, CLOSE and CHECK row for the rest; "
+                          "all_rows=true adds the other names' NO rows"),
+            "rows": rows, "placed_orders": 0}
+
+
+def trade_list(symbols: str | None = None, all_rows: bool = False) -> dict:
+    """The one trade list for credit spreads (TRADE_LIST_V1): every name on the owner's
+    two lists, then the rest of the spread scan's names, then the stored IBKR screen
+    names, each with a put row and a call row carrying ONE result and ONE reason.
+    Six checks in order, the first failure names the row: 1 data, 2 earnings before
+    expiry, 3 trend (swing lows rising and close above the 50-day for puts; swing
+    highs falling, close below the 200-day, above the 20-day and near the 50-day for
+    calls), 4 not at a 12-month peak (puts), 5 short strike beyond the latest swing
+    level, 6 the existing price rule, unchanged. Results: READY (all six, on IBKR
+    quotes read in the current session), CLOSE (one small miss, with the exact price
+    or credit that would make it READY), CHECK (a quote or an earnings date is
+    missing, or it passes on last night's prices), NO (the failed check in one line).
+    Outside US hours nothing is READY. Rows carry price, swing level, strikes,
+    expiry, credit now and the minimum credit, max loss in GBP, take-profit (half
+    the credit), exit (a daily close through the swing level), earnings date, desk
+    verdict, sector, quote time and source. Built after the nightly scan and after
+    each live spread run (10:00 and 13:00 New York). `sources` names any source that
+    was down. `record` counts the READY / CLOSE / price-only rows stored for grading
+    at expiry. Fixed screening rules, not a proven edge: checks 3 to 5 are the
+    owner's chart rules and have not been tested. `symbols` = only those names.
+    Places nothing."""
+    from datetime import datetime, timezone
+    from .. import trade_list as _t
+    try:
+        out = _get(f"/api/today-setups/{_t.ARTIFACT_UNIVERSE}/latest")
+        art = (out or {}).get("artifact") if isinstance(out, dict) else None
+        if not isinstance(art, dict):
+            return _err("trade_list", "no trade list published yet: it is built after the nightly spread list and after each live run",
+                        detail=(out or {}).get("error") if isinstance(out, dict) else None)
+        now = datetime.now(timezone.utc)
+        try:
+            from ..cli.paper_spread_book import session_now
+            sess = session_now(now)
+            is_open = bool(sess.get("open")) and art.get("session") == sess.get("session")
+        except Exception:  # noqa: BLE001 — no calendar here: weekday hours only
+            from ..spread_candidates import us_session_open
+            is_open = us_session_open(now)
+        want = {x.strip().upper() for x in (symbols or "").split(",") if x.strip()} or None
+        return {"_source": f"live://today-setups/{_t.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
+                **_trade_list_reply(art, now, is_open, want, all_rows)}
+    except Exception as e:  # noqa: BLE001
+        return _err("trade_list", str(e)[:200])
+
+
 def put_repair() -> dict:
     """Repair scanner: for every live short put that is underwater, the call
     credit spreads at the put's expiry whose worst case is covered by the

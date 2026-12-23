@@ -44,6 +44,7 @@ import { OptionsDesk } from "../components/desk/OptionsDesk";
 import { DeskVerdictsCard } from "../components/desk/DeskVerdictsCard";
 import { MarketLightCard } from "../components/desk/MarketLightCard";
 import { SpreadCandidatesCard } from "../components/desk/SpreadCandidatesCard";
+import { TradeListCard } from "../components/desk/TradeListCard";
 import { StrangleDecisionsView } from "../components/desk/StrangleDecisionsView";
 import { OmsOrders } from "./OmsOrders";
 import { Universes } from "./Universes";
@@ -272,6 +273,9 @@ export function Desk() {
               mounted: it printed rotation BUYs beside the verdicts' BUYs and
               income-scan spreads beside the price-rule spreads, under a RED
               light that says "no new buys". */}
+          {/* The one table for spreads (owner, 23 Dec 2026): every name, one
+              result, one reason. The cards below are its sources. */}
+          <TradeListCard />
           <DeskVerdictsCard />
           <SpreadCandidatesCard />
           {/* The older every-strategy table (rotation picks, post-earnings

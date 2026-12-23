@@ -64,6 +64,8 @@ def _run(read=None, **kw):
     kw.setdefault("session_of", lambda now: OPEN)
     kw.setdefault("clock", lambda: NOW)
     kw.setdefault("sleep", lambda s: None)
+    kw.setdefault("first", [])
+    kw.setdefault("trade_list", lambda live: {"headline": "stub", "live": live})
     return L.run("http://x", "", NOW, read=read or _read(), scan=_scan, bars_loader=lambda s: _bars(), **kw)
 
 
@@ -165,3 +167,19 @@ def test_the_tool_returns_the_live_list_when_fresh_and_the_nightly_one_labelled_
     monkeypatch.setattr(t, "_live_spread_list", lambda now=None: (None, "the US session is not open"))
     out = t.spread_candidates()
     assert out["list"] == "nightly" and out["live_list"] == "not served: the US session is not open"
+
+
+def test_ready_and_close_names_are_read_first_and_the_trade_list_gets_only_unheld_live_quotes():
+    picked, _ = L.pick_names(["CALM"], {"candidates": [{"symbol": "CAND"}]}, {}, first=["RDY", "CAND"])
+    assert [p["symbol"] for p in picked] == ["RDY", "CAND", "CALM"] and picked[0]["why"] == "READY or CLOSE on the trade list"
+    art = _run()
+    live = art["trade_list"]["live"]
+    assert live["session"] == SESSION and set(live["rows"]) == {"AAA", "OLD"} and live["spots"]["AAA"] == 100.0
+    stored = [{"capture_date": "2026-12-04", "right": "P", "expiry": "2027-01-08", "strike": k, "bid": b, "ask": a}
+              for k, (b, a) in LEGS.items()]
+    assert _run(stored_of=lambda s: stored)["trade_list"]["live"]["rows"] == {}
+
+    def boom(live):
+        raise RuntimeError("down")
+    art = _run(trade_list=boom)
+    assert art["status"] == "live" and "trade list not rebuilt: RuntimeError: down" == art["trade_list_note"]

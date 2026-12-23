@@ -3425,3 +3425,31 @@ Labels and an ordering. The price rule is unchanged and no row is hidden. Applie
 - MCP `spread_candidates` returns `top` (rebuilt for the loss budget asked). The desk card shows a Top line.
 - First real numbers, 22 Dec closes: 25 candidates, top 5; left out for a daily downtrend 5, near the high 3,
   earnings before expiry 4, strike above the swing low 5.
+
+
+## 23 Dec 2026 — TRADE_LIST_V1: one trade list for spreads (spec registered and built)
+
+Owner: "TradePro is not doing its job if we don't have it in one place." Spec: `strategies/TRADE_LIST_V1.md`.
+No orders, no new price rule, no paper book changed.
+
+- `trade_list.py` + `cli/trade_list.py` (`tradepro-trade-list`). Artifact `today-setups/trade_list`; MCP tool
+  `trade_list(symbols, all_rows)`; desk card `TradeListCard` at the top of the Candidates view.
+- Every name (owner lists from `desk_verdict_lists`, then the scan's names, then settings `ibkr_screen_names`)
+  gets a put row and a call row: READY / CLOSE / CHECK / NO and one reason. Six checks in order; check 6 is
+  `spread_candidates.best_spreads` over only the strikes beyond the swing level, on the same 12-year bars.
+- READY needs IBKR quotes read in the current session, so only the live run can produce it. The live spread
+  run (10:00 and 13:00 New York) now reads READY / CLOSE / stored-pass names first, then rebuilds the trade
+  list with its quotes. Names it did not read are judged on stored quotes and cannot be READY. The MCP tool
+  and the card show a READY row as CHECK once the list is over 3 hours old or the session is shut.
+- Nightly: built as the first follow-up of the spread list, except on Lambda (that job is near its 900-second
+  limit). The Fargate catch-up at 20:20 New York builds it.
+- Record: settings `trade_list_record` holds READY, CLOSE, stored-pass and the scan's price-only rows by date,
+  graded hold-to-expiry once the expiry has settled. Not added to PAPER_SPREAD_BOOK_V1.
+- `sources` on the artifact names any source that was down; the list still publishes. Run log `trade-list`.
+- Measured on the 22 Dec closes (136 names, stored quotes): 14 put rows and 5 call rows have no failure in
+  checks 1 to 5 (the spec expected about 19 and 6 from 123 stocks). The count here treats an unknown
+  earnings date and a small trend miss as failures, and judges earnings against the expiries actually held.
+  NO by first failed check, puts: trend 83, peak 17, earnings 16, price 8, strike 4. Calls: trend 92, earnings 39, price 4.
+- Builder's readings: "minimum credit" is the largest of the price rule's three floors (1.5 times the average
+  loss, 10% of width, $1); a pair whose credit is enough but which the rule fails on another count is NO, not
+  CLOSE. `ibkr_screen_names` is empty today; the 13 screen names without price history are not harvested yet.

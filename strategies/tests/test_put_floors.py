@@ -117,11 +117,18 @@ def test_a_failing_follow_up_is_named_and_returns_1(monkeypatch, capsys):
     from tradepro_strategies.cli import core_candidates as core
     core_ran = []
     monkeypatch.setattr(core, "main", lambda argv: core_ran.append(argv) or 0)
+    from tradepro_strategies.cli import trade_list as tl
+    tl_ran = []
+    monkeypatch.setattr(tl, "main", lambda argv: tl_ran.append(argv) or 0)
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
     assert sc.follow_ups() == 1 and "FOLLOW-UP FAILED — put floors" in capsys.readouterr().out
     assert ran == [["--push"]]                                  # the other list still ran
     monkeypatch.setattr(cli, "main", lambda argv: 0)
     assert sc.follow_ups() == 0
     assert core_ran[-1] == ["--push", "--budget-seconds", "240"]   # last, and on a time budget
+    assert tl_ran == [["--push"], ["--push"]]                      # the trade list is built first, off Lambda
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "tradepro-jobs")
+    assert sc.follow_ups() == 0 and len(tl_ran) == 2               # Lambda is near its time limit: not built there
 
 
 def test_the_tool_is_registered_and_the_job_exists():

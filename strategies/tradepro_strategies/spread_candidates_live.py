@@ -50,13 +50,14 @@ class NoRow(Exception):
 # ── which names (pure) ────────────────────────────────────────────────────
 
 
-def pick_names(owner: list[str], nightly: dict | None, moves: dict[str, float | None], cap: int = MAX_NAMES
-               ) -> tuple[list[dict], list[dict]]:
+def pick_names(owner: list[str], nightly: dict | None, moves: dict[str, float | None], cap: int = MAX_NAMES,
+               first: list[str] | None = None) -> tuple[list[dict], list[dict]]:
     """Up to `cap` names in the spec's order → (picked, left out by the cap), each {symbol, why}.
 
     1. owner names that got no real answer overnight; 2. the other owner names that moved 3% or
     more since the last close; 3. last night's candidates; 4. near misses (credit at least 70% of
-    what the rule needed); 5. the remaining owner names."""
+    what the rule needed); 5. the remaining owner names. `first`: the trade list's READY and CLOSE
+    names, read before all of these (owner, 23 Dec 2026)."""
     nightly = nightly or {}
     cov = ((nightly.get("coverage") or {}).get("owner_names") or {})
     unanswered = [r["symbol"] for r in cov.get("not_priced") or []]
@@ -71,7 +72,8 @@ def pick_names(owner: list[str], nightly: dict | None, moves: dict[str, float | 
             near.append(r["symbol"])
     order: list[dict] = []
     seen: set[str] = set()
-    for group, why in ((unanswered, "no answer overnight"),
+    for group, why in ((first or [], "READY or CLOSE on the trade list"),
+                       (unanswered, "no answer overnight"),
                        (moved, None),
                        (cands, "on last night's list"),
                        (near, "near miss last night"),
@@ -239,7 +241,7 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         read: Callable | None = None, sleep: Callable = time.sleep, scan: Callable | None = None,
         session_of: Callable | None = None, nightly: dict | None = None, owner: list[str] | None = None,
         moves: dict | None = None, stored_of: Callable | None = None, bars_loader: Callable | None = None,
-        clock: Callable | None = None) -> dict[str, Any] | None:
+        clock: Callable | None = None, first: list[str] | None = None, trade_list: Callable | None = None) -> dict[str, Any] | None:
     """One live run → the artifact to publish; status "skipped" (publish nothing) when there is
     no run to make now (closed session, holiday, past the last slot). `force` runs past the last
     slot, never outside the session. Everything that reads is injectable."""
@@ -294,11 +296,18 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         bars_loader = lambda s: load_bars(s, "1d", lookback_days=365 * 12, fetched_by=ARTIFACT_UNIVERSE)  # noqa: E731
     if moves is None:
         moves = live_moves(owner, get, bars_loader)
-    picked, left = pick_names(owner, nightly, moves)
+    if first is None:
+        try:
+            from . import trade_list as T
+            first = T.priority_names((get(f"/api/today-setups/{T.ARTIFACT_UNIVERSE}/latest") or {}).get("artifact"))
+        except Exception:  # noqa: BLE001 — without it the order is the spread spec's own
+            first = []
+    picked, left = pick_names(owner, nightly, moves, first=first)
 
     # 3. Read and judge, with the nightly list's own code.
     spots: dict[str, float] = {}
     live_q: dict[str, dict] = {}
+    live_rows: dict[str, list] = {}
     times: dict[str, str] = {}
     earlier: dict[str, dict] = {}
     if stored_of is None:
@@ -312,6 +321,7 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         rows, spot = live_quotes(sym, session, read, sleep)
         spots[sym], times[sym] = spot, clock().isoformat(timespec="seconds")
         live_q[sym] = earlier_quotes(rows, None)
+        live_rows[sym] = rows
         return rows
 
     def bars_of(sym: str):
@@ -351,6 +361,16 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
                           "Only the names in names_read were read; left_out_by_the_limit names the rest.",
                           "A quote identical to an earlier session's capture, a one-sided leg or a prior-close price gives no row.",
                           *[x for x in art.get("how_to_read") or [] if not x.startswith("Quotes are the nightly capture")]]
+    # The one trade list, rebuilt with this run's quotes. Names dropped by a quote guard are not live.
+    try:
+        if trade_list is None:
+            from . import trade_list as T
+            trade_list = lambda live: T.build(base, token, live=live)  # noqa: E731
+        held = {r["symbol"] for r in (art.get("not_shown") or []) + (art.get("not_shown_calls") or []) if r.get("kind") == "held_quotes"}
+        art["trade_list"] = trade_list({"session": session, "rows": {s: v for s, v in live_rows.items() if s not in held},
+                                        "spots": spots, "times": times})
+    except Exception as exc:  # noqa: BLE001 — the live spread list still publishes
+        art["trade_list_note"] = f"trade list not rebuilt: {type(exc).__name__}: {str(exc)[:120]}"
     return art
 
 
