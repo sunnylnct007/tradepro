@@ -22,7 +22,7 @@
     <array>
         <string>/bin/bash</string>
         <string>-c</string>
-        <string>export PATH="/opt/homebrew/bin:/opt/anaconda3/bin:$HOME/.local/bin:/usr/local/bin:$PATH"; cd /Users/skumar/tradepro-deploy/strategies &amp;&amp; uv run python -m tradepro_strategies.cli.news_ibkr_gateway --if-requested --catch-up</string>
+        <string>export PATH="/opt/homebrew/bin:/opt/anaconda3/bin:$HOME/.local/bin:/usr/local/bin:$PATH"; cd /Users/skumar/tradepro-deploy/strategies &amp;&amp; uv run python -m tradepro_strategies.cli.news_ibkr_gateway --if-requested --catch-up --intraday</string>
     </array>
     <key>StartInterval</key><integer>120</integer>
     <key>RunAtLoad</key><false/>

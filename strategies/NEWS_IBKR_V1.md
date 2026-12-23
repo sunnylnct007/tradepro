@@ -159,3 +159,7 @@ text (step 4) is not built.
 ## Headline scores (23 Dec 2026): information only
 
 A local model on the Mac scores stored headlines after the read (`tradepro-news-score`). Insider filings are dropped and repeats folded first. Scores are stored apart from headlines and shown by the MCP read tools; no verdict rule and no order path reads them until they have been tested against later price moves. Step 5 of this spec (ignore IBKR's own sentiment) is unchanged.
+
+## Before the open and mid-session (23 Dec 2026)
+
+Gateway reads on weekdays at 12:30 and 13:25 UK (before the open) and at 16:15, 17:30 and 19:15 UK (mid-session, a short API pause the owner allowed; see docs/IBKR_SESSION_TOPOLOGY.md for the windows it refuses). Scoring runs every 30 minutes at :05 and :35 and also scores Finnhub's headlines, which carry the hours between Gateway reads. A headline both feeds carry is scored once.

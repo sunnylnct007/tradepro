@@ -2,9 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  com.tradepro.news-score — NEWS_IBKR_V1. On weekdays, after the Gateway
-  headline read, score the stored headlines with a local Ollama model and
-  store the scores. INFORMATION ONLY: no rule or order reads them.
+  com.tradepro.news-score — NEWS_IBKR_V1. Every 30 minutes (at :05 and :35),
+  score the stored IBKR headlines and Finnhub's later ones with a local Ollama
+  model and store the scores. Only headlines with no score yet are scored, so
+  a run with nothing new ends in seconds. INFORMATION ONLY: no rule or order reads them.
 
   The job starts its own Ollama on port 11435 and stops it; it does not use or
   leave one on the default port. NEEDS: ollama installed with gemma3:12b.
@@ -24,11 +25,8 @@
     </array>
     <key>StartCalendarInterval</key>
     <array>
-        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>45</integer></dict>
-        <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>45</integer></dict>
-        <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>45</integer></dict>
-        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>45</integer></dict>
-        <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>45</integer></dict>
+        <dict><key>Minute</key><integer>5</integer></dict>
+        <dict><key>Minute</key><integer>35</integer></dict>
     </array>
     <key>RunAtLoad</key><false/>
     <key>StandardOutPath</key><string>/Users/skumar/.tradepro/logs/news-score.log</string>

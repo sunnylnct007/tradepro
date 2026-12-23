@@ -317,7 +317,7 @@ def get_news_with_sentiment(symbol: str, limit: int = 8) -> dict:
             "error": s.error,
             "_source": f"live://news/{symbol}/items[{i}]",
         })
-        st = stored.get(d.get("id")) if s.sentiment is None else None
+        st = stored.get(d.get("id") or HS.feed_id(d.get("title"))) if s.sentiment is None else None
         if st:
             # The Mac's stored score: shown to a reader, used by no rule.
             d.update({"sentiment": st["sentiment"], "themes": st["themes"], "material": st["material"],
@@ -1288,11 +1288,11 @@ def request_ibkr_news_read(now_utc: "datetime | None" = None) -> dict:
     """Ask for a fresh Gateway headline read. This only leaves a request: the
     owner's Mac picks it up within about two minutes, takes the PAPER login
     from the API for a few minutes, reads the candidate lists and reports.
-    Refused here inside the US session window, when the paper lanes need that
-    login. Nothing is read from the live account and no order path is touched."""
-    from ..cli.news_ibkr_gateway import session_block
+    Mid-session it is allowed for a short read, but refused within 45 minutes
+    of the US open or close and around timed jobs that need the API. Nothing is read from the live account and no order path is touched."""
+    from ..cli.news_ibkr_gateway import read_block
     src = "live://ibkr/news-read"
-    why = session_block(now_utc or datetime.now(timezone.utc))
+    why = read_block(now_utc or datetime.now(timezone.utc), intraday=True)
     if why:
         return {"_source": src, "fetched_at": _now_iso(), "ok": False, "requested": False,
                 "error": f"read not requested: {why}. Ask again after the window; "
