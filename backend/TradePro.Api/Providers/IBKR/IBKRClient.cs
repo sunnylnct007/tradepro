@@ -1158,7 +1158,23 @@ public sealed class IBKRClient
     // returned on every skipped call, never an empty list.
     private static readonly TimeSpan NewsDownFor = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan NewsCacheFor = TimeSpan.FromMinutes(3);
-    private static readonly ConcurrentDictionary<string, (DateTime UntilUtc, string Reason, int Status)> _newsDown = new();
+    private static readonly ConcurrentDictionary<string, (DateTime UntilUtc, string Reason, int Status, int Failures)> _newsDown = new();
+
+    /// <summary>How long the per-name news route is left alone after a failed
+    /// read. Until 23 Dec 2026 only a 5xx or no reply set the hold, so while
+    /// IBKR answered 429 ("too many requests") every name was still sent: the
+    /// scoring job alone asks for ~60 names every half hour, each one adding
+    /// to the limit the option reads share. Now a 429 holds too, and for
+    /// longer; and a route that keeps failing is asked less and less often
+    /// (the hold doubles, to two hours at most), because this route has not
+    /// answered on the paper session since 19 Dec. fresh=true still asks.</summary>
+    public static TimeSpan NewsHold(int failuresInARow, int status)
+    {
+        var first = status == 429 ? NewsDownFor * 2 : NewsDownFor;
+        var hold = first * Math.Pow(2, Math.Clamp(failuresInARow - 1, 0, 6));
+        return hold > NewsDownMax ? NewsDownMax : hold;
+    }
+    private static readonly TimeSpan NewsDownMax = TimeSpan.FromHours(2);
     private static readonly ConcurrentDictionary<long, (DateTime AtUtc, IBKRNewsRead Read)> _newsCache = new();
 
     private static string? NewsSkip(string route, out int status)
@@ -1216,9 +1232,10 @@ public sealed class IBKRClient
             _newsCache[conid] = (DateTime.UtcNow, read);
             if (_newsCache.Count > 2000) _newsCache.Clear();
         }
-        else if (status is 0 or >= 500)
+        else if (status is 0 or 429 or >= 500)
         {
-            _newsDown["name"] = (DateTime.UtcNow + NewsDownFor, read.Reason ?? "failed", status);
+            var failures = (_newsDown.TryGetValue("name", out var was) ? was.Failures : 0) + 1;
+            _newsDown["name"] = (DateTime.UtcNow + NewsHold(failures, status), read.Reason ?? "failed", status, failures);
             _log.LogWarning("IBKR per-name news failed for conid {Conid}: {Reason}", conid, read.Reason);
         }
         return read with { Items = read.Items.Take(limit).ToList() };
