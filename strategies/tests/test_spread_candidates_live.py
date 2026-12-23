@@ -193,3 +193,37 @@ def test_names_the_owner_asked_for_are_read_before_every_other_group():
     assert [p["symbol"] for p in picked] == ["ASK1", "ASK2", "RDY", "DARK"]      # his order, then the usual order
     assert picked[0]["why"] == "asked for first" and picked[2]["why"] == "READY or CLOSE on the trade list"
     assert [p["symbol"] for p in left] == ["CAND", "OWN"]                        # the cap still lists the rest
+
+
+def test_a_rate_limited_reply_waits_once_and_a_second_one_names_the_reason():
+    """23 Dec 2026: after six names IBKR said 'Too Many Requests' and 36 of 45 names were not read."""
+    limited = {"error": "secdef/search failed for AAA: <html><title>Too Many Requests</title>", "legs": []}
+    calls, naps = [], []
+
+    def once(sym, right, dte):
+        calls.append((right, dte))
+        return limited if len(calls) == 1 else _reply(right=right)
+    rows, spot = L.live_quotes("AAA", SESSION, once, naps.append)
+    assert naps == [L.RATE_WAIT_S] and rows and spot == 100.0            # waited once, then read every leg
+    naps.clear()
+    with pytest.raises(L.NoRow) as e:
+        L.live_quotes("AAA", SESSION, lambda s, r, d: limited, naps.append)
+    assert e.value.kind == "rate_limited" and naps == [L.RATE_WAIT_S]    # no third ask
+    assert L.WORKERS == 1
+
+
+def test_a_cold_reply_is_asked_again_even_when_it_carries_error_text():
+    """Every chain reply names the strikes that are not listed, so error text is the usual case."""
+    cold = {"spot": 100.0, "spotSource": "last", "error": "secdef/info failed for strike 140 right C: No Contracts retrieved",
+            "legs": [{"strike": 108, "bid": None, "ask": None, "maturityDate": "20270108", "right": "C"}]}
+    seen, naps = {}, []
+
+    def read(sym, right, dte):
+        seen[(right, dte)] = seen.get((right, dte), 0) + 1
+        if right == "C" and seen[(right, dte)] == 1:
+            return cold
+        return dict(_reply(legs={108: (0.9, 1.0), 110: (0.4, 0.5)} if right == "C" else LEGS, right=right), error=cold["error"])
+    rows, _ = L.live_quotes("AAA", SESSION, read, naps.append)
+    calls = [r for r in rows if r["right"] == "C"]
+    assert all(seen[k] == 2 for k in seen if k[0] == "C") and naps == [L.COLD_RETRY_S] * 2
+    assert calls and all(r["bid"] and r["ask"] for r in calls)

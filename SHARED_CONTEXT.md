@@ -3555,3 +3555,16 @@ neutral (theme `price move`, no model call); re-wordings of one story within 18 
 mirrored in `NameHeadlines.tsx`); scoring reaches back 45 days (was 7). Scores stay information only. Four names
 the owner asked for were added to the stored candidate list (settings `desk_verdict_lists`). See
 strategies/NEWS_IBKR_V1.md, last section.
+
+## 23 Dec 2026 — first live spread run (15:00 UTC): worked, with two plumbing faults, both fixed
+
+- Run: status live, 837 s, published 15:15 UTC with the trade list (0 READY, 8 CLOSE, 33 CHECK, 231 NO). The six
+  names in settings `spread_live_read_first` were read first (15:04 to 15:06 UTC).
+- FAULT 1: after those names IBKR answered "Too Many Requests" (secdef/search) for about eight minutes: 36 of 45
+  names "no_live_chain". Three workers at once was too fast. Now one worker; a rate-limited reply waits
+  10 minutes once and asks again; a second one is `rate_limited`, named as such.
+- FAULT 2: every call row read "no call quoted on both sides". The second ask for a cold reply was skipped when
+  the reply carried any error text, and replies always name unlisted strikes. Now asked again regardless.
+- With one worker, 45 names may not fit the 25-minute limit. Names not read are listed, as before.
+- Before the open the paper feed was dark (14:42 to 14:58 UTC, authenticated, established false). One pause and
+  resume of the paper session brought prices back at 14:59:58 UTC.
