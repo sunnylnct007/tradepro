@@ -458,7 +458,11 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
     expiries the capture stored are searched (`expiries_searched`). No `symbols`: the
     last published list. `symbols` (comma list, ≤ 8): run now for those names.
     Quotes are the stored capture, not live — re-check a row with spread_check
-    in the session. A screen of a rule, not a tested strategy. Places nothing."""
+    in the session. `coverage.owner_names` says how many of the owner's own
+    names (a stored copy of his lists) the scan priced and names every one it
+    did not, with the reason: read it first. A row from under 3 years of bars
+    carries a `short history` warning. A screen of a rule, not a tested
+    strategy. Places nothing."""
     from .. import spread_candidates as _c
     try:
         if symbols and symbols.strip():

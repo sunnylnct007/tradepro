@@ -3342,3 +3342,22 @@ and those names were blocked for the 29 Jan 2027 expiry.
   stored daily reading. The store changes only the arm, the rank fields, the signal flag and
   `ranked_late_utc`, only on a row that is UNRANKED, has no exit and was not ranked late before. Quotes,
   strikes and credits are never touched.
+
+
+## 23 Dec 2026 — Spread list coverage, Fix A (SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN.md registered)
+
+Owner's spec of 22 Dec, committed without his names (they live in settings). Build order from the owner:
+A, C, B, D, E. This entry is Fix A only.
+
+- `coverage.owner_names` on the nightly list: how many of the names in settings `owner_watchlist_symbols`
+  the scan priced, and every one it did not with the reason (`not_scanned`, `no_expiry`, `quotes_too_wide`,
+  `no_chain`, ...). Priced means the price rule ran on the put side: a pass or "no spread passes". Shown at
+  the top of the desk card and returned by the MCP tool `spread_candidates`.
+- A row built from under 3 years of daily bars (756 sessions) carries a `short history` warning.
+- Paper spread book: settings `paper_spread_book` keys `added_later` (names) and `added_later_until`
+  (2027-01-29). Those names are skipped with reason `added_later` until that date, so widening the scan
+  list does not widen PAPER_SPREAD_BOOK_V1 unasked.
+- Settings are written only AFTER this is deployed: `owner_watchlist_symbols` (58 names, copied from the
+  two lists already held in `desk_verdict_lists`), 15 names appended to `option_capture_extra_symbols`, and
+  the same 15 in `paper_spread_book.added_later`.
+- Bars: all 15 new names already hold daily bars to 22 Dec; two hold under two years.

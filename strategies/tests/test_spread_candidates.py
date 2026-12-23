@@ -319,3 +319,38 @@ def test_a_failure_that_is_not_the_session_asks_for_no_retry(monkeypatch):
     gone = ([], {"P": "IBKR returned no chain: no strikes for AAA JAN27"})
     out, calls = _recheck_with(monkeypatch, gone)
     assert len(calls) == 1 and out["verdict"] == "NOT CHECKED" and len(out["why"]) == 1 and "retry_after_s" not in out
+
+
+# ── SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN, Fix A (22 Dec 2026) ───────────
+
+
+def test_every_owner_name_is_priced_or_listed_with_its_reason():
+    from tradepro_strategies import spread_candidates as C
+    results = [{"symbol": "AAA", "side": "P", "candidate": {"x": 1}},
+               {"symbol": "BBB", "side": "P", "kind": "none_pass", "not_shown": "no spread passes the price rule"},
+               {"symbol": "CCC", "side": "P", "kind": "no_expiry", "not_shown": "no captured expiry 14–60 days out"},
+               {"symbol": "DDD", "side": "P", "kind": "quotes_too_wide", "not_shown": "every strike pair was set aside"},
+               {"symbol": "CCC", "side": "C", "candidate": {"x": 1}}]
+    cov = C.owner_coverage(["AAA", "BBB", "CCC", "DDD", "EEE"], ["AAA", "BBB", "CCC", "DDD"], results)
+    assert (cov["names"], cov["priced"]) == (5, 2)
+    assert [(r["symbol"], r["kind"]) for r in cov["not_priced"]] == [("CCC", "no_expiry"), ("DDD", "quotes_too_wide"), ("EEE", "not_scanned")]
+    assert cov["not_priced_by_reason"] == {"no_expiry": 1, "quotes_too_wide": 1, "not_scanned": 1}
+    assert all(r["reason"] for r in cov["not_priced"])
+
+
+def test_the_owner_list_is_read_from_a_list_a_dict_or_text():
+    from tradepro_strategies import spread_candidates as C
+    assert C.parse_owner_names(["aaa", " BBB ", "AAA"]) == ["AAA", "BBB"]
+    assert C.parse_owner_names({"symbols": ["x"]}) == ["X"] and C.parse_owner_names("a, b c") == ["A", "B", "C"]
+    assert C.parse_owner_names('["q","r"]') == ["Q", "R"] and C.parse_owner_names(None) == []
+
+
+def test_a_row_from_a_short_record_says_so_as_a_warning():
+    from tradepro_strategies import spread_candidates as C
+    import numpy as np
+    row = {"side": "P", "expiry": "2027-01-15", "quote_source": "IBKR", "credit_share_of_width": 0.3,
+           "short_open_interest": 500, "short_history": "short history: daily bars start 2025-06-02 (393 sessions, under 3 years), so the historical loss comes from a short record"}
+    kw = dict(c=np.linspace(90, 100, 260), similar={}, multiple=1.5, held=False, next_earnings=None,
+              earnings_basis=None, bars_as_of="2026-12-22", capture_date="2026-12-22")
+    assert any(w.startswith("short history") for w in C.warnings_for(row, **kw))
+    assert not any(w.startswith("short history") for w in C.warnings_for({k: v for k, v in row.items() if k != "short_history"}, **kw))
