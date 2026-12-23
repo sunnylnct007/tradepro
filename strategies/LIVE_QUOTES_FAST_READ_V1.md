@@ -1,0 +1,197 @@
+# LIVE_QUOTES_FAST_READ_V1: read the owner's names live in minutes
+
+Date: 23 Dec 2026. From the owner's assistant, for the TradePro agent.
+
+Amends Fix C (section 5) of SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN.md. It feeds TRADE_LIST_V2.
+
+This changes how prices are read, not how trades are judged. The four checks, the price rule, similar
+movers, the results and the order stay frozen until the 29 Jan 2027 review. No orders, live or paper.
+
+The repo is public. The owner's names stay in settings, not in this file, code or tests.
+
+## 1. The problem
+
+The first live run, on 23 Dec, took 837 seconds and read 9 names. 36 of its 45 names failed with
+"Too Many Requests".
+
+From the code on main (6e25d43):
+
+- `live_quotes` makes 4 chain reads for each name: puts and calls at two expiries, up to 40 strikes each.
+- `ChainEndpoints` resolves each strike with its own secdef/info call. That is up to about 160 lookups for
+  a name before any option price is read.
+- `ReleaseLinesAsync` then sends one unsubscribe for each contract.
+- Resolved contracts are held only in `_optContractCache`, in memory. Every deploy or restart empties it.
+
+#715 stops the hammering by using one worker and a 10-minute wait. It does not cut the number of requests,
+and its own note says 45 names may not fit in 25 minutes.
+
+The 13:00 New York run had not published by 13:33.
+
+## 2. The change
+
+Do the slow, unchanging work overnight. In the session, ask only for prices, in batches.
+
+| When | Work | IBKR calls |
+|---|---|---|
+| Overnight | Find and store contract IDs, then run the history checks | Many, slowly paced |
+| In session | Price the few contracts that matter | Few, in batches |
+
+## 3. Part A: store the contract IDs
+
+- Add a table, for example `option_contract`: symbol, expiry, strike, right, conid, trading class,
+  multiplier, underlying conid, resolved_at, last_seen_at. Key: symbol, expiry, strike, right, trading class.
+- Fill it from the nightly capture. The chain reply already carries ConId on each leg, and the capture drops it.
+- Make `_optContractCache` read through this table, so a restart costs nothing.
+- After the nightly capture, resolve what is still missing for every owner name, both sides, for the
+  expiries the trade list can use. This includes names whose chain came from Yahoo and names with no chain
+  stored. Run it slowly and let it resume where it stopped.
+- Re-resolve a contract after a split or symbol change, or if IBKR rejects its ID.
+
+Do not change order placement. It should go on resolving contracts afresh, as it does now.
+
+## 4. Part B: the fast live run
+
+Replace the full chain reads in the live run with these steps:
+
+1. Share prices. Read all owner names, then the other READY and CLOSE names, in batched snapshots.
+2. Choose what to price. Using the live share price and last night's stored implied volatility, estimate
+   the credit on the stored strikes. Keep the best 2 pairs for each name and side that could pass or come
+   close. This estimate only decides what to read. It is never shown as a price and never sets a result.
+3. Option prices. Read only those legs, using stored IDs, in the existing batches of 50. Keep the existing
+   repeat reads for a cold first answer.
+4. Judge with the existing trade_list code, unchanged.
+5. Publish as each group finishes, so a late failure does not lose the names already read.
+
+Limits:
+
+- No contract lookups during the session. A missing ID gives CHECK, "contract ID missing", and goes on
+  tonight's list to resolve.
+- One shared request limiter for the whole IBKR session, not one for each job. Start at 5 requests a second
+  and make it a setting. Count unsubscribes too. `IBKRMarketDataLines` limits open lines and says itself
+  that it is not a rate limiter.
+- After a "Too Many Requests" reply, stop, wait and continue with the names that are left. Do not start again.
+- Keep the line leases and the unsubscribe on the way out.
+
+Rough size, to be checked: 62 names x 2 sides x 2 pairs x 2 legs is about 500 contracts. That is 10 batches
+with repeats, plus about 500 unsubscribes. At 5 requests a second it is about 2 minutes, plus waits for
+cold quotes.
+
+## 5. Part C: a shortlist the assistant can price on its own
+
+This is the backup when TradePro's prices are dark. The owner's assistant can price up to 50 contracts in
+one call on the live account, but only if it already has the contract IDs.
+
+Add `trade_list(shortlist=true)`. It returns at most 15 pairs, best first, in under 10 KB, and works even
+when the live run has failed. Each pair has:
+
+- symbol, side, expiry, short and long strikes
+- short and long contract IDs, and the underlying's
+- result and reason, last credit, quote time and source
+- earnings date, max loss, take-profit
+- the minimum credit at five share prices: the reference price, and 1% and 2% either side. Use the existing
+  checks 3 and 4, and take the higher of the two
+
+The five prices matter because the credit needed changes as the share moves. On 23 Dec one name's need went
+from $2.98 to about $2.75 on a move of roughly 0.4%.
+
+Rank by credit divided by minimum credit. A pair with an earnings date on or before expiry is never included.
+
+## 6. Part D: say clearly whether the prices are live
+
+Add one status to the top of the list, the MCP reply and the Candidates page:
+
+| Status | Meaning |
+|---|---|
+| LIVE | At least 90% of owner names priced this session |
+| PARTIAL | 50% to 89%. Show the count |
+| NOT LIVE | Under 50%, or no run. Give the reason |
+
+- Headline example: "LIVE: 60 of 62 of your names priced at 15:04 UK. 1 READY, 6 CLOSE."
+- Every scheduled run publishes something within 20 minutes of its start, including a failure and its reason.
+- Delayed or Yahoo quotes never count as live and never give READY.
+- "0 READY" must always sit beside the number of names priced.
+
+## 7. Bugs to fix with it
+
+1. Find out why the 13:00 New York run on 23 Dec did not publish by 13:33, and record the cause.
+2. Eight owner names have no option chain stored, and one chain dates from 18 Dec. The trade list's CHECK
+   rows name them.
+3. Funds with no earnings report show "earnings date not known". Mark them exempt.
+4. One share class has no earnings date while its sister class has one. Use the sister's date.
+
+## 8. Not in scope
+
+- Any change to checks, thresholds, ranking rules or paper books. Ideas go on the 29 Jan review list.
+- Live chains for all 136 names, or a price feed that runs all day.
+- A second IBKR login or a paid data feed. Consider one only if this fails its test in section 9.
+
+## 9. Done when
+
+1. Two live runs in a row, on two trading days, each price at least 90% of owner names within 5 minutes.
+2. Both runs make zero secdef calls and get zero "Too Many Requests" replies. Log both counts, plus total
+   requests and seconds, on every run.
+3. An API restart just before a run changes neither result.
+4. Calls are priced as well as puts on names that have both.
+5. With IBKR switched off in a test, the list says NOT LIVE within 20 minutes and the shortlist still
+   returns contract IDs and minimum credits.
+6. For 5 names, the assistant compares the legs with the live account within a minute of the read. The mid
+   credit differs by no more than $0.10 or 5%, whichever is larger.
+7. On the same quotes, the trade list gives the same results before and after this change. Covered by a test.
+
+If test 1 fails after Parts A and B, report the measured numbers before building anything else.
+
+## 10. Build order
+
+1. Part A, and check the table is filled after one night.
+2. Part C. It needs only Part A and gives the backup straight away.
+3. Part B, then Part D.
+4. The bugs in section 7. Do the first one at any time.
+
+---
+
+# Build record
+
+## 23 Dec 2026: Part A built; Parts C, B and D not started
+
+Built (one step, as the build order says; the next step waits for the table to be seen filled after one night):
+
+- Migration 089: `option_contract` (key: symbol, expiry, strike, right, trading class) and
+  `option_contract_unlisted` (strikes IBKR answered "not listed" for, by month), so those are not asked
+  again in the session either.
+- `OptionContractStore`. The chain route (`GET /api/ibkr/chain/{symbol}`) reads it before each secdef/info
+  and writes every answer back. A stored answer is used for 4 days (`OptionContracts:MaxAgeDays`), which
+  covers a weekend plus one failed night. `fresh=true` asks IBKR for every strike; `resolveOnly=true`
+  returns contract IDs without asking for any option price; `maxAgeHours` narrows the age. The reply now
+  carries `contractsFromStore` and `secdefCalls`.
+- The nightly capture asks afresh (`TRADEPRO_CHAIN_FRESH`, set by the capture itself), so the table is
+  confirmed by IBKR every night. A contract IBKR no longer lists stops being confirmed and ages out in 4
+  days; a changed ID replaces the old one the night it changes.
+- After the capture (cloud image only), `confirm_contract_ids` makes the live run's own four chain requests
+  for every owner name, IDs only. What was confirmed that night costs IBKR nothing; the rest is resolved.
+  One second between requests, a 40-minute budget, one 10-minute wait on "too many requests" and a stop on
+  the second. The catch-up run later the same evening continues it. Run-log kind `contract_ids`.
+- Read routes `GET /api/options/contracts` and `/api/options/contracts/{symbol}`; MCP tool `option_contracts`.
+- Order placement is untouched: `ResolveOptionConidAsync` does not read the store.
+
+Not built in Part A, said plainly:
+
+- "If IBKR rejects its ID": nothing detects a rejected ID in a price reply yet. The nightly confirmation and
+  the 4-day limit are the only repair. Part B reads prices by stored ID and is where a rejection is seen.
+- Each chain read still makes its own calls for the months list, the strikes list and the share price.
+  Part B removes those from the session.
+
+## Section 7, bug 1: why the 13:00 New York run on 23 Dec had not published by 13:33
+
+Recorded from the run log and the published board:
+
+- 17:57 and 18:00 UTC: the IBKR health probe read "auth valid but snapshot dark" (SPY served no price,
+  lines 0 of 80). At 18:12 the quote was still dark; at 18:15 the probe was clean. Nothing of ours restored it.
+- The run waits for a dark feed in five-minute steps (up to 30 minutes) before reading any name. Its first
+  name was read at 18:24:16 UTC.
+- It then read one name at a time (#715) until its 25-minute reading limit, and published at 18:48:48 UTC:
+  run time 2,881 seconds, 39 names read, 6 not read ("the run's 25-minute limit was reached first"), no
+  "Too Many Requests".
+- So: a dark feed at the start (24 minutes) plus a full 25-minute read. The run publishes nothing while it
+  waits, which is why the board still showed 15:15 UTC at 18:33. Part D's "publish something within 20
+  minutes" closes that.
+- Not found: why the paper feed was dark at 18:00 UTC. It was also dark before the 15:00 UTC run.

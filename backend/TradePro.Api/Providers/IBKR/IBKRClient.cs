@@ -1655,7 +1655,7 @@ public sealed class IBKRClient
 
     public async Task<IBKROptionContractsResult> GetOptionContractsAsync(
         long underlyingConId, string month, decimal strike, string right,
-        CancellationToken ct = default, string? tradingClass = null)
+        CancellationToken ct = default, string? tradingClass = null, bool fresh = false)
     {
         if (!_options.IsEnabled)
             return new IBKROptionContractsResult(Array.Empty<IBKROptionContract>(), "IBKR disabled", 0);
@@ -1663,7 +1663,9 @@ public sealed class IBKRClient
         // and sharing a key would serve one class's contract for the other.
         var contractKey = FormattableString.Invariant(
             $"{underlyingConId}|{month}|{strike}|{right}|{tradingClass ?? "-"}");
-        if (_optContractCache.TryGetValue(contractKey, out var cachedContracts))
+        // `fresh` asks IBKR even when an answer is held: the nightly capture
+        // uses it so a changed contract ID is found the same night.
+        if (!fresh && _optContractCache.TryGetValue(contractKey, out var cachedContracts))
             return cachedContracts;
         try
         {

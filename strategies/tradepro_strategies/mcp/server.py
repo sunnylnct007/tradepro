@@ -583,6 +583,16 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_shadow_books())
 
     @mcp.tool()
+    @instrumented("option_contracts")
+    def option_contracts(symbol: str = "") -> str:
+        """Stored IBKR option contract IDs: which names hold resolved contracts for
+        expiries 14 to 60 days out, on which sides, and when IBKR last confirmed them.
+        No symbol: one row per name and side, plus the owner's names that are missing
+        a side. With a symbol: every stored contract with its conid. Identifiers only,
+        no prices. Read only."""
+        return _json(t.option_contracts(symbol or None))
+
+    @mcp.tool()
     @instrumented("trade_list")
     def trade_list(symbols: str = "", all_rows: bool = False) -> str:
         """THE one list for credit spreads: every name on the owner's lists (then the scan's

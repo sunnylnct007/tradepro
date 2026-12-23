@@ -3568,3 +3568,17 @@ strategies/NEWS_IBKR_V1.md, last section.
 - With one worker, 45 names may not fit the 25-minute limit. Names not read are listed, as before.
 - Before the open the paper feed was dark (14:42 to 14:58 UTC, authenticated, established false). One pause and
   resume of the paper session brought prices back at 14:59:58 UTC.
+
+## 23 Dec 2026 — LIVE_QUOTES_FAST_READ_V1 registered; Part A (stored contract IDs) built
+
+Spec: strategies/LIVE_QUOTES_FAST_READ_V1.md (build record at its end). How prices are read, not how trades
+are judged: the trade list checks stay frozen until 29 Jan 2027.
+
+- 18:00 UTC live run: published 18:48 UTC (2,881 s). Feed dark at the start (first read 18:24), then a full
+  25-minute read with one worker: 39 names read, 6 not read, no "Too Many Requests", calls judged. 2 READY.
+- Part A: migration 089 `option_contract` + `option_contract_unlisted`; the chain route reads stored IDs
+  first and writes every answer back (4-day limit); the nightly capture asks afresh (`fresh=true`); after
+  it, `confirm_contract_ids` resolves every owner name, both sides, at the live run's two expiries (cloud
+  only, run-log kind `contract_ids`). Routes `/api/options/contracts[/{symbol}]`, MCP `option_contracts`.
+  Order placement does not read the store.
+- NEXT, only after the table is seen filled after one night: Part C (shortlist), then B, then D. Not started.

@@ -161,6 +161,12 @@ def _fetch_chain_g3_once(
 
     try:
         _params = {"month": chosen_month, "right": right, "maxStrikes": max_strikes}
+        # The nightly capture asks IBKR for every contract afresh, so the stored
+        # contract IDs (option_contract) are confirmed each night. Every other
+        # caller reads the stored IDs first.
+        import os as _os_fresh
+        if _os_fresh.environ.get("TRADEPRO_CHAIN_FRESH", "").strip().lower() in ("1", "true", "yes"):
+            _params["fresh"] = "true"
         if min_pct is not None and max_pct is not None:
             _params["minPct"], _params["maxPct"] = min_pct, max_pct
         if expiry:

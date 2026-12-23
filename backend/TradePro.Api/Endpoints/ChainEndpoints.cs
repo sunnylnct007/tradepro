@@ -48,7 +48,8 @@ public static class ChainEndpoints
         // a wheel candidate never needs the full chain, just near-the-money.
         group.MapGet("/{symbol}", async (
             string symbol, string? month, string? right, int? maxStrikes, string? expiry,
-            int? targetDte, decimal? minPct, decimal? maxPct, IBKRClient ibkr, CancellationToken ct) =>
+            int? targetDte, decimal? minPct, decimal? maxPct, bool? fresh, bool? resolveOnly, int? maxAgeHours,
+            IBKRClient ibkr, OptionContractStore store, CancellationToken ct) =>
         {
             var sym = symbol.Trim().ToUpperInvariant();
             // Optional exact-expiry filter (yyyyMMdd or yyyy-MM-dd) — the weekly
@@ -221,9 +222,31 @@ public static class ChainEndpoints
             // running, so strikes that really are unlisted stay cheap.
             IReadOnlyList<string>? classes = null;
             var classRetryMisses = 0;
+            // STORED CONTRACT IDS FIRST (LIVE_QUOTES_FAST_READ_V1 Part A). Each
+            // strike below cost one secdef/info, up to 160 for a name across its
+            // four chain reads, and the answers lived only in memory. They are
+            // now read from option_contract and written back to it. `fresh=true`
+            // (the nightly capture) asks IBKR for every strike and so confirms
+            // the table each night.
+            var held = fresh == true ? OptionContractStore.Month.Empty : await store.LoadAsync(sym, chosenMonth, ct, maxAgeHours);
+            var fromStore = 0;
+            var secdefCalls = 0;
             foreach (var (strike, r) in wanted)
             {
-                var cr = await ibkr.GetOptionContractsAsync(underlyingConId, chosenMonth, strike, r, ct);
+                if (held.Find(strike, r) is { } stored)
+                {
+                    fromStore++;
+                    if (stored.Error is not null)
+                        contractErrors.Add(stored.Error);
+                    foreach (var c0 in stored.Contracts)
+                    {
+                        if (c0.MaturityDate is not null) availableExpiries.Add(c0.MaturityDate);
+                        candidates.Add((c0, r));
+                    }
+                    continue;
+                }
+                secdefCalls++;
+                var cr = await ibkr.GetOptionContractsAsync(underlyingConId, chosenMonth, strike, r, ct, fresh: fresh == true);
                 if (cr.Contracts.Count == 0 && ChainStrikeSelect.IsUnlisted(cr.Error)
                     && classRetryMisses < ChainStrikeSelect.ClassRetryGiveUpAfter)
                 {
@@ -231,8 +254,9 @@ public static class ChainEndpoints
                     var found = false;
                     foreach (var cls in classes)
                     {
+                        secdefCalls++;
                         var byClass = await ibkr.GetOptionContractsAsync(
-                            underlyingConId, chosenMonth, strike, r, ct, tradingClass: cls);
+                            underlyingConId, chosenMonth, strike, r, ct, tradingClass: cls, fresh: fresh == true);
                         if (byClass.Contracts.Count == 0) continue;
                         cr = byClass;
                         found = true;
@@ -240,6 +264,10 @@ public static class ChainEndpoints
                     }
                     classRetryMisses = found ? 0 : classRetryMisses + 1;
                 }
+                if (cr.Contracts.Count > 0)
+                    await store.SaveAsync(sym, underlyingConId, chosenMonth, strike, r, cr.Contracts, ct);
+                else if (ChainStrikeSelect.IsUnlisted(cr.Error))
+                    await store.SaveUnlistedAsync(sym, chosenMonth, strike, r, cr.Error!, ct);
                 if (cr.Error is not null)
                     contractErrors.Add(cr.Error);
                 foreach (var c0 in cr.Contracts)
@@ -298,7 +326,23 @@ public static class ChainEndpoints
             if (contracts.Count == 0)
                 return Results.Ok(new ChainResponse(
                     sym, underlyingConId, chosenMonth, spot, Array.Empty<ChainLeg>(),
-                    contractsError ?? $"no contracts resolved for {sym} {chosenMonth}"));
+                    contractsError ?? $"no contracts resolved for {sym} {chosenMonth}",
+                    ContractsFromStore: fromStore, SecdefCalls: secdefCalls));
+            if (fromStore > 0)
+                await store.TouchAsync(contracts.Select(c => c.ConId).ToArray(), ct);
+
+            // Contract IDs only: the nightly resolve pass fills the store for
+            // names whose prices came from elsewhere. No option price is asked
+            // for, so no market-data line is taken.
+            if (resolveOnly == true)
+                return Results.Ok(new ChainResponse(
+                    sym, underlyingConId, chosenMonth, spot,
+                    contracts.Select(c => new ChainLeg(
+                            c.ConId, c.Strike, contractRight.GetValueOrDefault(c.ConId, "?"),
+                            null, null, null, null, null, null, null, null, null, null, c.MaturityDate))
+                        .OrderBy(l => l.Right).ThenBy(l => l.Strike).ToList(),
+                    contractsError, availableExpiries.Count > 0 ? availableExpiries.ToList() : null, spotSource,
+                    ContractsFromStore: fromStore, SecdefCalls: secdefCalls));
 
             // Same warm-up quirk as the spot snapshot above, live-verified 2 Aug
             // 2026 on a month never requested before (SEP26): every leg came back
@@ -353,7 +397,8 @@ public static class ChainEndpoints
                     + "every leg returned null bid/ask/delta (market closed or IBKR quote cache cold); "
                     + "strikes are real but this is NOT a tradeable chain";
             return Results.Ok(new ChainResponse(sym, underlyingConId, chosenMonth, spot, legs, error,
-                availableExpiries.Count > 0 ? availableExpiries.ToList() : null, spotSource));
+                availableExpiries.Count > 0 ? availableExpiries.ToList() : null, spotSource,
+                ContractsFromStore: fromStore, SecdefCalls: secdefCalls));
         });
 
         return app;
@@ -436,7 +481,10 @@ public sealed record ChainResponse(
     // a caller pick a specific weekly and re-request with ?expiry=.
     IReadOnlyList<string>? AvailableExpiries = null,
     // "last" (a trade), "mark", or "prior_close". Null when no price was read.
-    string? SpotSource = null);
+    string? SpotSource = null,
+    // How many of the asked strikes were answered from option_contract, and how
+    // many secdef/info calls this read made. Null on replies that end earlier.
+    int? ContractsFromStore = null, int? SecdefCalls = null);
 
 public static class ChainSpot
 {

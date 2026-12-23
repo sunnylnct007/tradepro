@@ -595,6 +595,44 @@ def _trade_list_reply(art: dict, now, session_open: bool, symbols: set[str] | No
             "rows": rows, "placed_orders": 0}
 
 
+def option_contracts(symbol: str | None = None) -> dict:
+    """Stored IBKR option contract IDs (LIVE_QUOTES_FAST_READ_V1 Part A). The chain reads
+    keep every contract IBKR resolves in `option_contract`, so a live read does not look
+    them up again and an API restart loses nothing. No `symbol`: one row per name and
+    side for expiries 14 to 60 days out (contracts, expiries, the newest and oldest
+    confirmation, how many were confirmed in the last 20 hours) plus `owner_names`:
+    how many of the owner's names hold IDs on both sides and which do not. With
+    `symbol`: every stored contract for that name 14 to 60 days out (expiry, strike,
+    right, conid, trading class, multiplier, when confirmed). An ID older than 4 days
+    is not used by a read. These are identifiers, not prices. Places nothing."""
+    try:
+        if symbol:
+            out = _get(f"/api/options/contracts/{symbol.strip().upper()}", {"minDte": 14, "maxDte": 60})
+            if not isinstance(out, dict) or "contracts" not in out:
+                return _err("option_contracts", "stored contracts not read", detail=str(out)[:200])
+            return {"_source": "live://options/contracts", "fetched_at": _now_iso(), "ok": True, **out}
+        out = _get("/api/options/contracts", {"minDte": 14, "maxDte": 60})
+        if not isinstance(out, dict) or "rows" not in out:
+            return _err("option_contracts", "stored contracts not read", detail=str(out)[:200])
+        reply = {"_source": "live://options/contracts", "fetched_at": _now_iso(), "ok": True, **out}
+        try:
+            from .. import spread_candidates as _c
+            kv = _get(f"/api/settings-kv/{_c.OWNER_NAMES_KEY}")
+            names = _c.parse_owner_names((kv or {}).get("value") if isinstance(kv, dict) else None)
+            sides: dict[str, set] = {}
+            for r in out["rows"]:
+                sides.setdefault(str(r.get("symbol")), set()).add(str(r.get("right")))
+            both = [n for n in names if sides.get(n, set()) >= {"P", "C"}]
+            reply["owner_names"] = {"names": len(names), "both_sides_held": len(both),
+                                    "missing": [{"symbol": n, "held": "".join(sorted(sides.get(n, set()))) or "nothing"}
+                                                for n in names if n not in both]}
+        except Exception as exc:  # noqa: BLE001 — the table itself is still the answer
+            reply["owner_names"] = {"note": f"owner names not read: {str(exc)[:80]}"}
+        return reply
+    except Exception as e:  # noqa: BLE001
+        return _err("option_contracts", str(e)[:200])
+
+
 def trade_list(symbols: str | None = None, all_rows: bool = False) -> dict:
     """The one trade list for credit spreads (TRADE_LIST_V2, frozen until the 29 Jan
     2027 review): every name on the owner's two lists, then the rest of the spread

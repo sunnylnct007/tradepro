@@ -196,6 +196,12 @@ builder.Services.AddHostedService<TradePro.Api.Providers.IG.IGSnapshotHarvester>
 // "too many history chart requests" while it ran. The session stays warm
 // without it: IBKRFillReconcileService reads IBKR every 90 s, which tickles.
 builder.Services.AddSingleton<TradePro.Api.Providers.IBKR.IBKRPauseState>();
+// Resolved option contracts, held in Postgres so a restart does not empty them
+// (LIVE_QUOTES_FAST_READ_V1 Part A). Without a database every read is a miss.
+builder.Services.AddSingleton(sp => new TradePro.Api.Providers.IBKR.OptionContractStore(
+    sp.GetService<Npgsql.NpgsqlDataSource>(),
+    sp.GetRequiredService<ILogger<TradePro.Api.Providers.IBKR.OptionContractStore>>(),
+    sp.GetService<IConfiguration>()));
 
 // IBKR (Interactive Brokers) — OAuth2 Web API. Off by default; turns on
 // once the standalone tradepro/ibkr secret is populated with mode !=
