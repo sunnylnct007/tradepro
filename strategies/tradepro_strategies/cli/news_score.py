@@ -69,6 +69,19 @@ def to_score(items: list[dict], scored: dict[str, dict], model: str, since_iso: 
     return owed, counts
 
 
+def newest_first(owed_by_name: dict[str, list[dict]]) -> list[tuple[str, dict]]:
+    """Every name's newest headline, then every name's second newest, and so
+    on. With a backlog and a limit, the first pass still leaves each name with
+    its latest headlines scored; the 23 Dec runs went name by name and two
+    passes of 700 never reached the names at the end of the list."""
+    ranked = []
+    for sym, items in owed_by_name.items():
+        for rank, it in enumerate(sorted(items, key=lambda i: str(i.get("publishedAt") or ""), reverse=True)):
+            ranked.append((rank, sym, it))
+    ranked.sort(key=lambda r: (r[0], r[1]))
+    return [(sym, it) for _, sym, it in ranked]
+
+
 def finnhub_items(sym: str, days: int = 2, limit: int = 40) -> list[dict]:
     """Finnhub's headlines for a name in the shape `to_score` reads, with a
     made id. These are the headlines later than the Gateway read: the Gateway
@@ -127,6 +140,35 @@ def _main(argv: list[str] | None = None) -> int:
             return 2
         symbols = [s for s in candidates_from(lists) if not s.endswith(".L")]
 
+    # Read first: most runs find nothing new, and then no model is started.
+    since = (datetime.now(timezone.utc) - timedelta(days=a.days)).date().isoformat()
+    unread = filings = repeats = 0
+    owed_by_name: dict[str, list[dict]] = {}
+    for sym in symbols:
+        try:
+            news = requests.get(f"{base}/api/integrations/ibkr/news/{sym}", headers=hdr, params={"limit": 100}, timeout=40).json()
+            have = requests.get(f"{base}/api/integrations/ibkr/news-scores/{sym}", headers=hdr, timeout=40).json()
+        except Exception as exc:  # noqa: BLE001 — one name unread is counted, the rest go on
+            unread += 1; _say(f"{sym}: not read ({type(exc).__name__})"); continue
+        if not have.get("ok"):
+            unread += 1; continue
+        items = list(news.get("items") or []) if news.get("ok") else []   # no stored IBKR headlines: Finnhub may still have some
+        if not a.no_finnhub:
+            # IBKR's copy comes first, so a headline both feeds carry is scored once, under IBKR's id.
+            items += finnhub_items(sym)
+        owed, counts = to_score(items, {s["id"]: s for s in have.get("items") or []}, a.model, since)
+        filings += counts["insider_filings_dropped"]; repeats += counts["repeats_folded"]
+        if owed:
+            owed_by_name[sym] = owed
+    queue = newest_first(owed_by_name)
+    tail = f"{unread} names not read, {filings} insider filings dropped, {repeats} repeats folded"
+    if unread == len(symbols):
+        _say(f"FAILED: none of the {len(symbols)} names could be read; nothing scored")
+        return 1
+    if not queue:
+        _say(f"scored: 0 headlines for {len(symbols)} names: nothing new ({tail})")
+        return 0
+
     proc = None
     host = a.host
     if not host:
@@ -144,8 +186,7 @@ def _main(argv: list[str] | None = None) -> int:
         if not provider.healthy():
             _say(f"NOT RUN: model {a.model} is not available in Ollama at {host}. Nothing was scored.")
             return 5
-        since = (datetime.now(timezone.utc) - timedelta(days=a.days)).date().isoformat()
-        done = failed = unread = filings = repeats = 0
+        done = failed = 0
         batch: list[dict] = []
 
         def push() -> None:
@@ -155,39 +196,18 @@ def _main(argv: list[str] | None = None) -> int:
                 r.raise_for_status()
                 batch = []
 
-        for sym in symbols:
-            if done + failed >= a.max:
-                break
-            try:
-                news = requests.get(f"{base}/api/integrations/ibkr/news/{sym}", headers=hdr, params={"limit": 100}, timeout=40).json()
-                have = requests.get(f"{base}/api/integrations/ibkr/news-scores/{sym}", headers=hdr, timeout=40).json()
-            except Exception as exc:  # noqa: BLE001 — one name unread is counted, the rest go on
-                unread += 1; _say(f"{sym}: not read ({type(exc).__name__})"); continue
-            if not have.get("ok"):
-                unread += 1; continue
-            if not news.get("ok"):
-                news = {"items": []}      # no stored IBKR headlines for this name; Finnhub may still have some
-            items = list(news.get("items") or [])
-            if not a.no_finnhub:
-                # IBKR's copy comes first, so a headline both feeds carry is scored once, under IBKR's id.
-                items += finnhub_items(sym)
-            owed, counts = to_score(items, {s["id"]: s for s in have.get("items") or []}, a.model, since)
-            filings += counts["insider_filings_dropped"]; repeats += counts["repeats_folded"]
-            for it in owed:
-                if done + failed >= a.max:
-                    break
-                s = HS.score_headline(provider, sym, it["headline"], it.get("provider"))
-                if s is None:
-                    failed += 1; continue
-                batch.append({"symbol": sym, "id": it["id"], **s, "model": a.model, "prompt": HS.PROMPT_VERSION})
-                done += 1
-            push()
-        left = "" if done + failed < a.max else f"; stopped at the limit of {a.max}, the rest wait for the next run"
-        line = (f"scored: {done} headlines for {len(symbols)} names with {a.model} "
-                f"({failed} unreadable answers, {unread} names not read, {filings} insider filings dropped, "
-                f"{repeats} repeats folded){left}")
-        _say(line if not (unread and not done) else f"FAILED: {unread} of {len(symbols)} names could not be read; nothing scored")
-        return 0 if done or not unread else 1
+        for sym, it in queue[:a.max]:
+            s = HS.score_headline(provider, sym, it["headline"], it.get("provider"))
+            if s is None:
+                failed += 1; continue
+            batch.append({"symbol": sym, "id": it["id"], **s, "model": a.model, "prompt": HS.PROMPT_VERSION})
+            done += 1
+            if len(batch) >= 20:
+                push()            # scores reach the desk as they are made, not at the end
+        push()
+        left = "" if len(queue) <= a.max else f"; {len(queue) - a.max} older headlines wait for the next run"
+        _say(f"scored: {done} headlines for {len(symbols)} names with {a.model} ({failed} unreadable answers, {tail}){left}")
+        return 0
     finally:
         if proc is not None:
             proc.terminate()

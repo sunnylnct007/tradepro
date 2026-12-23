@@ -116,3 +116,12 @@ def test_a_headline_both_feeds_carry_is_scored_once_under_the_ibkr_id():
              {"id": HS.feed_id("Acme Guides Higher"), "headline": "Acme Guides Higher", "publishedAt": "2026-12-23T15:00:00+00:00"}]
     owed, counts = NS.to_score(items, {}, "gemma3:12b", "2026-12-20")
     assert [o["id"] for o in owed] == ["DJ$1", HS.feed_id("Acme Guides Higher")] and counts["repeats_folded"] == 1
+
+
+def test_a_backlog_is_scored_newest_first_across_names():
+    owed = {"BBB": [{"id": "b1", "publishedAt": "2026-12-21"}, {"id": "b3", "publishedAt": "2026-12-23"}],
+            "AAA": [{"id": "a2", "publishedAt": "2026-12-22"}, {"id": "a3", "publishedAt": "2026-12-23"},
+                    {"id": "a1", "publishedAt": "2026-12-21"}]}
+    assert [(s, i["id"]) for s, i in NS.newest_first(owed)] == \
+        [("AAA", "a3"), ("BBB", "b3"), ("AAA", "a2"), ("BBB", "b1"), ("AAA", "a1")]
+    assert NS.newest_first({}) == []
