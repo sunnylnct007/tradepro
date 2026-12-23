@@ -425,10 +425,12 @@ def _slim_spread_candidates(art: dict, max_loss_gbp: float | None = None) -> dic
         row["choices"] = [{k: ch.get(k) for k in _CHOICE_KEYS} for ch in c.get("choices") or []]
         cands.append(row)
     cands.sort(key=lambda r: (len(r.get("warnings") or []), -r["margin_over_breakeven"]))
+    from ..spread_candidates import build_top
+    top = build_top(cands, art.get("not_shown")) if "top" in art else {}
     return {"as_of_utc": art.get("as_of_utc"), "last_settled_session": art.get("last_settled_session"),
             "chain_capture_dates": art.get("chain_capture_dates"), "quote_sessions": art.get("quote_sessions"), "market": art.get("market"), "rule": art.get("rule"),
             "search": art.get("search"), "coverage": art.get("coverage"),
-            "max_loss_gbp_applied": max_loss_gbp, "candidates": cands,
+            "max_loss_gbp_applied": max_loss_gbp, **top, "near_high_pct": art.get("near_high_pct"), "candidates": cands,
             "not_shown": over + [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown") or []],
             "not_shown_calls": {"by_reason": (art.get("coverage") or {}).get("not_shown_calls"),
                                 "near_misses": [f"{r.get('symbol')}: {r.get('not_shown')}" for r in art.get("not_shown_calls") or []
@@ -490,6 +492,15 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
     owner's per-trade size); pass 3000 for the rule's ceiling. Only the
     expiries the capture stored are searched (`expiries_searched`). No `symbols`: the
     last published list. `symbols` (comma list, ≤ 8): run now for those names.
+    `top` (at most 5 rows) is the list's own order with the rows the owner
+    would drop left out: a put within `near_high_pct` (5%, a starting value) of
+    its 52-week high, in a daily downtrend by the desk verdict, with earnings
+    before expiry, or with its short strike above the nearest 3-month swing
+    low; a call with earnings before expiry or its short strike below the
+    nearest swing high. Every row carries `below_52w_high_pct`, `desk_verdict`,
+    `swing`, `next_earnings` and `left_out_of_top` (the reasons; empty = in
+    top's pool). An empty top says `nothing passes today` with
+    `nearest_misses` and the credit each needs. Labels, not the price rule.
     `list` says which list this is. While the US session is open and the live
     run (10:00 and 13:00 New York) published under 3 hours ago, it is `live`:
     IBKR quotes read in this session for up to 45 names (`names_read`,

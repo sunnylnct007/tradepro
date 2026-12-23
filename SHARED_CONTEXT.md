@@ -3405,3 +3405,23 @@ The fix, in `cli/option_chain_capture.py`:
   `usable_expiry`, warn). The spread list already reports it as `no_expiry` under
   `coverage.owner_names.not_priced`, so it is not counted as priced.
 - `second_expiry_pass` now records the expiry it added, so the check sees it.
+## 23 Dec 2026 — Spread list, Fix D: the usable rows first (`top`), labels on every row
+
+Labels and an ordering. The price rule is unchanged and no row is hidden. Applies to the nightly and live lists.
+
+- Every candidate row (and each of its `choices`) carries `below_52w_high_pct` / `high_52w`, `desk_verdict`
+  (verdict, step, reason; or "not on the desk verdict list" with the same downtrend rule worked out on its
+  bars), `swing` (nearest 3-month swing low at or below the price for puts, swing high at or above it for
+  calls, by DESK_VERDICT_V1's swing rule, and whether the short strike is beyond it), `next_earnings`, and
+  `left_out_of_top` with the reasons.
+- `top`: at most 5 rows, the list's own order, leaving out a put within `near_high_pct` of its 52-week high,
+  in a daily downtrend, with earnings before expiry, or with its short strike above the nearest swing low;
+  a call with earnings before expiry or its short strike below the nearest swing high. An empty top says
+  "nothing passes today" with `nearest_misses` (three, with `credit_needed`).
+- `near_high_pct` is read from settings `spread_rule.near_high_pct`, default 5. A starting value, not a
+  tested one: review 29 Jan 2027.
+- Builder's reading, not in the spec: a row with no swing low below the price (or swing high above it) in
+  the last 3 months is left out of top and says so, because there is nothing to set the strike against.
+- MCP `spread_candidates` returns `top` (rebuilt for the loss budget asked). The desk card shows a Top line.
+- First real numbers, 22 Dec closes: 25 candidates, top 5; left out for a daily downtrend 5, near the high 3,
+  earnings before expiry 4, strike above the swing low 5.

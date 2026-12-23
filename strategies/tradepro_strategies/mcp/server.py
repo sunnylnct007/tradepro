@@ -595,6 +595,9 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         (`why_this_pair`); `choices` = the same name at a smaller max loss.
         max_loss_gbp = each name's best pair within that loss (default
         1500; 3000 = the rule's ceiling).
+        `top` = at most 5 rows with the usual reasons to drop a row applied (near the
+        52-week high, daily downtrend, earnings before expiry, strike inside the nearest
+        swing); `left_out_of_top` on each row says why it is not there.
         `list` = live (IBKR quotes read this session by the 10:00 / 13:00 New York run,
         under 3 hours old, up to 45 names, `quote_time_utc` per row) or nightly
         (stored closing quotes: confirm a row with spread_recheck; `live_list` says
