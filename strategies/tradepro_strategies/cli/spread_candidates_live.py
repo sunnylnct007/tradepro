@@ -41,6 +41,14 @@ def main(argv: list[str] | None = None) -> int:
         if a.json:
             print(json.dumps(art, indent=1, default=str))
         status = "ok" if art["status"] == "live" else "warn"
+        tl = art.pop("trade_list", None)
+        if art.get("trade_list_note"):
+            print("  " + art["trade_list_note"])
+        if tl and a.push:
+            from .trade_list import publish as publish_trade_list
+            publish_trade_list(base, token, tl)
+        elif tl:
+            print("  trade list: " + tl["headline"])
         if a.push:
             from .income_spreads import _publish
             rc = _publish(base, token, L.ARTIFACT_UNIVERSE, art, "tradepro-spread-candidates-live")

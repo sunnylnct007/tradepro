@@ -51,7 +51,11 @@ def follow_ups() -> int:
     """Lists that ride on this job's schedule (after the nightly capture). Each
     is guarded: a failure is NAMED, returns 1, and does not stop the next."""
     rc = 0
-    for name, module, extra in (("put repair", "tradepro_strategies.cli.put_repair", []),
+    import os
+    # The one trade list (owner, 23 Dec 2026). Not on Lambda: that job already runs close to its
+    # 900-second limit; the Fargate catch-up (20:20 New York) builds it after the full capture.
+    first = () if os.environ.get("AWS_LAMBDA_FUNCTION_NAME") else (("trade list", "tradepro_strategies.cli.trade_list", []),)
+    for name, module, extra in (*first, ("put repair", "tradepro_strategies.cli.put_repair", []),
                                 ("put floors", "tradepro_strategies.cli.put_floors", []),
                                 # last, and on a budget: it reads daily bars for the whole universe
                                 ("core candidates", "tradepro_strategies.cli.core_candidates", ["--budget-seconds", "240"])):

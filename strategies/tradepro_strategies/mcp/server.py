@@ -583,6 +583,18 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_shadow_books())
 
     @mcp.tool()
+    @instrumented("trade_list")
+    def trade_list(symbols: str = "", all_rows: bool = False) -> str:
+        """THE one list for credit spreads: every name on the owner's lists (then the scan's
+        other names and the stored IBKR screen names), a put row and a call row each, with ONE
+        result (READY / CLOSE / CHECK / NO) and ONE reason. Six ordered checks: data, earnings
+        before expiry, trend, not at a peak, strike beyond the latest swing level, then the
+        existing price rule. READY only on IBKR quotes read in the current session; CLOSE gives
+        the exact price or credit needed. Read this first, before spread_candidates,
+        desk_verdicts or levels_board. Fixed screening rules, not a proven edge. Places nothing."""
+        return _json(t.trade_list(symbols or None, all_rows))
+
+    @mcp.tool()
     @instrumented("spread_candidates")
     def spread_candidates(symbols: str = "", max_loss_gbp: float = 0) -> str:
         """Credit spreads, puts and calls (`side` P/C), that PASS the owner's price rule (credit ≥ 1.5×
