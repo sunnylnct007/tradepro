@@ -3576,3 +3576,44 @@ and the Mac scoring job asks `/api/integrations/ibkr/news/{symbol}` for ~60 name
 added to the limit the option reads share. Now a 429 holds the route for 20 minutes, and a route that keeps
 failing is asked less often (hold doubles, two hours at most; `IBKRClient.NewsHold`). `fresh=true` still asks.
 This is not the shared request limit across all IBKR calls; that is separate work.
+
+## 23 Dec 2026 — LIVE_QUOTES_FAST_READ_V1 registered; Part A (stored contract IDs) built
+
+Spec: strategies/LIVE_QUOTES_FAST_READ_V1.md (build record at its end). How prices are read, not how trades
+are judged: the trade list checks stay frozen until 29 Jan 2027.
+
+- 18:00 UTC live run: published 18:48 UTC (2,881 s). Feed dark at the start (first read 18:24), then a full
+  25-minute read with one worker: 39 names read, 6 not read, no "Too Many Requests", calls judged. 2 READY.
+- Part A: migration 089 `option_contract` + `option_contract_unlisted`; the chain route reads stored IDs
+  first and writes every answer back (4-day limit); the nightly capture asks afresh (`fresh=true`); after
+  it, `confirm_contract_ids` resolves every owner name, both sides, at the live run's two expiries (cloud
+  only, run-log kind `contract_ids`). Routes `/api/options/contracts[/{symbol}]`, MCP `option_contracts`.
+  Order placement does not read the store.
+- Spec revised the same evening: Part D is now the day's movers (top 15 gainers and losers in each live run,
+  judged by the same four checks; daily bars for about 543 large US stocks must be restored first, some
+  stop on 9 Nov), and the live status is Part E. Two items added to strategies/TRADE_LIST_REVIEW_29_JAN.md.
+- NEXT, only after the table is seen filled after one night: Part C (shortlist), then B, then E, then D.
+  Not started. Part D's missing daily bars may be repaired at any time.
+
+## 23 Dec 2026 — housekeeping from the assistant's review: the Mac health probe off, digest mail stopped, evaluation mail fixed
+
+- UNLOADED on the Mac (plist renamed `.retired-2026-12-23`): `com.tradepro.ibkr-health-probe`. Lambda
+  `ibkr_health_probe` makes the same read every 15 minutes (96 rows from each host in the 24 hours before).
+- NOT UNLOADED: `com.tradepro.bar-cache-harvest-5m`. It was unloaded at 20:11 UTC and loaded again at 20:19 UTC
+  on the owner's warning: the Fargate `harvest_5m` run of 20:08 UTC hit its 420-second limit with 103 of 242
+  symbols not reached. The Mac copy stays until the Fargate one finishes all its symbols.
+- Both health probes were getting 429 on /iserver/accounts and /oauth2/token around 20:00 UTC. Asked for: one
+  shared request limit over the harvests, the probes and the live spread run (they all go through the API's
+  one IBKR client).
+- BUILT the same evening: `IbkrRequestLimiter`, one limit for every request the API sends to IBKR (5 a second,
+  setting `IBKR__MaxRequestsPerSecond`), sign-in steps and unsubscribes included. The news Gateway is outside it.
+- STILL ON THE MAC: bar-cache-harvest-5m, screener-daily, daily-digest, desk-check, mac-deploy-sync, news jobs, paper-momentum lanes,
+  refresh-universes, bar-cache-audit, bar-cache-resource-intraday, trade-alerts, live-risk, paper-job-runner.
+  Not checked tonight: whether trade-alerts, live-risk and refresh-universes are also duplicates (the 22 Nov
+  note said they were to be unloaded; they are still loaded).
+- Candidates digest mail stopped (a line in `scripts/screener-daily.sh`). The wheel options screen was NOT
+  stopped: the Candidates page, the options desk, the desk check, `get_wheel_board` and the verdict routes
+  still read its board. Stopping it means removing those readers first: the owner's call.
+- Daily evaluation "exited 1" (22 Dec, and earlier): the record built and published; the mail step failed
+  because `resolve_smtp_creds` read Secrets Manager only on Lambda. It now reads it on Fargate too
+  (`in_the_cloud`). The Fargate task already has `TRADEPRO_EMAIL_SECRET` and the permission.

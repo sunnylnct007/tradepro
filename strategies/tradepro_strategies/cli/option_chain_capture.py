@@ -56,6 +56,7 @@ import datetime as _dt
 import logging
 import os
 import math
+import sys
 import time
 from datetime import date
 
@@ -710,11 +711,129 @@ def _income_universe(*, kv=None, settings=None, leaders=None) -> tuple[list[str]
     return names, f"{len(names)} names: " + ", ".join(parts)
 
 
+CONTRACT_DTES = (35, 21)        # spread_candidates_live.TARGET_DTES: the four chain reads a live name makes
+CONTRACT_CONFIRMED_H = 20       # an ID confirmed within this many hours counts as tonight's
+CONTRACT_PACE_S = 1.0
+CONTRACT_PASS_MAX_S = 40 * 60.0
+CONTRACT_RATE_WAIT_S = 600.0    # IBKR holds a rate-limited client off for about ten minutes
+
+
+def resolve_contracts_pass(names: list[str], *, ask=None, sleep=time.sleep, clock=time.time,
+                           budget_s: float = CONTRACT_PASS_MAX_S, pace_s: float = CONTRACT_PACE_S) -> dict:
+    """LIVE_QUOTES_FAST_READ_V1 Part A, step 4. After the capture, every owner name's contract
+    IDs are confirmed for both sides at the expiries the live run reads: the same four chain
+    requests the live run makes, asked for IDs only. An ID confirmed tonight costs IBKR
+    nothing; one that is missing or older is resolved and stored. This covers names whose
+    quotes came from Yahoo and names with no chain stored.
+
+    Paced, and stopped by a time budget or by a second "too many requests". A later run
+    continues where this one stopped, because confirmed IDs are not asked again.
+    → {"names", "requests", "from_store", "secdef_calls", "contracts", "failed": {sym: why},
+       "not_asked": [...], "rate_limited": n, "seconds"}."""
+    if ask is None:
+        import requests
+        from .push_to_api import load_credentials
+        base, token = load_credentials()
+        h = {"Authorization": f"Bearer {token}"} if token else {}
+
+        def ask(sym: str, right: str, dte: int) -> dict:
+            lo, hi = IBKR_WINDOW[right]
+            r = requests.get(f"{base.rstrip('/')}/api/ibkr/chain/{sym}", headers=h, timeout=300,
+                             params={"right": right, "targetDte": dte, "maxStrikes": IBKR_MAX_STRIKES,
+                                     "minPct": lo, "maxPct": hi, "resolveOnly": "true",
+                                     "maxAgeHours": CONTRACT_CONFIRMED_H})
+            return r.json() if r.status_code == 200 else {"error": f"HTTP {r.status_code}: {r.text[:120]}"}
+
+    out = {"names": len(names), "requests": 0, "from_store": 0, "secdef_calls": 0, "contracts": 0,
+           "failed": {}, "not_asked": [], "rate_limited": 0, "seconds": 0}
+    t0 = clock()
+    stop = False
+    for i, sym in enumerate(names):
+        if stop or clock() - t0 > budget_s:
+            out["not_asked"].append(sym)
+            continue
+        for right in "PC":
+            for dte in CONTRACT_DTES:
+                if stop:
+                    break
+                try:
+                    j = ask(sym, right, dte)
+                    if "too many" in str(j.get("error") or "").lower():
+                        out["rate_limited"] += 1
+                        if out["rate_limited"] > 1:
+                            stop = True
+                            out["failed"][sym] = "IBKR answered 'too many requests' twice: stopped, the next run continues"
+                            break
+                        sleep(CONTRACT_RATE_WAIT_S)
+                        j = ask(sym, right, dte)
+                except Exception as exc:  # noqa: BLE001 — one name's fault is a reason, not a crash
+                    j = {"error": f"{type(exc).__name__}: {str(exc)[:80]}"}
+                out["requests"] += 1
+                legs = j.get("legs") or []
+                out["contracts"] += len(legs)
+                out["from_store"] += int(j.get("contractsFromStore") or 0)
+                out["secdef_calls"] += int(j.get("secdefCalls") or 0)
+                if not legs:
+                    out["failed"][sym] = f"{right} {dte}d: {str(j.get('error') or 'no contract resolved')[:110]}"
+                sleep(pace_s)
+    out["seconds"] = round(clock() - t0)
+    return out
+
+
+def confirm_contract_ids() -> int:
+    """Run resolve_contracts_pass for the owner's names and write one run-log row.
+    Cloud image only, like the spread list: the Mac is not where the nightly work runs."""
+    if (os.environ.get("JOBS_COMMIT") or "unknown") == "unknown":
+        return 0
+    try:
+        from .push_to_api import load_credentials
+        from .. import income_spreads as _i
+        from .. import spread_candidates as _c
+        base, token = load_credentials()
+        names = _c.parse_owner_names(_i._kv_get(base, token, _c.OWNER_NAMES_KEY))
+    except Exception as exc:  # noqa: BLE001
+        names, why = [], f"{type(exc).__name__}: {str(exc)[:100]}"
+    else:
+        why = f"settings {_c.OWNER_NAMES_KEY} is empty"
+    from ..run_log import log_run
+    if not names:
+        print(f"contract IDs NOT confirmed: owner names not read ({why})", flush=True)
+        log_run("option-chain-capture", "contract_ids", "warn", error=f"owner names not read: {why}")
+        return 1
+    print(f"\ncontract IDs for {len(names)} owner names, both sides, {'/'.join(str(d) for d in CONTRACT_DTES)} days…", flush=True)
+    r = resolve_contracts_pass(names)
+    summary = (f"{r['names']} names, {r['requests']} requests in {r['seconds']}s: {r['contracts']} contracts held, "
+               f"{r['from_store']} strikes already confirmed tonight, {r['secdef_calls']} IBKR lookups, "
+               f"{r['rate_limited']} 'too many requests'; {len(r['failed'])} names with a fault, {len(r['not_asked'])} not asked")
+    print("      " + summary, flush=True)
+    bad = r["failed"] or r["not_asked"]
+    log_run("option-chain-capture", "contract_ids", "warn" if bad else "ok", summary=summary,
+            error=("; ".join([f"{k} ({v})" for k, v in sorted(r["failed"].items())]
+                             + ([f"not asked: {', '.join(r['not_asked'])}"] if r["not_asked"] else []))[:900] if bad else None))
+    return 0
+
+
 def main() -> int:
     """The capture, then the spread list when asked for. The list is rebuilt
-    even after a partial capture: it names every name it could not price."""
-    rc, publish = _capture()
-    return max(rc, publish_spread_list()) if publish else rc
+    even after a partial capture: it names every name it could not price.
+    Last, the owner names' contract IDs are confirmed (cloud image only); a
+    capture that refused to run (outside its window, API unreachable) skips it."""
+    before = os.environ.get("TRADEPRO_CHAIN_FRESH")
+    os.environ["TRADEPRO_CHAIN_FRESH"] = "1"        # this run confirms every contract ID with IBKR
+    try:
+        rc, publish = _capture()
+    finally:
+        if before is None:
+            os.environ.pop("TRADEPRO_CHAIN_FRESH", None)
+        else:
+            os.environ["TRADEPRO_CHAIN_FRESH"] = before
+    rc = max(rc, publish_spread_list()) if publish else rc
+    if rc not in (2, 3) and "--no-contract-ids" not in sys.argv:
+        try:
+            confirm_contract_ids()
+        except Exception as exc:  # noqa: BLE001 — the capture's own result stands
+            print(f"contract IDs NOT confirmed: {type(exc).__name__}: {str(exc)[:120]}", flush=True)
+    return rc
 
 
 def _capture() -> tuple[int, bool]:
@@ -740,6 +859,8 @@ def _capture() -> tuple[int, bool]:
                          "snapshot Yahoo has not populated yet — diagnostics only)")
     ap.add_argument("--missing-only", action="store_true",
                     help="capture only names without this session's closing quotes (the catch-up run)")
+    ap.add_argument("--no-contract-ids", action="store_true",
+                    help="skip confirming the owner names' option contract IDs afterwards")
     ap.add_argument("--publish-list", action="store_true",
                     help="rebuild and publish the spread list afterwards (cloud image only)")
     args = ap.parse_args()

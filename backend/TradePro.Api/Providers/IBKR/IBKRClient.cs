@@ -56,6 +56,21 @@ public sealed class IBKRClient
     private static readonly ConcurrentDictionary<string, (DateTime AtUtc, IBKROptionMonthsResult R)> _monthsCache = new();
     private static readonly ConcurrentDictionary<string, (DateTime AtUtc, IBKROptionStrikesResult R)> _strikesCache = new();
     private static readonly ConcurrentDictionary<string, IBKROptionContractsResult> _optContractCache = new();
+    // ONE limiter for the process, shared by every instance of this client:
+    // the client is created per request, the IBKR login is one.
+    private static IbkrRequestLimiter? _limiter;
+    private static readonly object _limiterGate = new();
+    public static IbkrRequestLimiter? Limiter => _limiter;
+
+    /// <summary>Every request to IBKR goes through here, sign-in steps and unsubscribes included.</summary>
+    private async Task<HttpResponseMessage> SendLimitedAsync(HttpRequestMessage req, CancellationToken ct)
+    {
+        if (_limiter is null)
+            lock (_limiterGate)
+                _limiter ??= new IbkrRequestLimiter(_options.MaxRequestsPerSecond);
+        await _limiter.WaitAsync(ct);
+        return await _http.SendAsync(req, ct);
+    }
     // strikes keys already re-primed once this TTL — bounds the re-prime to ONE
     // extra search + strikes per (conid, month), never a loop.
     private static readonly ConcurrentDictionary<string, DateTime> _reprimedStrikes = new();
@@ -227,7 +242,7 @@ public sealed class IBKRClient
                     ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
                     ["client_assertion"] = assertion,
                 });
-                using var tokenResp = await _http.SendAsync(tokenReq, ct);
+                using var tokenResp = await SendLimitedAsync(tokenReq, ct);
                 var tokenText = await tokenResp.Content.ReadAsStringAsync(ct);
                 if (!tokenResp.IsSuccessStatusCode)
                 {
@@ -294,7 +309,7 @@ public sealed class IBKRClient
                 ssoReq.Content = new StringContent(ssoJwt);
                 ssoReq.Content.Headers.ContentType =
                     new MediaTypeHeaderValue("application/jwt");
-                using var ssoResp = await _http.SendAsync(ssoReq, ct);
+                using var ssoResp = await SendLimitedAsync(ssoReq, ct);
                 var ssoText = await ssoResp.Content.ReadAsStringAsync(ct);
                 if (!ssoResp.IsSuccessStatusCode)
                 {
@@ -320,7 +335,7 @@ public sealed class IBKRClient
             using (var initReq = BuildAuthed(HttpMethod.Post, "v1/api/iserver/auth/ssodh/init"))
             {
                 initReq.Content = JsonContent.Create(new { publish = true, compete = true });
-                using var initResp = await _http.SendAsync(initReq, ct);
+                using var initResp = await SendLimitedAsync(initReq, ct);
                 var initText = await initResp.Content.ReadAsStringAsync(ct);
                 if (!initResp.IsSuccessStatusCode)
                 {
@@ -404,7 +419,7 @@ public sealed class IBKRClient
 
             // ── 6. iserver/accounts (confirms /iserver is live) ──
             using (var accReq = BuildAuthed(HttpMethod.Get, "v1/api/iserver/accounts"))
-            using (var accResp = await _http.SendAsync(accReq, ct))
+            using (var accResp = await SendLimitedAsync(accReq, ct))
             {
                 if (!accResp.IsSuccessStatusCode)
                 {
@@ -450,7 +465,7 @@ public sealed class IBKRClient
                         System.Text.Json.JsonSerializer.Serialize(
                             new { acctId = _options.AccountId }),
                         System.Text.Encoding.UTF8, "application/json");
-                    using var selResp = await _http.SendAsync(selReq, ct);
+                    using var selResp = await SendLimitedAsync(selReq, ct);
                     var selText = await selResp.Content.ReadAsStringAsync(ct);
                     _session.SetAccountSelect(selResp.IsSuccessStatusCode, selText.Length > 300 ? selText[..300] : selText);
                     if (selResp.IsSuccessStatusCode)
@@ -516,7 +531,7 @@ public sealed class IBKRClient
     private async Task TickleAsync(CancellationToken ct)
     {
         using var req = BuildAuthed(HttpMethod.Post, "v1/api/tickle");
-        using var resp = await _http.SendAsync(req, ct);
+        using var resp = await SendLimitedAsync(req, ct);
         if (resp.IsSuccessStatusCode)
         {
             var text = await resp.Content.ReadAsStringAsync(ct);
@@ -543,7 +558,7 @@ public sealed class IBKRClient
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             using var req = BuildAuthed(HttpMethod.Post, "v1/api/logout");
-            using var _ = await _http.SendAsync(req, cts.Token);
+            using var _ = await SendLimitedAsync(req, cts.Token);
         }
         catch (Exception ex) { _log.LogDebug(ex, "IBKR logout of a half-open session failed (ignored)"); }
         finally { _session.Clear(); }
@@ -556,7 +571,7 @@ public sealed class IBKRClient
         try
         {
             using var req = BuildAuthed(HttpMethod.Post, "v1/api/logout");
-            using var _ = await _http.SendAsync(req, ct);
+            using var _ = await SendLimitedAsync(req, ct);
         }
         catch (Exception ex) { _log.LogDebug(ex, "IBKR logout failed (ignored)"); }
         finally { _session.Clear(); }
@@ -602,7 +617,7 @@ public sealed class IBKRClient
         {
             using var req = BuildAuthed(method, path);
             if (jsonBody is not null) req.Content = JsonContent.Create(jsonBody);
-            return await _http.SendAsync(req, ct);
+            return await SendLimitedAsync(req, ct);
         }
 
         var resp = await SendOnce();
@@ -1672,7 +1687,7 @@ public sealed class IBKRClient
 
     public async Task<IBKROptionContractsResult> GetOptionContractsAsync(
         long underlyingConId, string month, decimal strike, string right,
-        CancellationToken ct = default, string? tradingClass = null)
+        CancellationToken ct = default, string? tradingClass = null, bool fresh = false)
     {
         if (!_options.IsEnabled)
             return new IBKROptionContractsResult(Array.Empty<IBKROptionContract>(), "IBKR disabled", 0);
@@ -1680,7 +1695,9 @@ public sealed class IBKRClient
         // and sharing a key would serve one class's contract for the other.
         var contractKey = FormattableString.Invariant(
             $"{underlyingConId}|{month}|{strike}|{right}|{tradingClass ?? "-"}");
-        if (_optContractCache.TryGetValue(contractKey, out var cachedContracts))
+        // `fresh` asks IBKR even when an answer is held: the nightly capture
+        // uses it so a changed contract ID is found the same night.
+        if (!fresh && _optContractCache.TryGetValue(contractKey, out var cachedContracts))
             return cachedContracts;
         try
         {

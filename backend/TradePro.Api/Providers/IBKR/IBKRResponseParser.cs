@@ -613,7 +613,7 @@ public static class IBKRResponseParser
             }
             if (conId is not null && strike is not null)
                 list.Add(new IBKROptionContract(
-                    conId.Value, strike.Value, maturity, tradingClass));
+                    conId.Value, strike.Value, maturity, tradingClass, DecLoose(it, "multiplier")));
         }
         return list;
     }
@@ -1001,7 +1001,10 @@ public sealed record IBKROptionContract(
     // see the trading class picks whichever IBKR happens to return first.
     // On 1 Sep 2026 an order for SPX filled as SPXW — a different instrument
     // from the one the config describes and the backtest assumed.
-    string? TradingClass = null);
+    string? TradingClass = null,
+    // Contract size as IBKR states it (100 for a standard US equity option).
+    // Null when the reply did not carry one; never assumed.
+    decimal? Multiplier = null);
 
 /// <summary>Result of step 3 (secdef/info, strike omitted): every contract
 /// for one underlying + month + right.</summary>

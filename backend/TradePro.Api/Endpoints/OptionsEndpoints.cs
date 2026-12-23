@@ -253,6 +253,49 @@ public static class OptionsEndpoints
             });
         });
 
+        // ── Stored option contract IDs (migration 089) ───────────────
+        // LIVE_QUOTES_FAST_READ_V1 Part A. What the chain route has resolved
+        // and kept, so a reader can see whether a name's contracts are held
+        // before the session opens. Read only.
+        g.MapGet("/contracts", async (NpgsqlDataSource db, int? minDte, int? maxDte) =>
+        {
+            var lo = minDte ?? 0;
+            var hi = maxDte ?? 400;
+            await using var conn = await db.OpenConnectionAsync();
+            var rows = (await conn.QueryAsync(@"
+                SELECT symbol, ""right"" AS right, COUNT(*)::int AS contracts,
+                       COUNT(DISTINCT expiry)::int AS expiries,
+                       MIN(expiry) AS first_expiry, MAX(expiry) AS last_expiry,
+                       MAX(resolved_at_utc) AS resolved_at_utc, MIN(resolved_at_utc) AS oldest_resolved_at_utc,
+                       (COUNT(*) FILTER (WHERE resolved_at_utc >= NOW() - INTERVAL '20 hours'))::int AS resolved_last_20h
+                FROM option_contract
+                WHERE expiry BETWEEN CURRENT_DATE + @lo AND CURRENT_DATE + @hi
+                GROUP BY symbol, ""right"" ORDER BY symbol, ""right"";", new { lo, hi })).AsList();
+            return Results.Ok(new
+            {
+                minDte = lo, maxDte = hi,
+                symbols = rows.Select(r => (string)r.symbol).Distinct().Count(),
+                contracts = rows.Sum(r => (int)r.contracts),
+                usableWithinDays = OptionContractStore.DefaultMaxAgeDays,
+                rows,
+            });
+        });
+
+        g.MapGet("/contracts/{symbol}", async (string symbol, NpgsqlDataSource db, int? minDte, int? maxDte) =>
+        {
+            var sym = symbol.Trim().ToUpperInvariant();
+            var lo = minDte ?? 0;
+            var hi = maxDte ?? 400;
+            await using var conn = await db.OpenConnectionAsync();
+            var rows = (await conn.QueryAsync(@"
+                SELECT expiry, strike, ""right"" AS right, trading_class, conid, multiplier,
+                       underlying_conid, resolved_at_utc, last_seen_at_utc
+                FROM option_contract
+                WHERE symbol = @sym AND expiry BETWEEN CURRENT_DATE + @lo AND CURRENT_DATE + @hi
+                ORDER BY expiry, ""right"", strike;", new { sym, lo, hi })).AsList();
+            return Results.Ok(new { symbol = sym, minDte = lo, maxDte = hi, contracts = rows });
+        });
+
         // ── Straddle scanner store (SPEC Part B — OBSERVATIONAL ONLY) ──
         g.MapPost("/straddle-scan", async (StraddleScanBatchBody body, NpgsqlDataSource db) =>
         {

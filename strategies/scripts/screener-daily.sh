@@ -64,12 +64,11 @@ fi
 # It runs LAST, after the screens above have published, so it reads today's
 # artifacts rather than yesterday's. It knows nothing about any strategy's
 # private shape — it reads the common record, so a fifth strategy costs nothing.
-log "candidates digest -> tradepro-candidates-digest"
-if ( cd "$STRAT_DIR" && uv run tradepro-candidates-digest >>"$LOG" 2>&1 ); then
-  log "candidates digest: ok"
-else
-  log "candidates digest: FAILED (exit $?) — see $LOG"
-fi
+# THE CANDIDATES DIGEST MAIL IS STOPPED (23 Dec 2026). It still covered
+# strategies that were stopped weeks ago, and the trade list is now the one
+# place the owner reads candidates. The code and its entry point stay
+# (tradepro-candidates-digest --dry-run prints it); nothing reads the mail.
+log "candidates digest: not sent (stopped 23 Dec 2026)"
 
 # SIGNAL WATCH IS NOT RUN HERE — it has its own lane (24 Sep 2026).
 #

@@ -85,6 +85,12 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+def in_the_cloud(env) -> bool:
+    """A Lambda or a Fargate task: a host whose mail credentials are in Secrets Manager."""
+    return bool(env.get("AWS_LAMBDA_FUNCTION_NAME") or env.get("TRADEPRO_EMAIL_SECRET")
+                or env.get("ECS_CONTAINER_METADATA_URI_V4"))
+
+
 def resolve_smtp_creds() -> dict:
     """File first (Mac), then Secrets Manager (Lambda), then env vars.
 
@@ -100,7 +106,12 @@ def resolve_smtp_creds() -> dict:
             data = json.loads(CRED_PATH.read_text())
         except (OSError, json.JSONDecodeError):
             pass
-    if not data and _os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    # ANY CLOUD HOST, not only Lambda (23 Dec 2026). The nightly chain moved to
+    # Fargate on 25 Nov; this read asked for a Lambda function name, so on
+    # Fargate no secret was read, the daily evaluation's mail failed with
+    # "SMTP creds missing" and the step exited 1 night after night although the
+    # task is given TRADEPRO_EMAIL_SECRET and may read it.
+    if not data and in_the_cloud(_os.environ):
         try:
             import boto3
             sm = boto3.client("secretsmanager",

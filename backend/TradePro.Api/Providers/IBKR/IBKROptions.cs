@@ -51,6 +51,11 @@ public sealed class IBKROptions
     /// explicit <c>IBKR:AllowOrders=true</c> could ever enable order placement.</summary>
     public bool AllowOrders { get; set; } = false;
 
+    /// <summary>The most requests a second this API sends to IBKR, over every
+    /// caller together (harvests, probes, chain reads, paper lanes). A setting:
+    /// <c>IBKR__MaxRequestsPerSecond</c>. See <see cref="IbkrRequestLimiter"/>.</summary>
+    public double MaxRequestsPerSecond { get; set; } = IbkrRequestLimiter.DefaultPerSecond;
+
     // ─── OAuth 2.0 client-credentials (client-assertion JWT) ─────────
     //
     // IBKR issues a DIFFERENT client_id AND credential (brokerage login)
