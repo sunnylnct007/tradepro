@@ -31,7 +31,9 @@ MAX_STRIKES = 40
 DARK_WAIT_S, DARK_TRIES = 300, 7                        # at once, then every 5 minutes for 30 minutes
 PROBE = "SPY"
 FRESH_HOURS = 3
-WORKERS = 3                    # the paper spread book's figure: IBKR's line budget is shared
+WORKERS = 1                    # 23 Dec 2026: three at once earned "Too Many Requests" after six names
+RATE_WAIT_S = 600              # IBKR holds a rate-limited client off for about ten minutes
+RATE_LIMITED = ("too many", "http 429")
 LAST_SLOT_NY = (13, 0)
 HALF_DAY_LAST_NY = (10, 0)
 SLOT_GRACE_MIN = 45
@@ -116,6 +118,10 @@ def rows_from_chain(sym: str, right: str, j: dict, session: str) -> list[dict]:
     return out
 
 
+def _rate_limited(text) -> bool:
+    return any(k in str(text or "").lower() for k in RATE_LIMITED)
+
+
 def _any_two_sided(j: dict) -> bool:
     return any(l.get("bid") is not None and l.get("ask") is not None and float(l["bid"]) > 0 and float(l["ask"]) >= float(l["bid"])
                for l in j.get("legs") or [])
@@ -131,12 +137,22 @@ def live_quotes(sym: str, session: str, read: Callable[[str, str, int], dict],
         for right in "PC":
             try:
                 j = read(sym, right, dte) or {}
-                if sleep is not None and not j.get("error") and not _any_two_sided(j):
+                if sleep is not None and _rate_limited(j.get("error")):
+                    # 23 Dec 2026: 36 of 45 names went unread because the run kept asking
+                    # while IBKR was saying "later". Wait once, then ask again.
+                    sleep(RATE_WAIT_S)
+                    j = read(sym, right, dte) or {}
+                # A reply nearly always carries error text for strikes that are not listed,
+                # so an error is no reason to skip the second ask (23 Dec 2026: every call
+                # row read "no call quoted on both sides" on a cold first read).
+                elif sleep is not None and not _any_two_sided(j):
                     sleep(COLD_RETRY_S)
                     j = read(sym, right, dte) or {}
             except Exception as exc:  # noqa: BLE001 — a failed read is a reason, not a crash
                 errors.append(str(exc)[:80])
                 continue
+            if _rate_limited(j.get("error")):
+                raise NoRow("rate_limited", f"not read: IBKR answered 'too many requests' twice, {RATE_WAIT_S // 60} minutes apart")
             if j.get("error"):
                 errors.append(str(j["error"])[:80])
             if (j.get("spotSource") or "") == "prior_close":
