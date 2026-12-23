@@ -266,7 +266,7 @@ export function Desk() {
           {/* The desk header (21 Dec 2026): the market light, the momentum top 10
               and the override count. Above the boards: the market state comes
               before any single pick. */}
-          <MarketLightCard />
+          <MarketLightCard part="light" />
           {/* ONE VOICE PER TRADE TYPE (owner, 21 Dec 2026: "i do not want
               confusion"). Shares: the desk verdicts. Put spreads: the credit
               spread candidates. The "Today — what to do" board is no longer
@@ -276,8 +276,19 @@ export function Desk() {
           {/* The one table for spreads (owner, 23 Dec 2026): every name, one
               result, one reason. The cards below are its sources. */}
           <TradeListCard />
-          <DeskVerdictsCard />
-          <SpreadCandidatesCard />
+          {/* Owner, 23 Dec 2026: the trade list is the page; what feeds it sits
+              closed below. Layout only: no check reads this section. */}
+          <details style={{ margin: "0 0 16px" }}>
+            <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
+              Sources, for reference only
+              <span style={{ fontWeight: 400, fontSize: 12.5, color: "var(--text-muted)" }}> (momentum top 10, desk verdicts, credit spread candidates)</span>
+            </summary>
+            <div style={{ marginTop: 12 }}>
+              <MarketLightCard part="top10" />
+              <DeskVerdictsCard />
+              <SpreadCandidatesCard />
+            </div>
+          </details>
           {/* The older every-strategy table (rotation picks, post-earnings
               puts) is kept, closed, and named as not the desk's voice. */}
           <details style={{ margin: "0 16px 16px" }}>

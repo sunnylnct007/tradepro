@@ -32,6 +32,29 @@ const COL: Record<Row["result"], string> = { READY: "#3fb950", CLOSE: "#d29922",
 const num = (v?: number | null, d = 2) => (v === null || v === undefined ? "–" : v.toFixed(d));
 const day = (iso?: string | null) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "–");
 
+/** When the list is next built: the live spread runs at 10:00 and 13:00 New York and the nightly
+ *  build at about 20:20 New York, on weekdays. Market holidays and half-days are not known here. */
+const SLOTS: Array<[number, number, string]> = [[10, 0, "live run"], [13, 0, "live run"], [20, 20, "nightly build"]];
+export function nextDue(now: Date): { at: Date; what: string } {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(now).map((x) => [x.type, x.value]));
+  const dow = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
+  const mins = Number(p.hour) * 60 + Number(p.minute);
+  for (let d = 0; d < 8; d++) {
+    const wd = (dow + d) % 7;
+    if (wd === 0 || wd === 6) continue;
+    for (const [h, m, what] of SLOTS) {
+      const delta = d * 1440 + h * 60 + m - mins;
+      if (delta > 0) return { at: new Date(now.getTime() + delta * 60_000), what };
+    }
+  }
+  return { at: now, what: "run" };
+}
+const dueText = (now: Date) => {
+  const n = nextDue(now);
+  return `The next one is due ${n.at.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })} your time (${n.what}), a few minutes after it starts, if the US market is open that day.`;
+};
+
 export function TradeListCard() {
   const [a, setA] = useState<Art | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -39,7 +62,7 @@ export function TradeListCard() {
   useEffect(() => {
     const load = () => api.todaySetupsArtifact("trade_list")
       .then((r) => { setA(r.artifact as Art); setErr(null); })
-      .catch(() => setErr("not published yet: it is built after the nightly spread list and after each live run"));
+      .catch(() => setErr(`Not published yet. ${dueText(new Date())}`));
     void load();
     const t = setInterval(load, 300_000);
     return () => clearInterval(t);

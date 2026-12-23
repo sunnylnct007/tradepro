@@ -48,7 +48,10 @@ export function monthKeys(now: Date): [string, string] {
   return [k(now), k(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)))];
 }
 
-export function MarketLightCard() {
+/** `part`: "light" is the one-line light for the top of the Candidates page; "top10" is the
+ *  momentum ranking and the override count, shown under Sources. Omitted: both, as before. */
+export function MarketLightCard({ part }: { part?: "light" | "top10" } = {}) {
+  const showLight = part !== "top10", showTop = part !== "light";
   const [a, setA] = useState<Art | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [log, setLog] = useState<Override[] | null>(null);
@@ -85,16 +88,20 @@ export function MarketLightCard() {
       {err && <div style={{ fontSize: 13, color: DIM }}>Market light: {err}.</div>}
       {a && (
         <>
+          {showLight && (<>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
             <span style={{ fontWeight: 700, color: TONE[a.light.light] ?? DIM }}>● Market light {a.light.light}</span>
             <span style={{ fontSize: 12, color: stale ? WARN : DIM }}>({a.light.label}, at the {a.bars_as_of ? day(a.bars_as_of) : "last"} close{stale ? ": STALE" : ""})</span>
             <span style={{ fontSize: 13 }}>{a.light.why}</span>
+            {part === "light" && a.light.desk_line && (
+              <span style={{ fontSize: 13, fontWeight: 600, color: BAD }}>{a.light.desk_line[0].toUpperCase() + a.light.desk_line.slice(1)}.</span>
+            )}
             <button onClick={() => setOpen(!open)}
               style={{ background: "transparent", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 4, padding: "2px 8px", fontSize: 11.5, cursor: "pointer", marginLeft: "auto" }}>
               {open ? "Hide the inputs" : "Show the inputs"}
             </button>
           </div>
-          {a.light.desk_line && (
+          {part !== "light" && a.light.desk_line && (
             <div style={{ marginTop: 4, fontWeight: 600, color: BAD }}>{a.light.desk_line[0].toUpperCase() + a.light.desk_line.slice(1)}.</div>
           )}
           {open && (
@@ -116,8 +123,9 @@ export function MarketLightCard() {
               <div style={{ fontSize: 11, color: DIM, marginTop: 6, lineHeight: 1.5 }}>{a.light.rule} {a.light.note}</div>
             </div>
           )}
-
-          <div style={{ marginTop: 12, fontWeight: 600, color: a.top10.no_new_buys ? BAD : undefined }}>{a.top10.heading}</div>
+          </>)}
+          {showTop && (<>
+          <div style={{ marginTop: part ? 0 : 12, fontWeight: 600, color: a.top10.no_new_buys ? BAD : undefined }}>{a.top10.heading}</div>
           <div style={{ overflowX: "auto" }}>
             <table style={{ borderCollapse: "collapse", fontSize: 12, marginTop: 4 }}>
               <thead>
@@ -157,9 +165,10 @@ export function MarketLightCard() {
             {" "}{a.top10.rule}.{Object.keys(a.top10.left_out).length > 0 && ` Left out: ${Object.entries(a.top10.left_out).map(([k, v]) => `${k} (${v})`).join("; ")}.`}
             {a.top10.fading_rule && ` ${a.top10.fading_rule}.`}{a.top10.desk_note && ` ${a.top10.desk_note}.`} A ranking, not a buy list: {a.label}.
           </div>
+          </>)}
         </>
       )}
-      <div style={{ fontSize: 12, marginTop: 10, color: log && overridesIn(log, thisMonth) > 0 ? WARN : DIM }}>{overrides}</div>
+      {showTop && <div style={{ fontSize: 12, marginTop: 10, color: log && overridesIn(log, thisMonth) > 0 ? WARN : DIM }}>{overrides}</div>}
     </div>
   );
 }
