@@ -1,0 +1,371 @@
+"""The spread list at live prices, twice a session — NO orders.
+
+Fix C of SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN.md (owner's spec, 22 Dec 2026).
+The nightly list is built once from closing quotes; on 22 Dec chips fell 5% to
+9% after it was built and nothing re-ran. This reads a chosen set of names from
+IBKR while the session is open and judges them with the SAME code and the SAME
+price rule as the nightly list (`spread_candidates.scan` / `judge_symbol`), with
+the live price as the last close.
+
+What it never does:
+- place, prepare or route an order (this module imports no broker code);
+- use Yahoo, a prior close as the price, or a quote held from an earlier session;
+- write its quotes to option_quote_daily (that table is closing quotes);
+- overwrite the nightly list, or publish last night's numbers as live.
+"""
+from __future__ import annotations
+
+import time
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Callable
+
+import pandas as pd
+
+ARTIFACT_UNIVERSE = "spread_candidates_live"
+MAX_NAMES = 45
+MOVE_PCT = 3.0                 # a watchlist name this far from its last close is read early
+NEAR_MISS = 0.70               # last night's credit was at least this share of what the rule needed
+TARGET_DTES = (35, 21)         # two expiries a name, the nightly capture's own targets
+WINDOW = {"P": (-0.27, 0.05), "C": (-0.05, 0.27)}      # the nightly capture's strike window
+MAX_STRIKES = 40
+DARK_WAIT_S, DARK_TRIES = 300, 7                        # at once, then every 5 minutes for 30 minutes
+PROBE = "SPY"
+FRESH_HOURS = 3
+WORKERS = 3                    # the paper spread book's figure: IBKR's line budget is shared
+LAST_SLOT_NY = (13, 0)
+HALF_DAY_LAST_NY = (10, 0)
+SLOT_GRACE_MIN = 45
+BUDGET_S = 25 * 60             # the 10:00 run must be published by 10:30 New York
+COLD_RETRY_S = 3.0             # a first read of a cold name can come back with no two-sided leg
+
+
+class NoRow(Exception):
+    """A name with no live row, and why. `kind` becomes the row's reason key."""
+
+    def __init__(self, kind: str, why: str):
+        super().__init__(why)
+        self.kind = kind
+
+
+# ── which names (pure) ────────────────────────────────────────────────────
+
+
+def pick_names(owner: list[str], nightly: dict | None, moves: dict[str, float | None], cap: int = MAX_NAMES
+               ) -> tuple[list[dict], list[dict]]:
+    """Up to `cap` names in the spec's order → (picked, left out by the cap), each {symbol, why}.
+
+    1. owner names that got no real answer overnight; 2. the other owner names that moved 3% or
+    more since the last close; 3. last night's candidates; 4. near misses (credit at least 70% of
+    what the rule needed); 5. the remaining owner names."""
+    nightly = nightly or {}
+    cov = ((nightly.get("coverage") or {}).get("owner_names") or {})
+    unanswered = [r["symbol"] for r in cov.get("not_priced") or []]
+    moved = sorted((s for s in owner if s not in unanswered and moves.get(s) is not None and abs(moves[s]) >= MOVE_PCT),
+                   key=lambda s: -abs(moves[s]))
+    cands = [c["symbol"] for c in nightly.get("candidates") or []]
+    near = []
+    for r in (nightly.get("not_shown") or []) + (nightly.get("not_shown_calls") or []):
+        n = r.get("nearest") or {}
+        need, got = n.get("required_share_of_width"), n.get("credit_share_of_width")
+        if need and got is not None and float(got) >= NEAR_MISS * float(need):
+            near.append(r["symbol"])
+    order: list[dict] = []
+    seen: set[str] = set()
+    for group, why in ((unanswered, "no answer overnight"),
+                       (moved, None),
+                       (cands, "on last night's list"),
+                       (near, "near miss last night"),
+                       (owner, "on your lists")):
+        for s in group:
+            if s in seen:
+                continue
+            seen.add(s)
+            order.append({"symbol": s, "why": why or f"moved {moves[s]:+.1f}% since the last close"})
+    return order[:cap], order[cap:]
+
+
+# ── one name's live quotes (pure shaping; the read is passed in) ──────────
+
+
+def _iso(yyyymmdd) -> str | None:
+    s = str(yyyymmdd or "").replace("-", "")
+    return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 and s.isdigit() else None
+
+
+def rows_from_chain(sym: str, right: str, j: dict, session: str) -> list[dict]:
+    """One chain reply as store-shaped rows dated to the session. No `captured_at_utc`: these
+    are not stored and not closing quotes. A reply whose price is a prior close gives nothing."""
+    spot = j.get("spot")
+    if not spot or (j.get("spotSource") or "") == "prior_close":
+        return []
+    out = []
+    for l in j.get("legs") or []:
+        e = _iso(l.get("maturityDate"))
+        if e is None or l.get("strike") is None or not str(l.get("right", right)).upper().startswith(right):
+            continue
+        iv = l.get("impliedVolPct")
+        out.append({"symbol": sym, "capture_date": session, "expiry": e, "strike": float(l["strike"]), "right": right,
+                    "bid": l.get("bid"), "ask": l.get("ask"), "delta": l.get("delta"),
+                    "iv": (float(iv) / 100 if iv is not None and float(iv) > 3 else iv),
+                    "open_interest": l.get("openInterest"), "spot": float(spot), "source": "g3_live"})
+    return out
+
+
+def _any_two_sided(j: dict) -> bool:
+    return any(l.get("bid") is not None and l.get("ask") is not None and float(l["bid"]) > 0 and float(l["ask"]) >= float(l["bid"])
+               for l in j.get("legs") or [])
+
+
+def live_quotes(sym: str, session: str, read: Callable[[str, str, int], dict],
+                sleep: Callable | None = None) -> tuple[list[dict], float]:
+    """Both rights at each target → (rows, live price). Raises NoRow when IBKR gives no in-session
+    price or no leg at all. `read(sym, right, target_dte)` is the chain route's reply. With
+    `sleep`, a reply with no two-sided leg is asked for once more (a cold name's first read)."""
+    rows, spots, errors, prior = [], [], [], False
+    for dte in TARGET_DTES:
+        for right in "PC":
+            try:
+                j = read(sym, right, dte) or {}
+                if sleep is not None and not j.get("error") and not _any_two_sided(j):
+                    sleep(COLD_RETRY_S)
+                    j = read(sym, right, dte) or {}
+            except Exception as exc:  # noqa: BLE001 — a failed read is a reason, not a crash
+                errors.append(str(exc)[:80])
+                continue
+            if j.get("error"):
+                errors.append(str(j["error"])[:80])
+            if (j.get("spotSource") or "") == "prior_close":
+                prior = True
+            got = rows_from_chain(sym, right, j, session)
+            have = {(r["right"], r["expiry"], r["strike"]) for r in rows}
+            rows += [r for r in got if (r["right"], r["expiry"], r["strike"]) not in have]
+            if got:
+                spots.append(got[0]["spot"])
+    if not rows:
+        if prior:
+            raise NoRow("no_live_price", "IBKR served only the prior close as the price: not an in-session read")
+        raise NoRow("no_live_chain", "IBKR served no live chain" + (f": {errors[0]}" if errors else ""))
+    return rows, spots[-1]
+
+
+def with_live_bar(bars: pd.DataFrame | None, spot: float, session: str) -> pd.DataFrame | None:
+    """Daily bars with the live price as the session's bar, as `recheck_pair` does: every
+    distance and historical loss is then measured from where the stock is now."""
+    if bars is None or not len(bars):
+        return bars
+    b = bars[[str(i)[:10] < session for i in bars.index]]
+    if not len(b):
+        return None
+    stamp = pd.Timestamp(session, tz=b.index.tz) if getattr(b.index, "tz", None) is not None else pd.Timestamp(session)
+    last = b.iloc[[-1]].copy()
+    last.index = [stamp]
+    for k in ("open", "high", "low", "close"):
+        if k in last.columns:
+            last[k] = float(spot)
+    return pd.concat([b, last])
+
+
+def earlier_quotes(stored: list[dict], session: str | None) -> dict:
+    """{(right, expiry, strike): (bid, ask)}: with a session, from the last capture of an
+    EARLIER session; with None, from the rows as they are (this run's own live quotes)."""
+    rows = [r for r in stored if session is None or str(r.get("capture_date"))[:10] < session]
+    out: dict = {}
+    for r in sorted(rows, key=lambda r: str(r.get("capture_date"))[:10]):
+        out[(str(r.get("right", "")).upper()[:1], str(r.get("expiry"))[:10], round(float(r["strike"]), 4))] = (r.get("bid"), r.get("ask"))
+    return out
+
+
+def held_pair(row: dict, live: dict, earlier: dict) -> str | None:
+    """PAPER_SPREAD_BOOK_V1 §4.3: both legs' four quotes identical, to the cent, to an earlier
+    session's capture is a held quote, not a market. → the reason, or None."""
+    from .paper_spread_book import held_quotes
+    key = lambda k: (row["side"], row["expiry"], round(float(k), 4))  # noqa: E731
+    a, b = earlier.get(key(row["short_strike"])), earlier.get(key(row["long_strike"]))
+    x, y = live.get(key(row["short_strike"])), live.get(key(row["long_strike"]))
+    if not a or not b or not x or not y:
+        return None
+    if held_quotes((*x, *y), (*a, *b)):
+        return "held_quotes: both legs identical to the last capture of an earlier session"
+    return None
+
+
+# ── when (pure) ───────────────────────────────────────────────────────────
+
+
+def slot(now: datetime, sess: dict) -> tuple[bool, str]:
+    """Run now? The session must be open by the exchange calendar; on a half-day only the
+    10:00 New York run happens."""
+    from zoneinfo import ZoneInfo
+    if not sess.get("open"):
+        return False, f"no run: {sess.get('reason')}"
+    ny = now.astimezone(ZoneInfo("America/New_York"))
+    last = HALF_DAY_LAST_NY if sess.get("half_day") else LAST_SLOT_NY
+    limit = ny.replace(hour=last[0], minute=last[1], second=0, microsecond=0) + timedelta(minutes=SLOT_GRACE_MIN)
+    if ny > limit:
+        return False, ("no run: half-day, only the 10:00 New York run happens" if sess.get("half_day")
+                       else "no run: past the last slot (13:00 New York)")
+    return True, "ok"
+
+
+def is_fresh(art: dict | None, now: datetime, session_open: bool) -> tuple[bool, str]:
+    """May the live list be served as THE list? Only a real live list, under three hours old,
+    while the session is open."""
+    if not isinstance(art, dict) or not art.get("as_of_utc"):
+        return False, "no live list has been published"
+    if art.get("status") != "live":
+        return False, f"the last live run published: {art.get('headline') or art.get('status')}"
+    if not session_open:
+        return False, "the US session is not open"
+    age = now - datetime.fromisoformat(str(art["as_of_utc"]).replace("Z", "+00:00"))
+    if age > timedelta(hours=FRESH_HOURS):
+        return False, f"the live list is {age.total_seconds() / 3600:.1f} hours old (limit {FRESH_HOURS})"
+    return True, f"live list from {str(art['as_of_utc'])[:16]} UTC"
+
+
+def no_live_prices(now: datetime, session: str, why: str, tries: int) -> dict:
+    """What is published when IBKR stays dark. It holds no row and none of last night's numbers."""
+    at = now.isoformat(timespec="seconds")
+    return {"strategy": ARTIFACT_UNIVERSE, "status": "no live prices", "as_of_utc": at, "session": session,
+            "headline": f"no live prices at {at[11:16]} UTC: {why}",
+            "tried": tries, "candidates": [], "not_shown": [], "not_shown_calls": [], "placed_orders": 0,
+            "note": ("IBKR gave TradePro no in-session prices. This happens while the live account is logged in to IBKR. "
+                     "Nothing from last night's list is shown here as live.")}
+
+
+# ── the run ───────────────────────────────────────────────────────────────
+
+
+def run(base: str, token: str, now: datetime | None = None, *, force: bool = False,
+        read: Callable | None = None, sleep: Callable = time.sleep, scan: Callable | None = None,
+        session_of: Callable | None = None, nightly: dict | None = None, owner: list[str] | None = None,
+        moves: dict | None = None, stored_of: Callable | None = None, bars_loader: Callable | None = None,
+        clock: Callable | None = None) -> dict[str, Any] | None:
+    """One live run → the artifact to publish; status "skipped" (publish nothing) when there is
+    no run to make now (closed session, holiday, past the last slot). `force` runs past the last
+    slot, never outside the session. Everything that reads is injectable."""
+    import requests
+
+    from . import income_spreads as I
+    from . import spread_candidates as C
+
+    clock = clock or (lambda: datetime.now(timezone.utc))
+    now = now or clock()
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    if session_of is None:
+        from .cli.paper_spread_book import session_now as session_of
+    sess = session_of(now)
+    ok, why = slot(now, sess)
+    if not ok and not (force and sess.get("open")):
+        return {"status": "skipped", "headline": why}
+    session = sess["session"]
+
+    def get(path: str, **params):
+        r = requests.get(f"{base.rstrip('/')}{path}", headers=h, params=params, timeout=150)
+        return r.json() if r.status_code == 200 else {"error": f"HTTP {r.status_code}"}
+
+    if read is None:
+        def read(sym: str, right: str, dte: int) -> dict:
+            lo, hi = WINDOW[right]
+            return get(f"/api/ibkr/chain/{sym}", right=right, targetDte=dte, maxStrikes=MAX_STRIKES, minPct=lo, maxPct=hi)
+
+    # 1. Is IBKR serving in-session prices at all? Probe before reading 45 names.
+    tries, dark_why = 0, ""
+    while True:
+        tries += 1
+        try:
+            live_quotes(PROBE, session, read)
+            break
+        except NoRow as exc:
+            dark_why = str(exc)
+        if tries >= DARK_TRIES or not session_of(clock()).get("open"):
+            return no_live_prices(clock(), session, dark_why, tries)
+        sleep(DARK_WAIT_S)
+
+    # 2. Which names.
+    if nightly is None:
+        nightly = (get(f"/api/today-setups/{C.ARTIFACT_UNIVERSE}/latest") or {}).get("artifact") or {}
+    if owner is None:
+        try:
+            owner = C.parse_owner_names(I._kv_get(base, token, C.OWNER_NAMES_KEY))
+        except Exception:  # noqa: BLE001 — without the list the run still covers last night's names
+            owner = []
+    if bars_loader is None:
+        from .daily_bars import load_bars
+        bars_loader = lambda s: load_bars(s, "1d", lookback_days=365 * 12, fetched_by=ARTIFACT_UNIVERSE)  # noqa: E731
+    if moves is None:
+        moves = live_moves(owner, get, bars_loader)
+    picked, left = pick_names(owner, nightly, moves)
+
+    # 3. Read and judge, with the nightly list's own code.
+    spots: dict[str, float] = {}
+    live_q: dict[str, dict] = {}
+    times: dict[str, str] = {}
+    earlier: dict[str, dict] = {}
+    if stored_of is None:
+        stored_of = lambda s: (get(f"/api/options/quotes-daily/{s}", days=6) or {}).get("quotes") or []  # noqa: E731
+
+    started = clock()
+
+    def quotes_of(sym: str) -> list[dict]:
+        if (clock() - started).total_seconds() > BUDGET_S:
+            raise NoRow("not_read", f"not read: the run's {BUDGET_S // 60}-minute limit was reached first")
+        rows, spot = live_quotes(sym, session, read, sleep)
+        spots[sym], times[sym] = spot, clock().isoformat(timespec="seconds")
+        live_q[sym] = earlier_quotes(rows, None)
+        return rows
+
+    def bars_of(sym: str):
+        return with_live_bar(bars_loader(sym), spots[sym], session)
+
+    def row_guard(sym: str, side: str, row: dict) -> str | None:
+        if sym not in earlier:
+            try:
+                earlier[sym] = earlier_quotes(stored_of(sym), session)
+            except Exception:  # noqa: BLE001 — no earlier capture to compare with
+                earlier[sym] = {}
+        return held_pair(row, live_q.get(sym) or {}, earlier[sym])
+
+    art = (scan or C.scan)(base, token, names=[p["symbol"] for p in picked], quotes_of=quotes_of, bars_of=bars_of,
+                           settled_as=date.fromisoformat(session), row_guard=row_guard, workers=WORKERS)
+    why_of = {p["symbol"]: p["why"] for p in picked}
+    for c in art.get("candidates") or []:
+        c.update(quote_time_utc=times.get(c["symbol"]), quotes="IBKR, read in this session", picked_because=why_of.get(c["symbol"]))
+    results = ([{"symbol": c["symbol"], "side": c["side"], "candidate": c} for c in art.get("candidates") or []]
+               + [{**r, "side": "P"} for r in art.get("not_shown") or []])
+    cov = C.owner_coverage(owner, [p["symbol"] for p in picked], results) if owner else {"names": 0}
+    for r in cov.get("not_priced") or []:
+        if r["kind"] == "not_scanned":
+            r["reason"] = "not read in this run: left out by the 45-name limit"
+    art.setdefault("coverage", {})["owner_names"] = cov
+    n = len(art.get("candidates") or [])
+    stamp = clock().isoformat(timespec="seconds")
+    art.update(strategy=ARTIFACT_UNIVERSE, status="live", session=session, as_of_utc=stamp,
+               headline=(f"live at {stamp[11:16]} UTC: {n} spread{'s' if n != 1 else ''} pass on {len(picked)} names read"
+                         + (f"; {len(left)} left out by the {MAX_NAMES}-name limit" if left else "")),
+               names_read=picked, left_out_by_the_limit=left, quote_times_utc=times,
+               run_seconds=round((clock() - now).total_seconds()),
+               moves_since_last_close_pct={s: v for s, v in moves.items() if v is not None},
+               nightly_list_as_of=nightly.get("as_of_utc"))
+    art["how_to_read"] = ["Live list: every price, distance, credit and verdict is from IBKR quotes read in this session "
+                          "(quote_time_utc on each row), with the live price as the last close. Same price rule as the nightly list.",
+                          "Only the names in names_read were read; left_out_by_the_limit names the rest.",
+                          "A quote identical to an earlier session's capture, a one-sided leg or a prior-close price gives no row.",
+                          *[x for x in art.get("how_to_read") or [] if not x.startswith("Quotes are the nightly capture")]]
+    return art
+
+
+def live_moves(owner: list[str], get: Callable, bars_loader: Callable) -> dict[str, float | None]:
+    """Each owner name's move since its last settled close, from IBKR's last price. None when unread."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(sym: str) -> float | None:
+        try:
+            last = ((get("/api/integrations/ibkr/quote", symbol=sym, fields="31") or {}).get("quote") or {}).get("last")
+            bars = bars_loader(sym)
+            close = float(bars["close"].iloc[-1]) if bars is not None and len(bars) else None
+            return round(100 * (float(last) / close - 1), 2) if last and close else None
+        except Exception:  # noqa: BLE001 — an unread move only changes the order names are read in
+            return None
+
+    with ThreadPoolExecutor(max_workers=WORKERS) as ex:
+        return dict(zip(owner, ex.map(one, owner)))

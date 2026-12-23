@@ -438,6 +438,28 @@ def _spy_move_today() -> dict | None:
     return None
 
 
+def _live_spread_list(now=None) -> tuple[dict | None, str]:
+    """(the live list, why) when it may be served as THE list: a real live run, under 3 hours
+    old, while the session is open by the exchange calendar. Else (None, the reason)."""
+    from datetime import datetime, timezone
+    from .. import spread_candidates_live as _l
+    now = now or datetime.now(timezone.utc)
+    try:
+        out = _get(f"/api/today-setups/{_l.ARTIFACT_UNIVERSE}/latest")
+        art = (out or {}).get("artifact") if isinstance(out, dict) else None
+    except Exception as e:  # noqa: BLE001 — the nightly list is still served, with the reason
+        return None, f"the live list could not be read: {str(e)[:100]}"
+    try:
+        from ..cli.paper_spread_book import session_now
+        sess = session_now(now)
+        is_open = bool(sess.get("open")) and (not isinstance(art, dict) or art.get("session") == sess.get("session"))
+    except Exception:  # noqa: BLE001 — no calendar here: weekday hours only
+        from ..spread_candidates import us_session_open
+        is_open = us_session_open(now)
+    ok, why = _l.is_fresh(art, now, is_open)
+    return (art if ok else None), why
+
+
 def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = None) -> dict:
     """Credit spreads — puts (side P) and calls (side C) in one list — that pass the owner's PRICE rule (spread_check's
     verdict: credit ≥ 1.5× the average historical loss at that distance, in
@@ -457,8 +479,13 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
     owner's per-trade size); pass 3000 for the rule's ceiling. Only the
     expiries the capture stored are searched (`expiries_searched`). No `symbols`: the
     last published list. `symbols` (comma list, ≤ 8): run now for those names.
-    Quotes are the stored capture, not live — re-check a row with spread_check
-    in the session. `coverage.owner_names` says how many of the owner's own
+    `list` says which list this is. While the US session is open and the live
+    run (10:00 and 13:00 New York) published under 3 hours ago, it is `live`:
+    IBKR quotes read in this session for up to 45 names (`names_read`,
+    `left_out_by_the_limit`), each row with its `quote_time_utc`, judged by the
+    same rule with the live price as the last close. Otherwise it is `nightly`
+    (stored closing quotes, not live — re-check a row with spread_recheck) and
+    `live_list` says why the live one is not served. `coverage.owner_names` says how many of the owner's own
     names (a stored copy of his lists) the scan priced and names every one it
     did not, with the reason: read it first. A row from under 3 years of bars
     carries a `short history` warning. A screen of a rule, not a tested
@@ -472,6 +499,15 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
             art = _c.scan(_api_base(), _resolve_api_token() or "", only=only)
             return {"_source": "live://spread_candidates/scan(on_demand)", "fetched_at": _now_iso(), "ok": True,
                     **_slim_spread_candidates(art, max_loss_gbp)}
+        live, live_why = _live_spread_list()
+        if live is not None:
+            return {"list": "live", "freshness_note": f"LIVE LIST: {live.get('headline')}. IBKR quotes read in this session; "
+                                                      "only the names in names_read were read.",
+                    "session": live.get("session"), "names_read": live.get("names_read"),
+                    "left_out_by_the_limit": live.get("left_out_by_the_limit"),
+                    "nightly_list_as_of": live.get("nightly_list_as_of"),
+                    "_source": "live://today-setups/spread_candidates_live", "fetched_at": _now_iso(), "ok": True,
+                    **_slim_spread_candidates(live, max_loss_gbp)}
         out = _get(f"/api/today-setups/{_c.ARTIFACT_UNIVERSE}/latest")
         art = (out or {}).get("artifact") if isinstance(out, dict) else None
         if not isinstance(art, dict):
@@ -484,7 +520,7 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
         notice = _c.in_session_notice((max(art.get("quote_sessions") or []) if art.get("quote_sessions") else None)
                                       or (settled.isoformat() if settled else None),
                                       market_move=_spy_move_today())
-        return {"stale": stale,
+        return {"list": "nightly", "live_list": f"not served: {live_why}", "stale": stale,
                 **({"in_session_notice": notice} if notice else {}),
                 "freshness_note": (f"STALE: chains captured {max(caps) if caps else 'never'}, last session {settled}. "
                                    "Do not read it as today's list." if stale

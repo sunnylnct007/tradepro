@@ -3361,3 +3361,25 @@ A, C, B, D, E. This entry is Fix A only.
   two lists already held in `desk_verdict_lists`), 15 names appended to `option_capture_extra_symbols`, and
   the same 15 in `paper_spread_book.added_later`.
 - Bars: all 15 new names already hold daily bars to 22 Dec; two hold under two years.
+
+
+## 23 Dec 2026 — Spread list, Fix C: a live run during the session (no orders)
+
+- New job `tradepro-spread-candidates-live` (`cli/spread_candidates_live.py`, module `spread_candidates_live.py`),
+  scheduled on Fargate at 10:00 and 13:00 New York (ccit-infra). It publishes `today-setups/spread_candidates_live`.
+  The nightly list is not touched and none of these quotes is written to `option_quote_daily`.
+- Names, up to 45, in the spec's order: owner names with no answer overnight, owner names that moved 3% or
+  more, last night's candidates, near misses (credit at least 70% of what the rule needed), the other owner
+  names. `left_out_by_the_limit` lists the rest. A name not reached inside 25 minutes is `not_read`.
+- Judged by the nightly list's own code: `spread_candidates.scan` takes the live pieces as arguments
+  (`names`, `quotes_of`, `bars_of`, `settled_as`, `row_guard`). The live price is added as the session's bar.
+- Guards: the session must be open by the exchange calendar (a half-day runs at 10:00 only); a prior-close
+  price is not a live read; a one-sided leg gives no row; a pair whose four quotes equal an earlier session's
+  capture gives no row (`held_quotes`).
+- IBKR dark: SPY is probed first, then every 5 minutes for 30 minutes. Still dark: the artifact is
+  `no live prices` with the time and no rows. Last night's numbers are never published as live.
+- MCP `spread_candidates` returns `list: live` when the live list is under 3 hours old and the session is
+  open, else `list: nightly` with `live_list` saying why. Run log process `spread-candidates-live`.
+- Measured before the open on 23 Dec: 3 names took about 2 minutes with 3 readers, so 45 names may not fit
+  25 minutes. `run_seconds` is on the artifact; read it after the first real run before changing the cap.
+- Not built here: a desk card for the live list. Fixes B, D and E are still to do.

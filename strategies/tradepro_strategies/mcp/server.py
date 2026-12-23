@@ -595,7 +595,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         (`why_this_pair`); `choices` = the same name at a smaller max loss.
         max_loss_gbp = each name's best pair within that loss (default
         1500; 3000 = the rule's ceiling).
-        Stored quotes, not live: confirm a row with spread_recheck. Places nothing."""
+        `list` = live (IBKR quotes read this session by the 10:00 / 13:00 New York run,
+        under 3 hours old, up to 45 names, `quote_time_utc` per row) or nightly
+        (stored closing quotes: confirm a row with spread_recheck; `live_list` says
+        why the live one is not served). Places nothing."""
         return _json(t.spread_candidates(symbols or None, max_loss_gbp if max_loss_gbp and max_loss_gbp > 0 else None))
 
     @mcp.tool()
