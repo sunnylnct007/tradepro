@@ -3383,3 +3383,25 @@ A, C, B, D, E. This entry is Fix A only.
 - Measured before the open on 23 Dec: 3 names took about 2 minutes with 3 readers, so 45 names may not fit
   25 minutes. `run_seconds` is on the artifact; read it after the first real run before changing the cap.
 - Not built here: a desk card for the live list. Fixes B, D and E are still to do.
+
+
+## 23 Dec 2026 — Spread list, Fix B: every captured name holds a usable expiry
+
+Cause, found before any code changed (two names held only 19 Mar 2027 on 21 Dec):
+
+- Neither name had any after-close January row on 21 Dec. The March rows were written by other jobs at
+  other hours, not by the main pass.
+- That night IBKR answered "no contracts" for the January month on many names (Yahoo fallback on 14 of
+  123; 71 of 127 on 22 Dec). The main pass asks IBKR once per right, the Yahoo fallback resolved to a far
+  expiry, and `second_expiry_pass` asks only names IBKR served. Nothing checked what was left.
+- The per-name log line for 21 Dec is in CloudWatch and was not read (AWS login expired).
+
+The fix, in `cli/option_chain_capture.py`:
+
+- `usable_expiry_pass` runs after the second-expiry pass, for every captured name whatever its source. A
+  name with no stored expiry 14 to 60 days out is asked of IBKR again with weeklies allowed, at 35 and then
+  21 days. Only rows inside the window are stored. Budget 15 minutes.
+- A name that still has none is printed and written to the run log (`option-chain-capture`, kind
+  `usable_expiry`, warn). The spread list already reports it as `no_expiry` under
+  `coverage.owner_names.not_priced`, so it is not counted as priced.
+- `second_expiry_pass` now records the expiry it added, so the check sees it.

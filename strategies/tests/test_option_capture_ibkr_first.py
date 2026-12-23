@@ -133,3 +133,42 @@ def test_the_second_pass_stops_at_its_budget_and_a_failure_does_not_stop_it():
         return [_leg("2027-01-02")], {}
     out = C.second_expiry_pass(["A", "B", "Z"], {}, capture=capture, post=len, clock=lambda: next(ticks), budget_s=1500)
     assert out["asked"] == 2 and out["added"] == 1 and out["stopped_at_budget"] is True
+
+
+# ── every captured name holds an expiry the spread list can use (Fix B) ───
+
+def test_a_name_holding_only_a_far_expiry_is_asked_again_and_only_window_rows_are_stored():
+    from datetime import date
+    session = date(2026, 12, 21)
+    held = {"OK": {"2027-01-29"}, "FAR": {"2027-03-19"}, "STILL": {"2027-03-19"}, "ERR": {"2026-12-24"}}
+    served = {("FAR", 35): [_leg("2027-03-19")], ("FAR", 21): [_leg("2027-01-15"), _leg("2027-03-19")], ("STILL", 35): [], ("STILL", 21): []}
+    asked, posted = [], []
+
+    def capture(sym, *, target_dte, rights, prefer_monthly):
+        asked.append((sym, target_dte, prefer_monthly))
+        if sym == "ERR":
+            raise RuntimeError("boom")
+        return served[(sym, target_dte)], {}
+    out = C.usable_expiry_pass(held, session, capture=capture, post=lambda rows: posted.append(rows) or len(rows))
+    assert out["lacking"] == ["FAR", "STILL", "ERR"] and out["fixed"] == ["FAR"] and out["legs"] == 1
+    assert out["no_expiry"] == {"STILL": ["2027-03-19"], "ERR": ["2026-12-24"]}
+    assert posted == [[_leg("2027-01-15")]] and ("OK", 35, False) not in asked
+    assert asked[:2] == [("FAR", 35, False), ("FAR", 21, False)] and "2027-01-15" in held["FAR"]
+
+
+def test_the_usable_window_is_14_to_60_days_and_the_pass_names_what_it_could_not_ask():
+    from datetime import date
+    session = date(2026, 12, 21)
+    assert C.lacks_usable_expiry({"2027-01-03", "2027-02-20"}, session)          # 13 and 61 days
+    assert not C.lacks_usable_expiry({"2027-01-04"}, session) and not C.lacks_usable_expiry({"2027-02-19"}, session)
+    assert C.lacks_usable_expiry(set(), session)
+    ticks = iter([0, 0, 2000])
+    out = C.usable_expiry_pass({"A": {"2027-03-19"}, "B": set()}, session, capture=lambda *a, **k: ([], {}), post=len,
+                               clock=lambda: next(ticks), budget_s=900)
+    assert out["not_asked"] == ["B"] and set(out["no_expiry"]) == {"A", "B"}
+
+
+def test_the_second_pass_records_the_expiry_it_added():
+    held = {"A": {"2027-03-19"}}
+    C.second_expiry_pass(["A"], held, capture=lambda sym, **k: ([_leg("2027-01-15")], {}), post=len)
+    assert held["A"] == {"2027-03-19", "2027-01-15"}
