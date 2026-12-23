@@ -5595,6 +5595,9 @@ def spread_check(symbol: str, expiry: str, short_strike: float, long_strike: flo
     store — P(short finished ITM), P(touched), P(full loss), the AVERAGE LOSS
     as a share of width (= the credit needed just to break even) and the
     expectancy per spread at the live mid; known events inside the life.
+    `quotes_delayed: true` beside the verdict means Yahoo's delayed quotes were
+    used while the US session is open (IBKR is asked twice for the strikes
+    first, the second time from its live price): treat that verdict as late.
     verdict: the owner's rule of 4 Dec 2026 (spread_check.RULE_DEFAULTS, kv
     `spread_rule`) — credit >= 1.5x break-even in full and each half, >= 10%
     of width and >= $1.00, max loss <= £3,000. Hold-to-expiry, bars only;
