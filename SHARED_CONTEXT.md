@@ -3453,3 +3453,15 @@ No orders, no new price rule, no paper book changed.
 - Builder's readings: "minimum credit" is the largest of the price rule's three floors (1.5 times the average
   loss, 10% of width, $1); a pair whose credit is enough but which the rule fails on another count is NO, not
   CLOSE. `ibkr_screen_names` is empty today; the 13 screen names without price history are not harvested yet.
+
+
+## 23 Dec 2026 — Spread list, Fix E: spread_check prices the strikes it is asked about
+
+- Cause of "IBKR quoted 5 legs but not strike(s) 490" (five names on 22 Dec): `spread_check._chain` already
+  asked for a window around the pair, but measured it from the last close with a 2% margin, while the chain
+  route measures from its own live price. The stocks had moved 5% to 9%, so the window missed the strikes.
+- Now: when a strike is missing and the live price is more than 0.5% from the close, or the strike is listed
+  with no quote yet (a cold read), IBKR is asked once more from the live price with spread_recheck's 5%
+  margin. The second answer is used only if it holds more of the strikes. Yahoo is still the named fallback.
+- `quotes_delayed: true` (with `quotes_delayed_note`) sits beside the verdict when Yahoo quotes were used
+  while the US session is open. MCP `spread_check` says so.

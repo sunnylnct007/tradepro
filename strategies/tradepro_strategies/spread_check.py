@@ -256,6 +256,10 @@ def check(sym: str, expiry: str, short_strike: float, long_strike: float, *, rig
             session = I.us_session_state(_dt.now(_tz.utc))["state"]
         except Exception:  # noqa: BLE001 — no session read: say nothing rather than guess
             session = None
+    if str(note).startswith("YAHOO") and session == "open":
+        # Fix E: a delayed quote used while the market is open is said beside the verdict.
+        out["quotes_delayed"] = True
+        out["quotes_delayed_note"] = "Yahoo delayed quotes were used while the US session is open: " + str(note)[:200]
     spot, spot_source, spot_live = pick_spot(settled, settled_as_of, live_spot)
     out.update(spot_source=spot_source, spot_is_live=spot_live,
                settled_close=round(settled, 2), settled_close_as_of=settled_as_of)
@@ -393,6 +397,9 @@ def cross_checks(live: dict, width: float, full: dict, similar: dict, multiple: 
 
 
 WINDOW_PAD = 0.02   # the strike window asked of IBKR: the two strikes, 2% of the price either side
+RETRY_PAD = 0.05    # the second ask: spread_recheck's wider window, measured from the live price
+RETRY_WAIT_S = 3.0  # a listed strike with no quote yet is a cold read: ask once more
+MOVED = 0.005       # the live price is this far from the last close: the first window was off-centre
 
 
 def _chain(base: str, token: str, sym: str, expiry: str, right: str,
@@ -405,24 +412,43 @@ def _chain(base: str, token: str, sym: str, expiry: str, right: str,
     spread. Without them the route returns the strikes nearest the price, and a
     spread 8% out of the money came back "legs not quoted" in a healthy session
     (12 Dec 2026: QQQ returned 625–660 for a 560/550 spread)."""
+    import time
+
     import requests
     h = {"Authorization": f"Bearer {token}"} if token else {}
     d = date.fromisoformat(expiry)
-    params = {"month": d.strftime("%b%y").upper(), "right": right, "maxStrikes": 40,
-              "expiry": d.strftime("%Y%m%d")}
-    if strikes and ref and ref > 0:
-        params.update(minPct=round(min(strikes) / ref - 1 - WINDOW_PAD, 4),
-                      maxPct=round(max(strikes) / ref - 1 + WINDOW_PAD, 4))
-    try:
+
+    def ask(measure_from: float | None, pad: float):
+        params = {"month": d.strftime("%b%y").upper(), "right": right, "maxStrikes": 40,
+                  "expiry": d.strftime("%Y%m%d")}
+        if strikes and measure_from and measure_from > 0:
+            params.update(minPct=round(min(strikes) / measure_from - 1 - pad, 4),
+                          maxPct=round(max(strikes) / measure_from - 1 + pad, 4))
         r = requests.get(f"{base.rstrip('/')}/api/ibkr/chain/{sym}", params=params, headers=h, timeout=120)
         j = r.json() if r.status_code == 200 else {}
+        live = (float(j["spot"]), str(j["spotSource"])) if j.get("spot") and j.get("spotSource") else None
+        legs = [{"strike": x.get("strike"), "bid": x.get("bid"), "ask": x.get("ask"), "delta": x.get("delta")}
+                for x in (j.get("legs") or [])]
+        quoted = [x for x in legs if x["bid"] is not None and x["ask"] is not None]
+        return j, live, legs, quoted, {float(x["strike"]) for x in quoted if x.get("strike") is not None}
+    try:
+        j, live, legs, quoted, have = ask(ref, WINDOW_PAD)
+        missing = [float(k) for k in strikes if float(k) not in have]
+        if missing and not j.get("error"):
+            # Fix E (owner spec, 22 Dec 2026): "IBKR quoted 5 legs but not strike(s) 490" on five names
+            # in one session. The route measures the window from ITS live price; ours came from the
+            # last close, and the stocks had moved 5% to 9%. A strike that is listed with no quote
+            # yet is a cold read. Either way, ask once more, as spread_recheck does.
+            listed = {float(x["strike"]) for x in legs if x.get("strike") is not None}
+            moved = bool(live and ref and abs(live[0] / ref - 1) > MOVED)
+            if moved or any(k in listed for k in missing):
+                if not moved:
+                    time.sleep(RETRY_WAIT_S)
+                j2, live2, legs2, quoted2, have2 = ask(live[0] if live else ref, RETRY_PAD)
+                if len([k for k in strikes if float(k) not in have2]) < len(missing):
+                    j, live, legs, quoted, have = j2, live2 or live, legs2, quoted2, have2
     except Exception as exc:  # noqa: BLE001
         return [], str(exc)[:120], None
-    live = (float(j["spot"]), str(j["spotSource"])) if j.get("spot") and j.get("spotSource") else None
-    legs = [{"strike": x.get("strike"), "bid": x.get("bid"), "ask": x.get("ask"), "delta": x.get("delta")}
-            for x in (j.get("legs") or [])]
-    quoted = [x for x in legs if x["bid"] is not None and x["ask"] is not None]
-    have = {float(x["strike"]) for x in quoted if x.get("strike") is not None}
     if quoted and all(float(k) in have for k in strikes):
         return quoted, (str(j.get("error") or "") or "live"), live
     reason = str(j.get("error") or "") or (

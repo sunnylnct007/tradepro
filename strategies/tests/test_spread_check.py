@@ -303,3 +303,60 @@ def test_quoted_legs_that_miss_the_spread_go_to_yahoo_and_name_the_missing_strik
     monkeypatch.setattr(S, "_yahoo_legs", lambda sym, d, right: [{"strike": 560.0, "bid": 1.0, "ask": 1.2, "delta": None}])
     legs, note, _ = S._chain("http://x", "t", "QQQ", "2027-01-15", "P", strikes=(560.0, 550.0), ref=640.0)
     assert note.startswith("YAHOO fallback") and "not strike(s) 560, 550" in note and legs[0]["strike"] == 560.0
+
+
+# ── Fix E: price the strikes that were asked about ────────────────────────
+
+def _route(monkeypatch, replies):
+    import requests
+    asked = []
+
+    class R:
+        status_code = 200
+
+        def __init__(self, body):
+            self.body = body
+
+        def json(self):
+            return self.body
+
+    def get(url, params=None, **k):
+        asked.append(dict(params))
+        return R(replies[min(len(asked), len(replies)) - 1])
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(S, "_yahoo_legs", lambda sym, d, right: [{"strike": 490.0, "bid": 1.0, "ask": 1.2, "delta": None}])
+    return asked
+
+
+def test_a_window_measured_from_a_stale_close_is_asked_again_from_the_live_price(monkeypatch):
+    first = {"spot": 585.0, "spotSource": "last", "legs": [{"strike": 560, "bid": 9.0, "ask": 9.2}]}
+    second = {"spot": 585.0, "spotSource": "last", "legs": [{"strike": 490, "bid": 2.0, "ask": 2.2}, {"strike": 470, "bid": 1.0, "ask": 1.2}]}
+    asked = _route(monkeypatch, [first, second])
+    legs, note, live = S._chain("http://x", "t", "STX", "2027-01-15", "P", strikes=(490.0, 470.0), ref=640.0)
+    assert note == "live" and {x["strike"] for x in legs} == {490, 470} and live == (585.0, "last")
+    assert len(asked) == 2 and asked[1]["minPct"] == round(470 / 585 - 1 - S.RETRY_PAD, 4) and asked[1]["maxPct"] == round(490 / 585 - 1 + S.RETRY_PAD, 4)
+
+
+def test_a_listed_strike_with_no_quote_yet_is_asked_once_more_then_yahoo_is_named(monkeypatch):
+    import time
+    naps = []
+    monkeypatch.setattr(time, "sleep", naps.append)
+    cold = {"spot": 640.0, "spotSource": "last", "legs": [{"strike": 490, "bid": None, "ask": None}, {"strike": 470, "bid": 1.0, "ask": 1.2}]}
+    asked = _route(monkeypatch, [cold, cold])
+    legs, note, _ = S._chain("http://x", "t", "STX", "2027-01-15", "P", strikes=(490.0, 470.0), ref=640.0)
+    assert len(asked) == 2 and naps == [S.RETRY_WAIT_S] and note.startswith("YAHOO fallback, delayed quotes") and "not strike(s) 490" in note
+
+
+def test_a_yahoo_quote_used_in_the_session_says_quotes_delayed_beside_the_verdict(monkeypatch):
+    rng = np.random.default_rng(0)
+    c = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 1200)))
+    ks, kl = round(float(c[-1]) * 0.9), round(float(c[-1]) * 0.9) - 5
+    legs = [{"strike": ks, "bid": 1.9, "ask": 2.1, "delta": None}, {"strike": kl, "bid": 0.4, "ask": 0.6, "delta": None}]
+    note = {"v": "YAHOO fallback, delayed quotes (IBKR: IBKR quoted 5 legs but not strike(s) 90)"}
+    monkeypatch.setattr(S, "_chain", lambda *a, **k: (legs, note["v"], None))
+    kw = dict(base="http://x", token="t", today=date(2026, 12, 2), bars=_bars(c), events={}, rule_kv={}, fx=(0.75, "test"))
+    r = S.check("XYZ", "2027-01-15", ks, kl, session="open", **kw)
+    assert r["quotes_delayed"] is True and r["verdict"] in ("PASS", "FAIL") and "Yahoo delayed quotes" in r["quotes_delayed_note"]
+    assert "quotes_delayed" not in S.check("XYZ", "2027-01-15", ks, kl, session="closed", **kw)      # after hours every quote is a close
+    note["v"] = "live"
+    assert "quotes_delayed" not in S.check("XYZ", "2027-01-15", ks, kl, session="open", **kw)
