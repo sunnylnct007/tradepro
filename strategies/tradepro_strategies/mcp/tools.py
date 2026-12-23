@@ -1255,7 +1255,7 @@ def get_ibkr_headlines(symbol: str, limit: int = 50) -> dict:
     items = [{"headline": r.get("headline"), "published_at": r.get("publishedAt"),
               "source": r.get("provider") or r.get("sourceCode"), "source_code": r.get("sourceCode"),
               "id": r.get("id"), "url": r.get("link"), "repeats": r.get("repeats"),
-              "score": scores.get(r.get("id")), "_source": f"{src}/items[{i}]"}
+              "score": HS.stored_score(r, scores), "_source": f"{src}/items[{i}]"}
              for i, r in enumerate(kept)]
     return {**out, "ok": True, "count": len(items), **counts,
             "scored": sum(1 for i in items if i["score"]), "score_use": HS.USE, "scores_note": scores_note,

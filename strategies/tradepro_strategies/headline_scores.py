@@ -25,11 +25,42 @@ USE = "information only: not tested against later price moves; no rule or order 
 
 # Dow Jones insider lines: "VP Smith Surrenders 8,914 Of Acme Inc >ACME".
 # The share count and "Of" are required so "Acme Acquires Widget Co" is kept.
-_INSIDER = re.compile(r"\b(Registers|Acquires|Surrenders|Gifts)\s+[\d][\d,.]*[KMB]?\s+Of\b", re.IGNORECASE)
+# "Sells", "Buys", "Disposes" and the round-ups ("Substantial Insider Sales",
+# "Insider Review For Week Ended ...") were added 23 Dec 2026 after the owner's
+# reader found them still scored.
+_INSIDER = re.compile(r"\b(Registers|Acquires|Surrenders|Gifts|Sells|Buys|Disposes)\s+[\d][\d,.]*[KMB]?\s+Of\b"
+                      r"|\bInsider\s+(Sales|Review|Buying|Selling|Purchases|Trades|Transactions)\b", re.IGNORECASE)
 
 
 def is_insider_filing(title: str | None) -> bool:
     return bool(_INSIDER.search(title or ""))
+
+
+# A headline that only reports a price move ("Dell Climbs 8.4%", "Acme Inc.
+# Stock Slides 5.8%, Underperforms Peers", "Dow's 400-Point Rally Led By Gains
+# In ...") describes the past. The model gave these +/-0.6 to 0.7; they are
+# stored neutral instead, without asking the model (owner's reader, 23 Dec 2026).
+# A move WITH its cause ("... Leaps 25% on Trial Results") is news and is scored.
+_MOVE_VERBS = (r"Rall(?:y|ies)|Climbs?|Advances?|Rises?|Gains?|Jumps?|Surges?|Soars?|Leaps?|Pops?|"
+               r"Slips?|Slides?|Falls?|Sheds?|Sinks?|Drops?|Tumbles?|Plunges?|Declines?|Dips?|Loses?")
+_MOVE = re.compile(r"^\*?\s*(?P<who>[\w .,&'/\-]{2,70}?)\s+(?:(?:Is|Are)\s+)?(?:" + _MOVE_VERBS + r"|Up|Down)\s+"
+                   r"(?:(?:Over|Nearly|About|Almost|More Than)\s+)?\d[\d.]*%(?P<rest>.*)$", re.IGNORECASE)
+_NOT_A_SHARE_PRICE = re.compile(r"\b(Sales|Revenue|Spending|Profit|Earnings|Income|Rates?|Prices|Output|Orders|"
+                                r"Shipments|Deliveries|Margin|Stake|Says|Target)\b", re.IGNORECASE)
+_CAUSE = re.compile(r"\b(on|after|as|amid|following|because|despite|why|but|with|ahead of|over)\b", re.IGNORECASE)
+_INDEX_MOVE = re.compile(r"\bDow\b.*\d[\d,]*[- ]Points?\b.*\b(Gains|Losses)\b|\b(Gains|Losses)\b.*\bDow\b.*\d[\d,]*[- ]Points?\b",
+                         re.IGNORECASE)
+PRICE_MOVE_THEME = "price move"
+PRICE_MOVE_SCORE = {"about": "subject", "direction": "neutral", "sentiment": 0.0, "material": False,
+                    "themes": [PRICE_MOVE_THEME]}
+
+
+def is_price_move(title: str | None) -> bool:
+    t = re.sub(r"\s+--\s+[\w .&']{2,40}$", "", (title or "").strip())
+    if _INDEX_MOVE.search(t):
+        return True
+    m = _MOVE.match(t)
+    return bool(m and not _NOT_A_SHARE_PRICE.search(m.group("who")) and not _CAUSE.search(m.group("rest")))
 
 
 def headline_key(title: str | None) -> str:
@@ -46,10 +77,68 @@ def feed_id(title: str | None) -> str:
     return "FH$" + hashlib.sha1(headline_key(title).encode()).hexdigest()[:16]
 
 
-def clean(items: list[dict], title_key: str = "headline") -> tuple[list[dict], dict]:
-    """Drop insider filings; keep the first of each repeated headline and put
-    the number of copies on it as `repeats`. Order is kept."""
-    out: list[dict] = []; seen: dict[str, dict] = {}; filings = dupes = 0
+# Words that say nothing about which story a headline tells.
+_STORY_STOP = frozenset("""the and for with from that this its his her their are was were will has have had not but new now says said
+say inc corp corporation company ltd plc co the stock stocks share shares press release update news today report
+after amid over into more than about what why how who""".split())
+STORY_WINDOW_HOURS = 18
+STORY_SHARED_MIN = 4
+STORY_OVERLAP_MIN = 0.6
+
+
+_BROKER = re.compile(r" by ([a-z0-9 ]{2,40})$")
+
+
+def _story(title: str | None) -> tuple[str, frozenset]:
+    """(key, words) for telling two wordings of one story apart from two
+    stories: the 'Press Release:' label, '>TICK' tags and (R) marks are dropped."""
+    t = re.sub(r"\s*>[A-Z .]+$", "", (title or "").strip())
+    t = re.sub(r"^\*?\s*press release:\s*", "", t, flags=re.IGNORECASE)
+    key = headline_key(re.sub(r"\((?:R|TM)\)", "", t))
+    words = frozenset(w[:-1] if len(w) > 4 and w.endswith("s") else w
+                      for w in key.split() if len(w) >= 3 and w not in _STORY_STOP)
+    return key, words
+
+
+def _when(value) -> float | None:
+    from datetime import datetime, timezone
+    try:
+        if isinstance(value, (int, float)):
+            return float(value)
+        d = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def same_story(a: tuple, b: tuple) -> bool:
+    """Two (key, words, time) headlines tell one story when they were published
+    within STORY_WINDOW_HOURS and either one is the cut-off start of the other,
+    or they share at least STORY_SHARED_MIN telling words making up
+    STORY_OVERLAP_MIN of the shorter. Measured on the 23 Dec store: six versions
+    of one drug-review story fold to two (wire and newspaper wordings share too
+    few words to join); the window is short so a daily column does not join
+    yesterday's; it is meant to miss rather than join two stories."""
+    (ka, wa, ta), (kb, wb, tb) = a, b
+    if ta is None or tb is None or abs(ta - tb) > STORY_WINDOW_HOURS * 3600:
+        return False
+    by_a, by_b = _BROKER.search(ka), _BROKER.search(kb)
+    if by_a and by_b and by_a.group(1) != by_b.group(1):
+        return False              # two brokers' rating changes are two items, however alike the wording
+    short, long_ = (ka, kb) if len(ka) <= len(kb) else (kb, ka)
+    if len(short) >= 20 and long_.startswith(short):
+        return True
+    shared = len(wa & wb)
+    return shared >= STORY_SHARED_MIN and shared / max(1, min(len(wa), len(wb))) >= STORY_OVERLAP_MIN
+
+
+def clean(items: list[dict], title_key: str = "headline", time_key: str = "publishedAt") -> tuple[list[dict], dict]:
+    """Drop insider filings; keep the first of each repeated headline (same
+    words, or another wording of the same story: `same_story`) and put the
+    number of copies on it as `repeats` and their ids as `also_ids`, so a score
+    stored under any copy can be shown on the kept one. Order is kept."""
+    out: list[dict] = []; seen: dict[str, dict] = {}; stories: list[tuple[tuple, dict]] = []
+    filings = dupes = 0
     for it in items:
         title = it.get(title_key)
         if is_insider_filing(title):
@@ -58,12 +147,24 @@ def clean(items: list[dict], title_key: str = "headline") -> tuple[list[dict], d
         k = headline_key(title)
         if not k:
             continue
-        if k in seen:
-            seen[k]["repeats"] += 1; dupes += 1
+        sk, words = _story(title)
+        mark = (sk, words, _when(it.get(time_key)))
+        row = seen.get(k) or next((r for m, r in stories if same_story(mark, m)), None)
+        if row is not None:
+            row["repeats"] += 1; dupes += 1
+            if it.get("id") and it.get("id") != row.get("id"):
+                row["also_ids"].append(it["id"])
+            stories.append((mark, row))
             continue
-        row = {**it, "repeats": 1}
-        seen[k] = row; out.append(row)
+        row = {**it, "repeats": 1, "also_ids": []}
+        seen[k] = row; out.append(row); stories.append((mark, row))
     return out, {"insider_filings_dropped": filings, "repeats_folded": dupes}
+
+
+def stored_score(row: dict, scores: dict):
+    """The stored score for a kept headline: its own, else one stored under a
+    folded copy of it."""
+    return next((scores[i] for i in [row.get("id"), *(row.get("also_ids") or [])] if i and scores.get(i)), None)
 
 
 PROMPT = """You score one news headline for its effect on one stock: {symbol}.
