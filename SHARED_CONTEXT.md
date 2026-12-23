@@ -3568,3 +3568,11 @@ strategies/NEWS_IBKR_V1.md, last section.
 - With one worker, 45 names may not fit the 25-minute limit. Names not read are listed, as before.
 - Before the open the paper feed was dark (14:42 to 14:58 UTC, authenticated, established false). One pause and
   resume of the paper session brought prices back at 14:59:58 UTC.
+
+## 23 Dec 2026 — IBKR per-name news kept asking while IBKR answered 429
+
+`IBKRClient.GetNewsAsync` held the route back only after a 5xx or no reply. On a 429 every name was still sent,
+and the Mac scoring job asks `/api/integrations/ibkr/news/{symbol}` for ~60 names every half hour: requests that
+added to the limit the option reads share. Now a 429 holds the route for 20 minutes, and a route that keeps
+failing is asked less often (hold doubles, two hours at most; `IBKRClient.NewsHold`). `fresh=true` still asks.
+This is not the shared request limit across all IBKR calls; that is separate work.
