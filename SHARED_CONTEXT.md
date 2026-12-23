@@ -3503,3 +3503,22 @@ assistant and did not reduce losses. **Nothing in the checks, the results or the
   from only 47 names, and the chart test in the spec used the same 47 names.
 - OWED before 29 Jan: repeat the chart-check test on TradePro's own bars (full universe, earlier years),
   pre-register it, and report any disagreement instead of changing the checks.
+
+## 23 Dec 2026 — CHART_CHECKS_SPREAD_LOSS_V1: the chart-check test repeated on TradePro's bars. NO CHANGE TO THE TRADE LIST
+
+Gates `strategies/CHART_CHECKS_SPREAD_LOSS_GATES_V1.md` (commit 757043dc, before the run), result
+`strategies/CHART_CHECKS_SPREAD_LOSS_V1_RESULT.md`, code `tradepro_strategies/chart_checks_study.py`.
+**TRADE_LIST_V2 stays frozen until 29 Jan 2027. Both findings below are on `strategies/TRADE_LIST_REVIEW_29_JAN.md`.**
+
+- 136 scan names, 2007 to 2026, 117,255 test dates. Loss = share of width lost at expiry, strike one normal
+  move away, 17 sessions. No option prices. Surviving names only.
+- 2022 to 2026: five of six figures agree with the assistant's test, and no chart check reduces losses. The
+  one disagreement is the three put checks together: assistant +1.2 points, TradePro -0.08 (range -1.21 to +0.98).
+- 2007 to 2026: the three put checks together pass both marks (6.09% v 7.12%, -1.0 point, both halves). No
+  single check passes. The call chart checks show nothing.
+- Volatility over 1.5 times its one-year median passes over 20 years (5.37% v 7.19%, -1.8 points, both
+  halves). First check of it outside the assistant's data.
+- Neither is a profit result. Next test for either is on captured chains, after the review decides.
+- BAR STORE FAULT: 91 one-day moves over 40% across the 136 names; some are adjustment seams (for example a
+  doubling in one name on 19 Aug 2026 and a spin-off in 2008 that was not adjusted). Leaving out the 1,856
+  affected test dates changes no result. The seams are not repaired yet.
