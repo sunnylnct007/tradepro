@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import { NameHeadlines } from "./NameHeadlines";
 import { api, type IbkrNewsReadStatus } from "../../api/client";
 
 type Point = { broker: string; date: string; currency: string | null; value: number };
@@ -154,6 +155,7 @@ export function DeskRightRail() {
 
       <MarketColumn />
       <IbkrHeadlineRead />
+      <NameHeadlines />
     </aside>
   );
 }

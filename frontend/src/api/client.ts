@@ -422,6 +422,23 @@ export const api = {
     }>("/api/integrations/ibkr/market-news?category=briefing"),
   /** The last Gateway headline read and any waiting "read now" request (NEWS_IBKR_V1 route B). */
   ibkrNewsRead: () => get<IbkrNewsReadStatus>("/api/integrations/ibkr/news-read"),
+  /** Stored IBKR headlines for one name (the Gateway reads). ok=false carries the reason. */
+  ibkrNewsFor: (symbol: string) =>
+    get<{
+      ok: boolean; reason: string | null; readAtUtc?: string | null;
+      items: Array<{ id: string | null; sourceCode: string | null; provider: string | null; headline: string; publishedAt: string | null }>;
+    }>(`/api/integrations/ibkr/news/${encodeURIComponent(symbol)}?limit=60`),
+  /** The local model's headline scores for one name. Information only. */
+  ibkrNewsScores: (symbol: string) =>
+    get<{
+      ok: boolean; reason: string | null;
+      items: Array<{ id: string; sentiment: number | null; direction: string | null; about: string | null; model: string }>;
+    }>(`/api/integrations/ibkr/news-scores/${encodeURIComponent(symbol)}`),
+  finnhubCompanyNews: (symbol: string) =>
+    get<{
+      error: string | null;
+      items: Array<{ headline: string | null; source: string | null; url: string | null; datetime: number | null }>;
+    }>(`/api/integrations/finnhub/company-news?symbol=${encodeURIComponent(symbol)}&days=2`),
   /** Ask the Mac to read IBKR headlines over the Gateway. Leaves a request; the Mac picks it up within two minutes. */
   requestIbkrNewsRead: () =>
     post<IbkrNewsReadStatus, Record<string, never>>("/api/integrations/ibkr/news-read/request", {}),
