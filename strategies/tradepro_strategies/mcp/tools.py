@@ -1989,7 +1989,12 @@ def get_paper_spread_book() -> dict:
     share of marks missing, and under `iv_history` the IV readings held per
     name and the names that cannot be ranked yet. The rule it copies FAILED its test on captured
     quotes (IV_RANK_NO_EARNINGS_V1); this is a forward record, not a call to
-    trade. Money figures appear only when the owner's maximum loss is set."""
+    trade. Money figures appear only when the owner's maximum loss is set.
+    Each row's `iv_source` says where its volatility reading came from (the live
+    IBKR snapshot, or the latest stored daily reading when IBKR served none) and
+    `ranked_late_utc` is set on a row ranked after the fact (the 22 Dec 2026
+    rows). A day whose summary status is `failed` stored no new rows because no
+    reading could be had for any of them."""
     try:
         d = _get("/api/today-setups/paper_spread_book/latest")
     except Exception as e:  # noqa: BLE001

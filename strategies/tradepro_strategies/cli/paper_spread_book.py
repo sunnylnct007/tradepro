@@ -132,14 +132,59 @@ def _iso(yyyymmdd) -> str | None:
     return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) == 8 and s.isdigit() else None
 
 
-def iv_now(api: Api, sym: str) -> float | None:
-    """IBKR's 30-day implied volatility for the name, read now (snapshot field 7283)."""
-    try:
-        snap = (api.get("/api/integrations/ibkr/quote", symbol=sym, timeout=45).get("snapshot") or {})
-        v = float(str(snap.get("7283") or "").replace("%", "").strip())
-        return v / 100 if v > 0 else None
-    except Exception:  # noqa: BLE001 — unread is unread: the row goes to UNRANKED, labelled
+IV_TRIES, IV_WAIT_S = 3, 1.5
+IV_STORED_MAX_AGE_DAYS = 4                 # a stored reading older than this is not "now"
+IV_LIVE = "IBKR snapshot (field 7283), read at entry"
+
+
+def _iv_snapshot(api: Api, sym: str, *, sleep=time.sleep) -> float | None:
+    """IBKR's 30-day implied volatility for the name (snapshot field 7283). The first
+    snapshot of a cold name comes back empty or "N/A": asked up to three times, as
+    quant_engine/options/iv_rank.py does. On 22 Dec 2026 one unretried read returned
+    nothing for all 52 rows and the whole day was filed UNRANKED."""
+    for attempt in range(IV_TRIES):
+        try:
+            snap = (api.get("/api/integrations/ibkr/quote", symbol=sym, fields="31,7283", timeout=45).get("snapshot") or {})
+            v = float(str(snap.get("7283") or "").replace("%", "").strip())
+            if v > 0:
+                return v / 100
+        except Exception:  # noqa: BLE001 — "N/A", empty or a failed read: ask again
+            pass
+        if attempt + 1 < IV_TRIES:
+            sleep(IV_WAIT_S)
+    return None
+
+
+def stored_iv(rows: list[dict], on_or_before: str, *, exactly: bool = False) -> tuple[float, str] | None:
+    """The latest stored daily reading up to `on_or_before` (or exactly that day) → (iv, label)."""
+    ok = [r for r in rows if r.get("iv") is not None and float(r["iv"]) > 0 and
+          (str(r.get("trade_date"))[:10] == on_or_before if exactly else str(r.get("trade_date"))[:10] <= on_or_before)]
+    if not ok:
         return None
+    r = max(ok, key=lambda x: str(x["trade_date"])[:10])
+    return float(r["iv"]), f"stored daily reading {str(r['trade_date'])[:10]} ({r.get('source') or 'source not recorded'})"
+
+
+def iv_series(api: Api, sym: str) -> list[dict]:
+    try:
+        return api.get(f"/api/options/iv-daily/{sym}", days=400).get("series") or []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def iv_now(api: Api, sym: str, today: date | None = None, *, series: list[dict] | None = None,
+           sleep=time.sleep) -> tuple[float | None, str | None]:
+    """(reading, where it came from). The live snapshot first; when IBKR still serves
+    nothing, the latest stored daily reading no more than four days old, labelled as such.
+    (None, None) only when neither exists: that row is UNRANKED."""
+    v = _iv_snapshot(api, sym, sleep=sleep)
+    if v is not None:
+        return v, IV_LIVE
+    today = today or date.today()
+    got = stored_iv(series if series is not None else iv_series(api, sym), today.isoformat())
+    if got and (today - date.fromisoformat(got[1].split()[3])).days <= IV_STORED_MAX_AGE_DAYS:
+        return got[0], got[1] + ": IBKR served no live reading"
+    return None, None
 
 
 def iv_readings(api: Api, sym: str) -> list[tuple[str, float]]:
@@ -329,7 +374,10 @@ def new_entries(api: Api, book: dict, now: datetime, session: str) -> tuple[list
         cr = B.credits(sh, lg)
         if cr is None:
             return skip("no_credit: mid or q25 credit not above zero, or not under the width")
-        rk = B.iv_rank(iv_now(api, sym), iv_readings(api, sym), today)
+        series = iv_series(api, sym)
+        iv, iv_src = iv_now(api, sym, today, series=series)
+        rk = B.iv_rank(iv, [(str(r.get("trade_date"))[:10], r.get("iv")) for r in series if r.get("iv") is not None], today)
+        rk.update(iv_now=iv, iv_source=iv_src)
         arm = B.arm_of(rk["iv_rank"])
         enter, also = B.may_enter(arm, arms)
         if not enter:
@@ -371,6 +419,7 @@ def board(api: Api, days: dict, now: datetime) -> dict:
         return {k: s[k] for k in ("id", "arm", "also_control", "signal", "symbol", "kind", "expiry", "dte", "short_strike",
                                   "long_strike", "width", "spot", "short_delta", "credit_mid", "credit_q25", "credit_natural",
                                   "iv_rank", "iv_rank_readings", "next_earnings", "earnings_basis", "trend_label")} | {
+            "iv_source": s.get("iv_source"), "ranked_late_utc": s.get("ranked_late_utc")} | {
             "entered": str(s["entry_at_utc"])[:10],
             "credit_q25_pct_of_width": round(100 * float(s["credit_q25"]) / float(s["width"]), 1),
             "contracts_at_max_loss": n,
@@ -457,6 +506,12 @@ def run(api: Api, now: datetime, *, force_slot: bool = False) -> tuple[int, str]
         if all_dark:
             status = "missed"
             entries, marks, exits = [], [], []          # a dark day is recorded as missed, not as a day of missing marks
+        elif entries and all(e.get("iv_now") is None for e in entries):
+            # No volatility reading for ANY new row is a failed read, not a market fact (22 Dec 2026:
+            # 52 rows, all UNRANKED). Storing them would also block these names for the expiry.
+            status = "failed"
+            failed_names = sorted(e["symbol"] for e in entries)
+            entries = []
         break
 
     stored = api.store(marks=marks, exits=exits + settled)
@@ -471,13 +526,48 @@ def run(api: Api, now: datetime, *, force_slot: bool = False) -> tuple[int, str]
                "missing_marks": [{"spread_id": m["spread_id"], "reason": m["reason"]} for m in marks if m["status"] != "ok"]}
     if status == "missed":
         summary["note"] = "the IBKR chain was dark until 30 minutes before the close: the day is missed, nothing estimated"
+    if status == "failed":
+        summary["note"] = (f"FAILED: no implied-volatility reading, live or stored, for any of the {len(failed_names)} new rows, "
+                           "so none could be ranked. No new row was stored; marks and exits were.")
+        summary["not_entered"] = failed_names
     days[session] = summary
     api.kv_put(DAYS_KEY, days, "Paper spread book: one summary per session",
                "What each run of PAPER_SPREAD_BOOK_V1 recorded, and every name it left out with the reason.")
     line = (f"{session}: entered {summary['entered']}, marks {summary['marks_ok']} ok / {summary['marks_missing']} missing, "
             f"exits {summary['exits']}, skipped {len(skips)}" if status == "ran"
+            else f"{session}: FAILED — no volatility reading for any of {len(failed_names)} new rows; none stored"
+            if status == "failed"
             else f"{session}: MISSED — IBKR chain dark until the retry limit")
     return (0 if status == "ran" else 1), line
+
+
+def rank_late(api: Api, session: str) -> tuple[int, str]:
+    """Give the rows a session filed UNRANKED their rank from THAT session's stored daily
+    reading, marked as ranked late. Only rows with no result yet; the store refuses the rest
+    and refuses a second pass. The day's two highest RULE rows take the signal flag."""
+    book = api.book()
+    done = {x["spread_id"] for x in book["exits"]}
+    day = date.fromisoformat(session)
+    late, no_reading = [], []
+    for s in book["spreads"]:
+        if s["arm"] != B.UNRANKED or str(s["entry_at_utc"])[:10] != session or s["id"] in done or s.get("ranked_late_utc"):
+            continue
+        series = iv_series(api, s["symbol"])
+        got = stored_iv(series, session, exactly=True)
+        if not got:
+            no_reading.append(s["symbol"])
+            continue
+        rk = B.iv_rank(got[0], [(str(r.get("trade_date"))[:10], r.get("iv")) for r in series if r.get("iv") is not None], day)
+        if rk["iv_rank"] is None:
+            no_reading.append(f"{s['symbol']} (under {B.MIN_READINGS} readings)")
+            continue
+        late.append({"id": s["id"], "symbol": s["symbol"], "expiry": str(s["expiry"])[:10], "arm": B.arm_of(rk["iv_rank"]),
+                     **rk, "iv_now": got[0], "iv_source": got[1] + ": ranked late", "signal": False})
+    late = B.mark_signals(late)
+    n = api.store(late_ranks=late).get("ranked_late", 0) if late else 0
+    arms = {a: sum(r["arm"] == a for r in late) for a in (B.RULE, B.CONTROL)}
+    return 0, (f"{session}: ranked late {n} of {len(late)} sent (RULE {arms[B.RULE]}, CONTROL {arms[B.CONTROL]}); "
+               f"left UNRANKED {len(no_reading)}: {', '.join(no_reading) or 'none'}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -486,6 +576,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--publish", action="store_true", help="rebuild the board from stored rows; reads no quote")
     ap.add_argument("--coverage", action="store_true", help="IV readings held per name; writes nothing")
     ap.add_argument("--force-slot", action="store_true", help="run now although outside the slot (the session must be open)")
+    ap.add_argument("--rank-late", metavar="SESSION", help="rank that session's UNRANKED rows from its stored daily reading")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     from .push_to_api import load_credentials
@@ -494,7 +585,11 @@ def main(argv: list[str] | None = None) -> int:
     if a.coverage:
         return coverage(api)
     now = datetime.now(timezone.utc)
-    rc, line = (0, "board only") if a.publish else run(api, now, force_slot=a.force_slot)
+    if a.rank_late:
+        rc, line = rank_late(api, a.rank_late)
+        a.publish = True
+    else:
+        rc, line = (0, "board only") if a.publish else run(api, now, force_slot=a.force_slot)
     print("paper spread book: " + line)
     acted = a.publish or line[:4].isdigit()
     if acted:

@@ -3326,3 +3326,19 @@ No orders; no paper lane stopped or closed; no rule, start date or pass mark cha
   flagged `missing_in_replay`, not lost.
 - Not written yet: `sector_washout` (no basket has opened, so there is nothing to shape or test against)
   and put-spread results (none closed). The desk card (step 3) is not built; the MCP tool is.
+
+## 23 Dec 2026 — Paper spread book: the 22 Dec run filed all 52 rows UNRANKED (fixed)
+
+Found by the reviewing agent. `iv_now()` read IBKR's snapshot field 7283 once per name with no retry; IBKR
+served nothing (a cold name answers empty or "N/A"), so the first run's 52 rows all went to the UNRANKED arm
+and those names were blocked for the 29 Jan 2027 expiry.
+
+- The read is now asked up to three times (as `quant_engine/options/iv_rank.py` does). If IBKR still serves
+  nothing, the latest stored daily reading no more than four days old is used, and the row says so in
+  `iv_source`. Migration 087 adds `iv_now`, `iv_source`, `ranked_late_utc` to `paper_spread_book`.
+- A run in which no new row has any reading is `failed`: the new rows are NOT stored (they would block the
+  names), marks and exits are, the run exits 1 and the run log says fail.
+- `tradepro-paper-spread-book --rank-late 2026-12-22` ranks that session's UNRANKED rows from that session's
+  stored daily reading. The store changes only the arm, the rank fields, the signal flag and
+  `ranked_late_utc`, only on a row that is UNRANKED, has no exit and was not ranked late before. Quotes,
+  strikes and credits are never touched.

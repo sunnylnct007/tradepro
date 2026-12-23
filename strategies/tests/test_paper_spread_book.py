@@ -188,3 +188,62 @@ def test_the_iv_backfill_leaves_captured_days_alone():
     assert only_missing(series, {"2026-12-21"}) == [("2026-01-05", 0.30)]
     with pytest.raises(RuntimeError):
         only_missing(series, None)                    # store unread: write nothing, not everything
+
+
+# ── the 22 Dec 2026 fault: one unretried volatility read filed all 52 rows UNRANKED ──
+
+
+class _FakeApi:
+    def __init__(self, snaps, series=None, book=None):
+        self.snaps, self.series, self._book, self.asked, self.sent = list(snaps), series or [], book, 0, None
+
+    def get(self, path, **kw):
+        if "quote" in path:
+            self.asked += 1
+            return {"snapshot": {"7283": self.snaps.pop(0) if self.snaps else None, "31": "100"}}
+        return {"series": self.series}
+
+    def book(self):
+        return self._book
+
+    def store(self, **rows):
+        self.sent = rows
+        return {"ranked_late": len(rows.get("late_ranks") or [])}
+
+
+def test_the_volatility_read_is_retried_and_na_is_not_a_reading():
+    from datetime import date
+    from tradepro_strategies.cli import paper_spread_book as C
+    api = _FakeApi([None, "N/A", "41.5%"])
+    assert C.iv_now(api, "AAA", date(2026, 12, 23), series=[], sleep=lambda s: None) == (0.415, C.IV_LIVE)
+    assert api.asked == 3
+
+
+def test_with_no_live_reading_the_latest_stored_one_is_used_and_labelled():
+    from datetime import date
+    from tradepro_strategies.cli import paper_spread_book as C
+    series = [{"trade_date": "2026-12-21T00:00:00", "iv": 0.50, "source": "ibkr_web_7283"},
+              {"trade_date": "2026-12-22T00:00:00", "iv": 0.61, "source": "ibkr_web_7283"}]
+    v, src = C.iv_now(_FakeApi([]), "AAA", date(2026, 12, 23), series=series, sleep=lambda s: None)
+    assert v == 0.61 and src.startswith("stored daily reading 2026-12-22 (ibkr_web_7283)") and "no live reading" in src
+    old = [{"trade_date": "2026-12-10T00:00:00", "iv": 0.5, "source": "x"}]
+    assert C.iv_now(_FakeApi([]), "AAA", date(2026, 12, 23), series=old, sleep=lambda s: None) == (None, None)
+
+
+def test_rows_filed_unranked_are_ranked_late_from_that_sessions_stored_reading():
+    from tradepro_strategies.cli import paper_spread_book as C
+    days = pd.bdate_range("2026-06-01", "2026-12-21")
+    series = [{"trade_date": str(d.date()), "iv": 0.20 + 0.40 * k / (len(days) - 1), "source": "ibkr_gateway_hist_iv"}
+              for k, d in enumerate(days)]
+    series.append({"trade_date": "2026-12-22", "iv": 0.50, "source": "ibkr_web_7283"})
+    row = lambda i, sym, **kw: {"id": i, "arm": "UNRANKED", "symbol": sym, "expiry": "2027-01-29T00:00:00",       # noqa: E731
+                                "entry_at_utc": "2026-12-22T19:45:35Z", **kw}
+    book = {"spreads": [row(1, "AAA"), row(2, "BBB"), row(3, "CCC", entry_at_utc="2026-12-23T19:45:00Z"), row(4, "DDD")],
+            "marks": [], "exits": [{"spread_id": 4, "exit": "X1", "fill": "mid"}]}
+    api = _FakeApi([], series=series, book=book)
+    rc, line = C.rank_late(api, "2026-12-22")
+    sent = api.sent["late_ranks"]
+    assert rc == 0 and [r["id"] for r in sent] == [1, 2]                    # another day's row and a row with a result are left
+    assert all(r["arm"] == "RULE" and r["iv_rank"] == 75.0 and r["signal"] for r in sent)
+    assert all(r["iv_source"].startswith("stored daily reading 2026-12-22 (ibkr_web_7283)") and r["iv_source"].endswith("ranked late") for r in sent)
+    assert "ranked late 2 of 2" in line

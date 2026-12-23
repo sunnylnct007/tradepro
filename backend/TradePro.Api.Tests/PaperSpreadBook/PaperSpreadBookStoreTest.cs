@@ -75,4 +75,34 @@ public sealed class PaperSpreadBookStoreTest
         var r = await PaperSpreadBookEndpoints.StoreAsync(_fx.Db, J("{\"entries\":[" + control + "," + rule + "]}"));
         Assert.Equal(2, r.Entered.Count);
     }
+
+    [Fact]
+    public async Task An_unranked_row_is_ranked_late_once_and_only_while_it_has_no_result()
+    {
+        var unranked = Entry.Replace("\"arm\":\"RULE\"", "\"arm\":\"UNRANKED\"").Replace("\"iv_rank\":61.5", "\"iv_rank\":null")
+                            .Replace("\"signal\":true", "\"signal\":false");
+        var other = unranked.Replace("\"AAA\"", "\"BBB\"");
+        var first = await PaperSpreadBookEndpoints.StoreAsync(_fx.Db, J("{\"entries\":[" + unranked + "," + other + "]}"));
+        long a = (long)first.Entered.Single(r => (string)r.symbol == "AAA").id;
+        long b = (long)first.Entered.Single(r => (string)r.symbol == "BBB").id;
+        // BBB already has a result: it may not be ranked after the fact
+        await PaperSpreadBookEndpoints.StoreAsync(_fx.Db, J("{\"exits\":[{\"spread_id\":" + b + ",\"exit\":\"X1\",\"fill\":\"mid\","
+            + "\"closed_session\":\"2026-12-24\",\"reason\":\"half the credit\",\"pnl_share_of_width\":0.03}]}"));
+
+        string Late(long id, double rank) => "{\"id\":" + id + ",\"arm\":\"RULE\",\"iv_rank\":" + rank + ",\"iv_rank_readings\":251,"
+            + "\"iv_low_1y\":0.2,\"iv_high_1y\":0.6,\"iv_now\":0.45,\"iv_source\":\"stored daily reading 2026-12-22\",\"signal\":true}";
+        var one = await PaperSpreadBookEndpoints.StoreAsync(_fx.Db, J("{\"late_ranks\":[" + Late(a, 62.5) + "," + Late(b, 70) + "]}"));
+        var two = await PaperSpreadBookEndpoints.StoreAsync(_fx.Db, J("{\"late_ranks\":[" + Late(a, 99) + "]}"));
+        Assert.Equal((1, 0), (one.RankedLate, two.RankedLate));
+
+        var book = await PaperSpreadBookEndpoints.ReadAsync(_fx.Db, null);
+        var ra = book.Spreads.Single(r => (long)r.id == a);
+        var rb = book.Spreads.Single(r => (long)r.id == b);
+        Assert.Equal(("RULE", 62.5m, true), ((string)ra.arm, (decimal)ra.iv_rank, (bool)ra.signal));
+        Assert.NotNull((object?)ra.ranked_late_utc);
+        Assert.Equal("stored daily reading 2026-12-22", (string)ra.iv_source);
+        Assert.Equal(0.80m, (decimal)ra.credit_mid);                       // the entry's quotes are untouched
+        Assert.Equal("UNRANKED", (string)rb.arm);
+        Assert.Null((object?)rb.ranked_late_utc);
+    }
 }
