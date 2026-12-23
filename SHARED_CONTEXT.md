@@ -3581,4 +3581,8 @@ are judged: the trade list checks stay frozen until 29 Jan 2027.
   it, `confirm_contract_ids` resolves every owner name, both sides, at the live run's two expiries (cloud
   only, run-log kind `contract_ids`). Routes `/api/options/contracts[/{symbol}]`, MCP `option_contracts`.
   Order placement does not read the store.
-- NEXT, only after the table is seen filled after one night: Part C (shortlist), then B, then D. Not started.
+- Spec revised the same evening: Part D is now the day's movers (top 15 gainers and losers in each live run,
+  judged by the same four checks; daily bars for about 543 large US stocks must be restored first, some
+  stop on 9 Nov), and the live status is Part E. Two items added to strategies/TRADE_LIST_REVIEW_29_JAN.md.
+- NEXT, only after the table is seen filled after one night: Part C (shortlist), then B, then E, then D.
+  Not started. Part D's missing daily bars may be repaired at any time.

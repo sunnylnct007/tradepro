@@ -1,6 +1,7 @@
 # LIVE_QUOTES_FAST_READ_V1: read the owner's names live in minutes
 
-Date: 23 Dec 2026. From the owner's assistant, for the TradePro agent.
+Date: 23 Dec 2026. From the owner's assistant, for the TradePro agent. Revised the same evening: Part D (the
+day's movers) added, the live status became Part E, and one item was added for the 29 Jan review list.
 
 Amends Fix C (section 5) of SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN.md. It feeds TRADE_LIST_V2.
 
@@ -25,7 +26,8 @@ From the code on main (6e25d43):
 #715 stops the hammering by using one worker and a 10-minute wait. It does not cut the number of requests,
 and its own note says 45 names may not fit in 25 minutes.
 
-The 13:00 New York run had not published by 13:33.
+The second run, with #715 in place, published at 13:48 New York. It had 39 names with live quotes out of
+136, and many call rows still had no quote. Better, but slow and still short of the owner's 62 names.
 
 ## 2. The change
 
@@ -96,7 +98,24 @@ from $2.98 to about $2.75 on a move of roughly 0.4%.
 
 Rank by credit divided by minimum credit. A pair with an earnings date on or before expiry is never included.
 
-## 6. Part D: say clearly whether the prices are live
+## 6. Part D: the day's biggest movers, every run
+
+Owner's request, 23 Dec 2026: checking the day's gainers and losers should be a standing part of the process.
+
+- In each live run, add the day's top 15 gainers and top 15 losers to the names that are read. Source: the
+  existing `get_market_movers` list. Large, liquid US stocks only: market value over $10bn, price over $20.
+  Skip funds.
+- Judge them with the same four checks, puts and calls. A big move is a reason to look, never a reason to pass.
+- Label the row "today's mover" with the % move and the latest headline, for information only.
+- Fix the data first. On 23 Dec at least eight of the day's large movers had daily bars that stopped on
+  9 Nov 2026, so nothing could judge them. Restore nightly bars for every US stock over $10bn that trades
+  more than $200m a day. That screen matched 543 stocks on 23 Dec.
+- Store contract IDs (Part A) for a mover on the night it first appears, so it can be priced from the next
+  day. On the first day it shows CHECK, "contract ID missing", and the assistant prices it by hand.
+
+The owner's names are always read first. Movers use what is left of the time.
+
+## 7. Part E: say clearly whether the prices are live
 
 Add one status to the top of the list, the MCP reply and the Candidates page:
 
@@ -111,21 +130,24 @@ Add one status to the top of the list, the MCP reply and the Candidates page:
 - Delayed or Yahoo quotes never count as live and never give READY.
 - "0 READY" must always sit beside the number of names priced.
 
-## 7. Bugs to fix with it
+## 8. Bugs to fix with it
 
-1. Find out why the 13:00 New York run on 23 Dec did not publish by 13:33, and record the cause.
+1. The 13:00 New York run on 23 Dec took about 48 minutes to publish. Record where the time went.
 2. Eight owner names have no option chain stored, and one chain dates from 18 Dec. The trade list's CHECK
    rows name them.
 3. Funds with no earnings report show "earnings date not known". Mark them exempt.
 4. One share class has no earnings date while its sister class has one. Use the sister's date.
 
-## 8. Not in scope
+## 9. Not in scope
 
 - Any change to checks, thresholds, ranking rules or paper books. Ideas go on the 29 Jan review list.
+- For that review list: the earnings check misses early results. One name marked READY on 23 Dec issued
+  preliminary results on 14 Jan last year, ahead of its earnings date. The same this year would fall before
+  the spread expires.
 - Live chains for all 136 names, or a price feed that runs all day.
-- A second IBKR login or a paid data feed. Consider one only if this fails its test in section 9.
+- A second IBKR login or a paid data feed. Consider one only if this fails its test in section 10.
 
-## 9. Done when
+## 10. Done when
 
 1. Two live runs in a row, on two trading days, each price at least 90% of owner names within 5 minutes.
 2. Both runs make zero secdef calls and get zero "Too Many Requests" replies. Log both counts, plus total
@@ -137,21 +159,24 @@ Add one status to the top of the list, the MCP reply and the Candidates page:
 6. For 5 names, the assistant compares the legs with the live account within a minute of the read. The mid
    credit differs by no more than $0.10 or 5%, whichever is larger.
 7. On the same quotes, the trade list gives the same results before and after this change. Covered by a test.
+8. The day's movers appear in both runs with a result or a reason, and none has daily bars older than the
+   last session.
 
 If test 1 fails after Parts A and B, report the measured numbers before building anything else.
 
-## 10. Build order
+## 11. Build order
 
 1. Part A, and check the table is filled after one night.
 2. Part C. It needs only Part A and gives the backup straight away.
-3. Part B, then Part D.
-4. The bugs in section 7. Do the first one at any time.
+3. Part B, then Part E.
+4. Part D. Its missing daily bars can be repaired at any time.
+5. The bugs in section 8.
 
 ---
 
 # Build record
 
-## 23 Dec 2026: Part A built; Parts C, B and D not started
+## 23 Dec 2026: Part A built; Parts C, B, E and D not started
 
 Built (one step, as the build order says; the next step waits for the table to be seen filled after one night):
 
@@ -180,7 +205,7 @@ Not built in Part A, said plainly:
 - Each chain read still makes its own calls for the months list, the strikes list and the share price.
   Part B removes those from the session.
 
-## Section 7, bug 1: why the 13:00 New York run on 23 Dec had not published by 13:33
+## Section 8, bug 1: where the 48 minutes of the 13:00 New York run on 23 Dec went
 
 Recorded from the run log and the published board:
 
@@ -192,6 +217,6 @@ Recorded from the run log and the published board:
   run time 2,881 seconds, 39 names read, 6 not read ("the run's 25-minute limit was reached first"), no
   "Too Many Requests".
 - So: a dark feed at the start (24 minutes) plus a full 25-minute read. The run publishes nothing while it
-  waits, which is why the board still showed 15:15 UTC at 18:33. Part D's "publish something within 20
+  waits, which is why the board still showed 15:15 UTC at 18:33. Part E's "publish something within 20
   minutes" closes that.
 - Not found: why the paper feed was dark at 18:00 UTC. It was also dark before the 15:00 UTC run.
