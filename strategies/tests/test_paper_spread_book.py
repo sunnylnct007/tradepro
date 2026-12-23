@@ -247,3 +247,11 @@ def test_rows_filed_unranked_are_ranked_late_from_that_sessions_stored_reading()
     assert all(r["arm"] == "RULE" and r["iv_rank"] == 75.0 and r["signal"] for r in sent)
     assert all(r["iv_source"].startswith("stored daily reading 2026-12-22 (ibkr_web_7283)") and r["iv_source"].endswith("ranked late") for r in sent)
     assert "ranked late 2 of 2" in line
+
+def test_names_added_to_the_scan_later_stay_out_of_the_book_until_the_review():
+    from datetime import date
+    from tradepro_strategies.cli.paper_spread_book import added_later
+    cfg = {"max_loss_gbp": 1, "added_later": ["aaa", "BBB"], "added_later_until": "2027-01-29"}
+    assert added_later(cfg, date(2026, 12, 23)) == ({"AAA", "BBB"}, "2027-01-29")
+    assert added_later(cfg, date(2027, 1, 29)) == (set(), "2027-01-29")          # the review day: the hold ends
+    assert added_later(None, date(2026, 12, 23)) == (set(), None) and added_later({}, date(2026, 12, 23)) == (set(), None)

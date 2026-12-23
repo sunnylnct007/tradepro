@@ -51,7 +51,9 @@ type Art = {
   as_of_utc: string; last_settled_session: string | null; chain_capture_dates: string[]; quote_sessions?: string[];
   rule: { default_max_loss_gbp?: number; expectancy_multiple: number; min_credit_share: number; min_credit_usd: number; max_loss_gbp: number };
   coverage: { names: number; candidates: number; put_candidates?: number; call_candidates?: number;
-    not_shown: Record<string, number>; not_shown_calls?: Record<string, number> };
+    not_shown: Record<string, number>; not_shown_calls?: Record<string, number>;
+    owner_names?: { names: number; priced?: number; note?: string;
+      not_priced?: Array<{ symbol: string; kind: string; reason: string }> } };
   not_shown_calls?: Array<{ symbol: string; kind: string; not_shown: string }>;
   market?: Trend | null;
   candidates: Cand[]; not_shown: Array<{ symbol: string; kind: string; not_shown: string }>;
@@ -474,6 +476,20 @@ export function SpreadCandidatesCard() {
           Every price, distance, credit and break-even below is from the {day(sess)} close, not now. Re-check a row for the live price and verdict before acting.
         </div>
       )}
+      {a.coverage.owner_names && (a.coverage.owner_names.names > 0 ? (
+        <div style={{ fontSize: 12.5, marginTop: 6, lineHeight: 1.55 }}>
+          <strong>Your names: {a.coverage.owner_names.priced} of {a.coverage.owner_names.names} priced.</strong>
+          {(a.coverage.owner_names.not_priced?.length ?? 0) > 0 && (
+            <span style={{ color: WARN }}>{" "}Not priced:{" "}
+              {a.coverage.owner_names.not_priced!.map((r, i) => (
+                <span key={r.symbol} title={r.reason}>{i ? ", " : ""}{r.symbol} ({r.kind.replace(/_/g, " ")})</span>
+              ))}.
+            </span>
+          )}
+        </div>
+      ) : a.coverage.owner_names.note ? (
+        <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>Your names: {a.coverage.owner_names.note}.</div>
+      ) : null)}
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>
         One spread per name — the one with the highest credit ÷ break-even, not the largest credit — whose credit is at least {a.rule.expectancy_multiple}× what that distance has cost
         on that stock (full history and each half), at least {pct(a.rule.min_credit_share)} of width and ${a.rule.min_credit_usd.toFixed(2)},

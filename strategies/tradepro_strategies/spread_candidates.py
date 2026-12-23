@@ -355,6 +355,8 @@ def warnings_for(row: dict, *, c: np.ndarray, similar: dict, multiple: float, he
         w.append(f"open interest not served on the short strike — the {MIN_OPEN_INTEREST}-contract minimum could not be checked")
     if bars_as_of != capture_date:
         w.append(f"bars end {bars_as_of} but the quotes are from the {capture_date} session")
+    if row.get("short_history"):
+        w.append(row["short_history"])
     return w
 
 
@@ -421,6 +423,12 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
         return {"symbol": sym, "kind": "none_pass", "not_shown": f"no spread with a positive credit 3–25% {where} the close"}
     best = passing[0]
     losses = {id(p): p.pop("_loss") for p in passing}
+    if len(bars) < SHORT_HISTORY_SESSIONS:
+        # The rule's "average historical loss" is only as long as the record (owner spec, 22 Dec 2026).
+        note = (f"short history: daily bars start {str(bars.index[0])[:10]} ({len(bars)} sessions, under 3 years), "
+                f"so the historical loss comes from a short record")
+        for p in passing:
+            p["short_history"] = note
     similar = SC.similar_vol_breakeven(c, losses[id(best)])
     nxt, basis = earnings if earnings is not None else (None, None)
     multiple = float(rule["expectancy_multiple"])
@@ -452,6 +460,57 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
     if timing:
         best["timing"] = timing
     return {"symbol": sym, "candidate": best}
+
+
+# ── did the owner's own names get an answer? ──────────────────────────────
+#
+# Owner spec SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN (22 Dec 2026): on 22 Dec
+# 21 of the 58 names on the owner's lists got no real answer from this list,
+# and nothing said so. The names are a stored copy in settings (the paper
+# login cannot be assumed to see the live account's watchlists); they are
+# never written in this repo.
+
+OWNER_NAMES_KEY = "owner_watchlist_symbols"
+SHORT_HISTORY_SESSIONS = 756           # under 3 years of daily bars: the row says so
+PRICED_KINDS = ("none_pass", "call_timing")   # the price rule (or the stated call timing) gave a real answer
+
+
+def parse_owner_names(value) -> list[str]:
+    if isinstance(value, str):
+        import json as _json
+        try:
+            value = _json.loads(value)
+        except ValueError:
+            value = value.replace(",", " ").split()
+    if isinstance(value, dict):
+        value = value.get("symbols") or []
+    out: list[str] = []
+    for x in value or []:
+        x = str(x).strip().upper()
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
+def owner_coverage(owner: list[str], scanned: list[str], results: list[dict], *, side: str = "P") -> dict:
+    """How many of the owner's names the scan priced, and every one it did not, with the reason.
+    Priced = the price rule ran on the name's quotes: a passing spread, or "no spread passes".
+    A name with no chain, no usable expiry, quotes too wide to judge or no history is NOT priced."""
+    by = {r["symbol"]: r for r in results if r.get("side") == side}
+    not_priced, kinds = [], {}
+    for sym in owner:
+        r = by.get(sym)
+        if sym not in scanned or r is None:
+            kind, why = "not_scanned", "not in the scan's list of names"
+        elif r.get("candidate") or r.get("kind") in PRICED_KINDS:
+            continue
+        else:
+            kind, why = r.get("kind") or "error", r.get("not_shown") or "no reason recorded"
+        not_priced.append({"symbol": sym, "kind": kind, "reason": why})
+        kinds[kind] = kinds.get(kind, 0) + 1
+    return {"names": len(owner), "priced": len(owner) - len(not_priced), "not_priced": not_priced,
+            "not_priced_by_reason": kinds, "side": "puts",
+            "source": f"settings {OWNER_NAMES_KEY}: a stored copy of the owner's lists, updated by the owner"}
 
 
 # ── I/O ────────────────────────────────────────────────────────────────────
@@ -605,6 +664,14 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
 
     not_shown, kinds = left_out("P")
     not_shown_calls, kinds_calls = left_out("C")
+    try:
+        owner = parse_owner_names(I._kv_get(base, token, OWNER_NAMES_KEY))
+        owner_names = (owner_coverage(owner, syms, results) if owner
+                       else {"names": 0, "note": f"settings {OWNER_NAMES_KEY} is empty or absent: the owner's names are not checked"})
+    except Exception as exc:  # noqa: BLE001 — named; the list itself is still published
+        owner_names = {"names": 0, "note": f"owner names not read: {str(exc)[:100]}"}
+    if only:
+        owner_names = {"names": 0, "note": "a run for named symbols: the owner's full list is checked by the nightly list"}
     caps = sorted({c["capture_date"] for c in cands})
     return {"strategy": STRATEGY, "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "last_settled_session": settled.isoformat() if settled else None,
@@ -628,7 +695,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
             "coverage": {"names": len(syms), "candidates": len(cands),
                          "put_candidates": sum(1 for c in cands if c["side"] == "P"),
                          "call_candidates": sum(1 for c in cands if c["side"] == "C"),
-                         "not_shown": kinds, "not_shown_calls": kinds_calls,
+                         "not_shown": kinds, "not_shown_calls": kinds_calls, "owner_names": owner_names,
                          "universe_note": uni_note, "held_note": held_note, "short_calls_note": short_calls_note},
             "candidates": cands, "not_shown": not_shown, "not_shown_calls": not_shown_calls, "placed_orders": 0,
             "how_to_read": [

@@ -312,6 +312,19 @@ def settle_expired(book: dict, session: str) -> tuple[list[dict], list[str]]:
     return out, waiting
 
 
+def added_later(cfg, today: date) -> tuple[set[str], str | None]:
+    """Names added to the shared scan list after this book's spec was frozen, kept out of the book
+    until its review (settings `paper_spread_book`: added_later, added_later_until). The spread
+    list's coverage fix (22 Dec 2026) widens `universe()`; this book must not widen with it unasked."""
+    if not isinstance(cfg, dict):
+        return set(), None
+    until = str(cfg.get("added_later_until") or "")[:10]
+    names = {str(x).strip().upper() for x in (cfg.get("added_later") or []) if str(x).strip()}
+    if until and today.isoformat() >= until:
+        return set(), until
+    return names, until or None
+
+
 def new_entries(api: Api, book: dict, now: datetime, session: str) -> tuple[list[dict], list[dict]]:
     """Step 3: every name that qualifies today and is not yet held for its expiry and arm."""
     from ..cli.swing_candidates import ETFS
@@ -329,10 +342,14 @@ def new_entries(api: Api, book: dict, now: datetime, session: str) -> tuple[list
         held.setdefault((s["symbol"], str(s["expiry"])[:10]), set()).add(s["arm"])
     spy_up, sha = spy_above_200d(), (git_sha() or os.environ.get("TRADEPRO_GIT_SHA"))
     fridays = B.candidate_fridays(today)
+    later, until = added_later(api.kv(SETTINGS_KEY), today)
 
     def one(sym):
         kind = "etf" if sym in funds else "single"
         skip = lambda why: (None, {"symbol": sym, "reason": why})  # noqa: E731
+        if sym in later:
+            return skip("added_later: joined the scan list after this book was frozen; kept out until the review"
+                        + (f" on {until}" if until else ""))
         if not fridays:
             return skip("no_expiry: no Friday 30 to 45 days out")
         if kind == "single":                       # cheap first: a report before the earliest expiry rules every expiry out
