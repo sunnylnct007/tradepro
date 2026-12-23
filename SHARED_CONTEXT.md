@@ -3587,13 +3587,17 @@ are judged: the trade list checks stay frozen until 29 Jan 2027.
 - NEXT, only after the table is seen filled after one night: Part C (shortlist), then B, then E, then D.
   Not started. Part D's missing daily bars may be repaired at any time.
 
-## 23 Dec 2026 — housekeeping from the assistant's review: duplicate Mac jobs off, digest mail stopped, evaluation mail fixed
+## 23 Dec 2026 — housekeeping from the assistant's review: the Mac health probe off, digest mail stopped, evaluation mail fixed
 
-- UNLOADED on the Mac (plists renamed `.retired-2026-12-23`, as planned on 22 Nov): `com.tradepro.bar-cache-harvest-5m`
-  (Fargate `harvest_5m` runs the same job every 10 minutes in the session, plus the 16:50 New York repair) and
-  `com.tradepro.ibkr-health-probe` (Lambda `ibkr_health_probe`, every 15 minutes). In the 24 hours before, the run
-  log held 30 Mac and 46 Fargate harvest rows and 96 probe rows from each host, all on the one paper login.
-- STILL ON THE MAC: screener-daily, daily-digest, desk-check, mac-deploy-sync, news jobs, paper-momentum lanes,
+- UNLOADED on the Mac (plist renamed `.retired-2026-12-23`): `com.tradepro.ibkr-health-probe`. Lambda
+  `ibkr_health_probe` makes the same read every 15 minutes (96 rows from each host in the 24 hours before).
+- NOT UNLOADED: `com.tradepro.bar-cache-harvest-5m`. It was unloaded at 20:11 UTC and loaded again at 20:19 UTC
+  on the owner's warning: the Fargate `harvest_5m` run of 20:08 UTC hit its 420-second limit with 103 of 242
+  symbols not reached. The Mac copy stays until the Fargate one finishes all its symbols.
+- Both health probes were getting 429 on /iserver/accounts and /oauth2/token around 20:00 UTC. Asked for: one
+  shared request limit over the harvests, the probes and the live spread run (they all go through the API's
+  one IBKR client).
+- STILL ON THE MAC: bar-cache-harvest-5m, screener-daily, daily-digest, desk-check, mac-deploy-sync, news jobs, paper-momentum lanes,
   refresh-universes, bar-cache-audit, bar-cache-resource-intraday, trade-alerts, live-risk, paper-job-runner.
   Not checked tonight: whether trade-alerts, live-risk and refresh-universes are also duplicates (the 22 Nov
   note said they were to be unloaded; they are still loaded).
