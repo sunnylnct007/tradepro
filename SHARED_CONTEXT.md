@@ -3522,3 +3522,11 @@ Gates `strategies/CHART_CHECKS_SPREAD_LOSS_GATES_V1.md` (commit 757043dc, before
 - BAR STORE FAULT: 91 one-day moves over 40% across the 136 names; some are adjustment seams (for example a
   doubling in one name on 19 Aug 2026 and a spin-off in 2008 that was not adjusted). Leaving out the 1,856
   affected test dates changes no result. The seams are not repaired yet.
+## 23 Dec 2026 — live spread run: names the owner asks for are read first (settings `spread_live_read_first`)
+
+`spread_candidates_live.pick_names(..., asked=)`: names in settings-kv `spread_live_read_first` are read before
+every other group, in the owner's order, in case the 25-minute limit is reached. The names stay in settings.
+Owner, 23 Dec, on the trade list: confirmed that check 4 is put to the best-ranked 25 passing pairs and the row
+shows the pair with the most credit per unit of similar-mover loss. Pairs whose bid/ask credit is under half
+the mid are already removed before the price rule (`spread_candidates.best_spreads`, `MIN_NATURAL_SHARE`), so
+they never reach the 25. No check changed.
