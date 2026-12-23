@@ -1,11 +1,14 @@
 /**
- * The one trade list for credit spreads (TRADE_LIST_V1; owner, 23 Dec 2026:
+ * The one trade list for credit spreads (TRADE_LIST_V2; owner, 23 Dec 2026:
  * "TradePro is not doing its job if we don't have it in one place").
  *
  * Source: today-setups/trade_list, built after the nightly spread list and
  * after each live spread run. Every name has a put row and a call row with ONE
- * result and ONE reason. No orders. A READY row is only as good as its quote:
- * once the list is over 3 hours old it is shown as CHECK here.
+ * result and ONE reason from four checks (data, earnings, the price rule,
+ * similar movers). Chart readings, the desk verdict and news are shown in the
+ * row's tooltip for information: they never change a result or the order.
+ * No orders. A READY row is only as good as its quote: once the list is over
+ * 3 hours old it is shown as CHECK here.
  */
 import { useEffect, useState } from "react";
 
@@ -13,13 +16,15 @@ import { api } from "../../api/client";
 
 type Row = {
   symbol: string; side: "P" | "C"; result: "READY" | "CLOSE" | "CHECK" | "NO"; reason: string; list?: string;
-  price_now?: number | null; swing_level?: number | null; short_strike?: number | null; long_strike?: number | null;
+  price_now?: number | null; short_strike?: number | null; long_strike?: number | null;
   expiry?: string | null; credit_now?: number | null; min_credit?: number | null; max_loss_gbp?: number | null;
-  take_profit?: number | null; exit?: string | null; earnings_date?: string | null; desk_verdict?: string | null;
+  take_profit?: number | null; earnings_date?: string | null;
   sector?: string | null; quote_time?: string | null; quote_source?: string | null;
+  similar_movers?: { avg_loss: number | null; rows: number; months: number } | null;
+  info?: Record<string, string | number | null> | null;
 };
 type Art = {
-  label: string; note?: string; as_of_utc: string; mode: "live" | "nightly"; headline: string;
+  label: string; note?: string; frozen?: string; as_of_utc: string; mode: "live" | "nightly"; headline: string;
   sources?: Record<string, string>; rows: Row[]; record?: Record<string, { stored: number; graded: number; wins: number }>;
 };
 
@@ -58,7 +63,7 @@ export function TradeListCard() {
     <div style={frame}>
       {title}
       <div style={{ fontSize: 12.5, marginTop: 4 }}>
-        <strong>{a.label}</strong> {a.note}
+        <strong>{a.label}</strong> {a.frozen} {a.note}
       </div>
       <div style={{ fontSize: 12.5, marginTop: 4, color: fresh ? "var(--text)" : "#d29922" }}>
         {fresh ? `Live: built ${a.as_of_utc.slice(11, 16)} UTC from quotes read in this session.`
@@ -72,23 +77,25 @@ export function TradeListCard() {
           <thead>
             <tr>
               <th style={th}>Name</th><th style={th}>Side</th><th style={th}>Result</th><th style={th}>Reason</th>
-              <th style={th}>Price</th><th style={th}>Swing</th><th style={th}>Strikes</th><th style={th}>Expiry</th>
-              <th style={th}>Credit / min</th><th style={th}>Max loss</th><th style={th}>Take profit</th><th style={th}>Earnings</th><th style={th}>Quote</th>
+              <th style={th}>Price</th><th style={th}>Strikes</th><th style={th}>Expiry</th>
+              <th style={th}>Credit / min</th><th style={th} title="Average share of the width lost by stocks that were moving about as much">Similar movers</th><th style={th}>Max loss</th><th style={th}>Take profit</th><th style={th}>Earnings</th><th style={th}>Quote</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((r) => (
               <tr key={`${r.symbol}${r.side}`} style={{ borderTop: "1px solid var(--border)" }}
-                title={[r.exit ? `Exit: ${r.exit}` : "", r.desk_verdict ? `Desk verdict: ${r.desk_verdict}` : "", r.sector ? `Sector fund: ${r.sector}` : "", r.list ? `From: ${r.list}` : ""].filter(Boolean).join("\n")}>
+                title={["For information only (never changes the result or the order):",
+                  ...Object.entries(r.info ?? {}).filter(([, v]) => v !== null && v !== "").map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`),
+                  r.sector ? `sector fund: ${r.sector}` : "", r.list ? `from: ${r.list}` : ""].filter(Boolean).join("\n")}>
                 <td style={td}><b>{r.symbol}</b></td>
                 <td style={td}>{r.side === "P" ? "put" : "call"}</td>
                 <td style={{ ...td, color: COL[r.result], fontWeight: 600 }}>{r.result}</td>
                 <td style={{ ...td, maxWidth: 420 }}>{r.reason}</td>
                 <td style={td}>{num(r.price_now)}</td>
-                <td style={td}>{num(r.swing_level)}</td>
                 <td style={td}>{r.short_strike != null ? `${r.short_strike}/${r.long_strike}` : "–"}</td>
                 <td style={td}>{day(r.expiry)}</td>
                 <td style={td}>{r.credit_now != null ? `${num(r.credit_now)} / ${num(r.min_credit)}` : "–"}</td>
+                <td style={td}>{r.similar_movers?.avg_loss != null ? `${(r.similar_movers.avg_loss * 100).toFixed(1)}% (${r.similar_movers.rows})` : "–"}</td>
                 <td style={td}>{r.max_loss_gbp != null ? `£${Math.round(r.max_loss_gbp).toLocaleString("en-GB")}` : "–"}</td>
                 <td style={td}>{num(r.take_profit)}</td>
                 <td style={td}>{day(r.earnings_date)}</td>
