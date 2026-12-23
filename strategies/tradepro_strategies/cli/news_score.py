@@ -60,6 +60,7 @@ def to_score(items: list[dict], scored: dict[str, dict], model: str, since_iso: 
     model before 23 Dec is owed again, so it is stored neutral."""
     kept, counts = HS.clean(items)
     owed = []
+    carried: list[dict] = []
     for it in kept:
         when = str(it.get("publishedAt") or "")[:10]
         if not it.get("id") or (when and when < since_iso):
@@ -67,9 +68,15 @@ def to_score(items: list[dict], scored: dict[str, dict], model: str, since_iso: 
         have = HS.stored_score(it, scored)
         if have and have.get("model") == model and have.get("prompt") == HS.PROMPT_VERSION:
             if not (HS.is_price_move(it.get("headline")) and HS.PRICE_MOVE_THEME not in str(have.get("themes") or "")):
+                if have is not scored.get(it["id"]):
+                    # The score sits under a folded copy (often the other feed's). A reader of one feed alone
+                    # does not see that copy, so the score is also stored under the kept headline's own id.
+                    carried.append({"id": it["id"], "about": have.get("about"), "direction": have.get("direction"),
+                                    "sentiment": have.get("sentiment"), "material": bool(have.get("material")),
+                                    "themes": [t for t in str(have.get("themes") or "").split(",") if t]})
                 continue
         owed.append(it)
-    return owed, counts
+    return owed, {**counts, "carried": carried}
 
 
 def newest_first(owed_by_name: dict[str, list[dict]]) -> list[tuple[str, dict]]:
@@ -164,6 +171,7 @@ def _main(argv: list[str] | None = None) -> int:
             items += finnhub_items(sym)
         owed, counts = to_score(items, {s["id"]: s for s in have.get("items") or []}, a.model, since)
         filings += counts["insider_filings_dropped"]; repeats += counts["repeats_folded"]
+        fixed.extend({"symbol": sym, **c, "model": a.model, "prompt": HS.PROMPT_VERSION} for c in counts["carried"])
         # Price-move headlines get the fixed neutral score here; the model is not asked.
         fixed.extend({"symbol": sym, "id": it["id"], **HS.PRICE_MOVE_SCORE, "model": a.model, "prompt": HS.PROMPT_VERSION}
                      for it in owed if HS.is_price_move(it.get("headline")))
@@ -174,7 +182,7 @@ def _main(argv: list[str] | None = None) -> int:
         requests.post(f"{base}/api/ingest/ibkr-news-scores", headers=hdr, json={"scores": fixed[i:i + 200]}, timeout=60).raise_for_status()
     queue = newest_first(owed_by_name)
     tail = (f"{unread} names not read, {filings} insider filings dropped, {repeats} repeats folded, "
-            f"{len(fixed)} price-move headlines stored neutral")
+            f"{len(fixed)} stored without the model (price-move headlines neutral, scores carried from a folded copy)")
     if unread == len(symbols):
         _say(f"FAILED: none of the {len(symbols)} names could be read; nothing scored")
         return 1
