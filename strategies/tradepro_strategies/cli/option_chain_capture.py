@@ -489,6 +489,68 @@ def second_expiry_pass(symbols: list[str], primary_expiries: dict[str, set], *, 
         if post(new):
             out["added"] += 1
             out["legs"] += len(new)
+            primary_expiries.setdefault(sym, set()).update(r.get("expiry") for r in new)
+    return out
+
+
+# ── every captured name holds an expiry the spread list can use ───────────
+#
+# Owner spec SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN §4 (Fix B). On 21 Dec 2026
+# two names were scanned and held only a March expiry. Found 23 Dec: IBKR had
+# returned "no contracts" for the January month in the main pass, each right is
+# asked once there, the Yahoo fallback resolved to a far expiry, and the second
+# pass asks only names IBKR served. Nothing checked what was left.
+
+USABLE_DTE = (14, 60)          # spread_candidates.MIN_DTE / MAX_DTE
+USABLE_ASK_DTES = (35, 21)
+USABLE_PASS_MAX_S = 15 * 60.0
+
+
+def _dte(expiry, session: date) -> int | None:
+    try:
+        return (date.fromisoformat(str(expiry)[:10]) - session).days
+    except ValueError:
+        return None
+
+
+def lacks_usable_expiry(expiries, session: date) -> bool:
+    return not any(d is not None and USABLE_DTE[0] <= d <= USABLE_DTE[1] for d in (_dte(e, session) for e in expiries or ()))
+
+
+def usable_expiry_pass(expiries: dict[str, set], session: date, *, rights: str = "PC", capture=None, post=None,
+                       clock=time.time, budget_s: float = USABLE_PASS_MAX_S) -> dict:
+    """After every name's capture: a name with no stored expiry 14 to 60 days out is asked of
+    IBKR again, weeklies allowed, at 35 and then 21 days. Only rows inside the window are stored.
+    A name that still has none is `no_expiry` (the spread list reports it as not priced).
+    → {"checked", "lacking", "fixed", "no_expiry": {sym: expiries held}, "legs", "not_asked"}."""
+    capture = capture or capture_symbol_ibkr
+    post = post or _post_rows
+    out = {"checked": len(expiries), "lacking": [], "fixed": [], "no_expiry": {}, "legs": 0, "not_asked": []}
+    t0 = clock()
+    for sym, held in expiries.items():
+        if not lacks_usable_expiry(held, session):
+            continue
+        out["lacking"].append(sym)
+        if clock() - t0 > budget_s:
+            out["not_asked"].append(sym)
+            out["no_expiry"][sym] = sorted(str(e)[:10] for e in held)
+            continue
+        good: list[dict] = []
+        for d in USABLE_ASK_DTES:
+            try:
+                rows, _why = capture(sym, target_dte=d, rights=rights, prefer_monthly=False)
+            except Exception as exc:  # noqa: BLE001 — named below as no_expiry, never a crash
+                log.warning("%s: usable expiry not captured at %s days: %s", sym, d, str(exc)[:100])
+                rows = []
+            good = [r for r in rows if not lacks_usable_expiry([r.get("expiry")], session)]
+            if good:
+                break
+        if good and post(good):
+            out["fixed"].append(sym)
+            out["legs"] += len(good)
+            held.update(r.get("expiry") for r in good)
+        else:
+            out["no_expiry"][sym] = sorted(str(e)[:10] for e in held)
     return out
 
 
@@ -942,6 +1004,26 @@ def _capture() -> tuple[int, bool]:
               f"{second['same_expiry']} resolved to the expiry already held, {second['none']} served nothing"
               + (f"; STOPPED at the {EXTRA_PASS_MAX_S / 60:.0f}-minute budget with "
                  f"{len(on_ibkr) - second['asked']} names not asked" if second["stopped_at_budget"] else ""), flush=True)
+
+    if primary_expiries and not args.yahoo_only and not stopped_early:
+        usable = usable_expiry_pass(primary_expiries, quote_session_date(), rights=args.rights)
+        if usable["lacking"]:
+            print(f"\nusable expiry ({USABLE_DTE[0]}-{USABLE_DTE[1]} days out): {len(usable['lacking'])} of {usable['checked']} names "
+                  f"held none; IBKR re-asked at {'/'.join(str(d) for d in USABLE_ASK_DTES)} days: fixed {len(usable['fixed'])} "
+                  f"({usable['legs']} legs); still none: "
+                  + ("; ".join(f"{k} (holds {', '.join(v) or 'nothing'})" for k, v in sorted(usable["no_expiry"].items())) or "none")
+                  + (f"; NOT ASKED at the {USABLE_PASS_MAX_S / 60:.0f}-minute budget: {', '.join(usable['not_asked'])}"
+                     if usable["not_asked"] else ""), flush=True)
+        try:
+            from ..run_log import log_run
+            log_run("option-chain-capture", "usable_expiry", "warn" if usable["no_expiry"] else "ok",
+                    summary=f"{len(usable['lacking'])} of {usable['checked']} names held no expiry "
+                            f"{USABLE_DTE[0]}-{USABLE_DTE[1]} days out; fixed {len(usable['fixed'])}",
+                    error=(("no usable expiry: " + "; ".join(f"{k} (holds {', '.join(v) or 'nothing'})"
+                                                              for k, v in sorted(usable["no_expiry"].items())))[:900]
+                           if usable["no_expiry"] else None))
+        except Exception:  # noqa: BLE001 — the printout above already says it
+            pass
 
     print(f"\nDone: {ok} captured, {rate_limited} rate-limited, {failed} failed / {len(syms)}"
           + (" [STOPPED AT DEADLINE]" if stopped_early else ""))
