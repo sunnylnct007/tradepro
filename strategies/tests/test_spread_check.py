@@ -332,7 +332,7 @@ def test_a_window_measured_from_a_stale_close_is_asked_again_from_the_live_price
     first = {"spot": 585.0, "spotSource": "last", "legs": [{"strike": 560, "bid": 9.0, "ask": 9.2}]}
     second = {"spot": 585.0, "spotSource": "last", "legs": [{"strike": 490, "bid": 2.0, "ask": 2.2}, {"strike": 470, "bid": 1.0, "ask": 1.2}]}
     asked = _route(monkeypatch, [first, second])
-    legs, note, live = S._chain("http://x", "t", "STX", "2027-01-15", "P", strikes=(490.0, 470.0), ref=640.0)
+    legs, note, live = S._chain("http://x", "t", "XYZ", "2027-01-15", "P", strikes=(490.0, 470.0), ref=640.0)
     assert note == "live" and {x["strike"] for x in legs} == {490, 470} and live == (585.0, "last")
     assert len(asked) == 2 and asked[1]["minPct"] == round(470 / 585 - 1 - S.RETRY_PAD, 4) and asked[1]["maxPct"] == round(490 / 585 - 1 + S.RETRY_PAD, 4)
 
@@ -343,7 +343,7 @@ def test_a_listed_strike_with_no_quote_yet_is_asked_once_more_then_yahoo_is_name
     monkeypatch.setattr(time, "sleep", naps.append)
     cold = {"spot": 640.0, "spotSource": "last", "legs": [{"strike": 490, "bid": None, "ask": None}, {"strike": 470, "bid": 1.0, "ask": 1.2}]}
     asked = _route(monkeypatch, [cold, cold])
-    legs, note, _ = S._chain("http://x", "t", "STX", "2027-01-15", "P", strikes=(490.0, 470.0), ref=640.0)
+    legs, note, _ = S._chain("http://x", "t", "XYZ", "2027-01-15", "P", strikes=(490.0, 470.0), ref=640.0)
     assert len(asked) == 2 and naps == [S.RETRY_WAIT_S] and note.startswith("YAHOO fallback, delayed quotes") and "not strike(s) 490" in note
 
 
