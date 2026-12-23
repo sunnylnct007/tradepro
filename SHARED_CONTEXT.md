@@ -3530,3 +3530,13 @@ Owner, 23 Dec, on the trade list: confirmed that check 4 is put to the best-rank
 shows the pair with the most credit per unit of similar-mover loss. Pairs whose bid/ask credit is under half
 the mid are already removed before the price rule (`spread_candidates.best_spreads`, `MIN_NATURAL_SHARE`), so
 they never reach the 25. No check changed.
+
+## 23 Dec 2026 — FALSE "EXECUTION BROKEN" BANNER: an empty IBKR positions reply was read as a flat account
+
+- 22 Dec 23:02 UTC a desk check (not the Mac's 21:45 run, which said USABLE) got no positions from IBKR paper,
+  read all 14 holdings of four lanes as "broker +0" and published EXECUTION BROKEN. It stood for 14 hours. The
+  account held every share: read again 23 Dec 12:26 UTC, all four lanes agree. No order was wrong.
+- Fix (`desk_check.check_broker_agrees`): when IBKR returns no position at all, the account's own figures
+  decide. Net value equal to cash = really flat, and a claimed holding is still BROKEN. Anything else, or no
+  figures = UNKNOWN, with the numbers stated. Never BROKEN on an empty reply alone.
+- Banner republished 12:28 UTC: USABLE. Not found: which host ran the 23:02 check, and why IBKR answered empty.
