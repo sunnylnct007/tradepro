@@ -65,6 +65,7 @@ def _run(read=None, **kw):
     kw.setdefault("clock", lambda: NOW)
     kw.setdefault("sleep", lambda s: None)
     kw.setdefault("first", [])
+    kw.setdefault("asked", [])
     kw.setdefault("trade_list", lambda live: {"headline": "stub", "live": live})
     return L.run("http://x", "", NOW, read=read or _read(), scan=_scan, bars_loader=lambda s: _bars(), **kw)
 
@@ -183,3 +184,12 @@ def test_ready_and_close_names_are_read_first_and_the_trade_list_gets_only_unhel
         raise RuntimeError("down")
     art = _run(trade_list=boom)
     assert art["status"] == "live" and "trade list not rebuilt: RuntimeError: down" == art["trade_list_note"]
+
+
+def test_names_the_owner_asked_for_are_read_before_every_other_group():
+    nightly = {"coverage": {"owner_names": {"not_priced": [{"symbol": "DARK", "kind": "no_expiry"}]}},
+               "candidates": [{"symbol": "CAND"}]}
+    picked, left = L.pick_names(["DARK", "OWN"], nightly, {}, cap=4, first=["RDY", "ASK2"], asked=["ASK1", "ASK2"])
+    assert [p["symbol"] for p in picked] == ["ASK1", "ASK2", "RDY", "DARK"]      # his order, then the usual order
+    assert picked[0]["why"] == "asked for first" and picked[2]["why"] == "READY or CLOSE on the trade list"
+    assert [p["symbol"] for p in left] == ["CAND", "OWN"]                        # the cap still lists the rest

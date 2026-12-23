@@ -36,6 +36,7 @@ LAST_SLOT_NY = (13, 0)
 HALF_DAY_LAST_NY = (10, 0)
 SLOT_GRACE_MIN = 45
 BUDGET_S = 25 * 60             # the 10:00 run must be published by 10:30 New York
+READ_FIRST_KEY = "spread_live_read_first"   # settings: names read before all others, in the owner's order
 COLD_RETRY_S = 3.0             # a first read of a cold name can come back with no two-sided leg
 
 
@@ -51,13 +52,14 @@ class NoRow(Exception):
 
 
 def pick_names(owner: list[str], nightly: dict | None, moves: dict[str, float | None], cap: int = MAX_NAMES,
-               first: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+               first: list[str] | None = None, asked: list[str] | None = None) -> tuple[list[dict], list[dict]]:
     """Up to `cap` names in the spec's order → (picked, left out by the cap), each {symbol, why}.
 
     1. owner names that got no real answer overnight; 2. the other owner names that moved 3% or
     more since the last close; 3. last night's candidates; 4. near misses (credit at least 70% of
     what the rule needed); 5. the remaining owner names. `first`: the trade list's READY and CLOSE
-    names, read before all of these (owner, 23 Dec 2026)."""
+    names, read before all of these (owner, 23 Dec 2026). `asked`: names the owner asked to be
+    read before anything else (settings `spread_live_read_first`), in his order."""
     nightly = nightly or {}
     cov = ((nightly.get("coverage") or {}).get("owner_names") or {})
     unanswered = [r["symbol"] for r in cov.get("not_priced") or []]
@@ -72,7 +74,8 @@ def pick_names(owner: list[str], nightly: dict | None, moves: dict[str, float | 
             near.append(r["symbol"])
     order: list[dict] = []
     seen: set[str] = set()
-    for group, why in ((first or [], "READY or CLOSE on the trade list"),
+    for group, why in ((asked or [], "asked for first"),
+                       (first or [], "READY or CLOSE on the trade list"),
                        (unanswered, "no answer overnight"),
                        (moved, None),
                        (cands, "on last night's list"),
@@ -241,7 +244,7 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         read: Callable | None = None, sleep: Callable = time.sleep, scan: Callable | None = None,
         session_of: Callable | None = None, nightly: dict | None = None, owner: list[str] | None = None,
         moves: dict | None = None, stored_of: Callable | None = None, bars_loader: Callable | None = None,
-        clock: Callable | None = None, first: list[str] | None = None, trade_list: Callable | None = None) -> dict[str, Any] | None:
+        clock: Callable | None = None, first: list[str] | None = None, asked: list[str] | None = None, trade_list: Callable | None = None) -> dict[str, Any] | None:
     """One live run → the artifact to publish; status "skipped" (publish nothing) when there is
     no run to make now (closed session, holiday, past the last slot). `force` runs past the last
     slot, never outside the session. Everything that reads is injectable."""
@@ -302,7 +305,12 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
             first = T.priority_names((get(f"/api/today-setups/{T.ARTIFACT_UNIVERSE}/latest") or {}).get("artifact"))
         except Exception:  # noqa: BLE001 — without it the order is the spread spec's own
             first = []
-    picked, left = pick_names(owner, nightly, moves, first=first)
+    if asked is None:
+        try:
+            asked = C.parse_owner_names(I._kv_get(base, token, READ_FIRST_KEY))
+        except Exception:  # noqa: BLE001 — no such setting is the usual case
+            asked = []
+    picked, left = pick_names(owner, nightly, moves, first=first, asked=asked)
 
     # 3. Read and judge, with the nightly list's own code.
     spots: dict[str, float] = {}
