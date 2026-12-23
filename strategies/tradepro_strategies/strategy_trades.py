@@ -14,7 +14,11 @@ nothing later: each series is cut at the session before any figure is taken.
 A missing input gives "unknown", never a guess. This module imports no broker
 or order code.
 
-Step 1 of the build order covers swing, pullback and relative_drop.
+Books written: swing, pullback, relative_drop (build step 1); rule7_breakout and
+rule2_gap_short (step 2); downtrend_short (step 4); rotation, rotation_defensive,
+playbook_fast, playbook_trend and desk_verdict (step 5). Owner, 23 Dec 2026:
+"tradepro shd be capturing as many tardes on a daily basis so that we can have
+a dcent strategy evaliutauon".
 """
 from __future__ import annotations
 
@@ -37,6 +41,9 @@ EARNINGS_SESSIONS = 5
 EARNINGS_DUE_AFTER_DAYS = 75     # nothing scheduled this long after the last report: the next one may be near
 ATR_PERIOD, ATR_YEAR, ATR_MIN_HISTORY = 14, 252, 126
 EXCESS_MIN_OBS = 100
+#: The two intraday rules were frozen with intraday_shadow (16 Nov 2026); they carry no
+#: version constant of their own, so the log names one.
+INTRADAY_VERSION = "INTRADAY_SHADOW_V1"
 
 
 # ── labels ─────────────────────────────────────────────────────────────
@@ -160,8 +167,20 @@ class Context:
         return self._dates[sym]
 
 
-def labels(sym: str, session: str, ctx: Context) -> dict:
+def prior_session(ctx: Context, day: str) -> str | None:
+    """The session before `day` on SPY's calendar. An intraday trade is labelled from it:
+    its own session's close is not known when the trade is entered."""
+    spy = ctx.ohlc("SPY")
+    if spy is None:
+        return None
+    before = spy.index[spy.index < pd.Timestamp(str(day)[:10])]
+    return str(before[-1].date()) if len(before) else None
+
+
+def labels(sym: str, session: str | None, ctx: Context) -> dict:
     """Every V2 label for one trade, from data up to and including `session`."""
+    if not session:
+        return {"conditions_version": CONDITIONS_VERSION, **{k: UNKNOWN for k in TEXT_LABELS}, "atr_pct": None}
     key = (sym, session)
     if key in ctx._labels:
         return ctx._labels[key]
@@ -220,42 +239,130 @@ def rows_for(book: str, rule_version: str, rule_start: str, closed: list[dict], 
             sym, sig = r["symbol"], str(r["signal_date"])[:10]
             sessions = r.get("sessions", r.get("sessions_held"))
             pct = r.get("pct")
-            row = {"book": book, "rule_version": rule_version, "symbol": sym, "side": side, "kind": r.get("kind"),
-                   "signal_date": sig, "entry_at": _at(r["entry_date"]), "git_sha": sha, "status": status,
+            mine = r.get("side") or side                      # a book that trades both ways names the side per trade
+            row = {"book": book, "rule_version": rule_version, "symbol": sym, "side": mine, "kind": r.get("kind"),
+                   "signal_date": sig, "entry_at": r.get("entry_at") or _at(r["entry_date"]), "git_sha": sha,
+                   "status": status,
                    "entry": r.get("entry"), "exit": None, "exit_at": None, "exit_why": None, "sessions": None,
                    "pct": pct, "excess_pct": None, "mark": None, "mark_date": None,
-                   **labels(sym, sig, ctx), "gate_date": None, "gate_on": None, "forward": sig >= forward_from}
+                   **labels(sym, r["label_session"] if "label_session" in r else sig, ctx),
+                   "gate_date": None, "gate_on": None, "forward": sig >= forward_from}
             if status == "closed":
-                row.update(exit=r.get("exit"), exit_at=_at(r.get("exit_date")), sessions=sessions,
+                row.update(exit=r.get("exit"), sessions=sessions,
+                           exit_at=r["exit_at"] if "exit_at" in r else _at(r.get("exit_date")),
                            exit_why=r.get("exit_why") or timed_exit,
-                           excess_pct=excess(sym, side, pct, sessions, r.get("exit_date"), ctx))
+                           excess_pct=excess(sym, mine, pct, sessions, r.get("exit_date"), ctx))
             else:
                 row.update(mark=r.get("mark"), mark_date=r.get("mark_date"))
             out.append(row)
     return out
 
 
+# ── each source's trades in the one shape rows_for reads ───────────────
+
+
+def intraday_trades(trades: list[dict], ctx: Context) -> list[dict]:
+    """intraday_shadow's finished trades. Entered and closed inside one session, so the
+    labels come from the session BEFORE (the trade's own close is not known at entry),
+    the holding length is 0 sessions and there is no fair same-length comparison."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    ny, out = ZoneInfo("America/New_York"), []
+    for t in trades:
+        day = str(t["date"])[:10]
+        at = datetime.fromisoformat(f"{day}T{t['entry_time']}:00").replace(tzinfo=ny).astimezone(ZoneInfo("UTC"))
+        out.append({"symbol": t["symbol"], "side": t["side"], "kind": "intraday", "signal_date": day, "entry_date": day,
+                    "entry_at": at.strftime("%Y-%m-%dT%H:%M:%SZ"), "entry": t.get("entry"), "exit": t.get("exit"),
+                    "exit_date": day, "exit_at": None, "exit_why": t.get("exit_why"), "sessions": 0, "pct": t.get("pct"),
+                    "label_session": prior_session(ctx, day)})
+    return out
+
+
+def lane_trades(lane: dict | None, as_of: str | None) -> dict:
+    """A published lane's open and closed lists (swing playbook lanes, desk verdict paper
+    book). These lanes enter at the close of the signal session, so signal and entry are
+    one date. A trade with no entry price (its bar was missing) is not a trade yet."""
+    out = {"closed": [], "open": []}
+    for x in (lane or {}).get("closed") or []:
+        if x.get("entry_price") is None or x.get("ret_pct") is None:
+            continue
+        out["closed"].append({"symbol": x["symbol"], "signal_date": x["entry_date"], "entry_date": x["entry_date"],
+                              "entry": x["entry_price"], "exit_date": x.get("exit_date"), "exit": x.get("exit_price"),
+                              "exit_why": x.get("exit_reason"), "pct": x["ret_pct"],
+                              "sessions": x.get("sessions_held", x.get("sessions"))})
+    for x in (lane or {}).get("open") or []:
+        e = x.get("entry_price")
+        if e is None:
+            continue
+        mark = x.get("last_close")
+        pct = x.get("mark_pct")
+        if mark is None and pct is not None:
+            mark = round(float(e) * (1 + float(pct) / 100), 4)
+        if pct is None and mark is not None:
+            pct = round(100 * (float(mark) / float(e) - 1), 3)
+        out["open"].append({"symbol": x["symbol"], "signal_date": x["entry_date"], "entry_date": x["entry_date"],
+                            "entry": e, "mark": mark, "mark_date": x.get("last_date") or as_of, "pct": pct})
+    return out
+
+
+def board_books(get: Callable[[str], dict | None], sink: dict) -> dict:
+    """Add the books that are published as boards (not replayed here) to `sink`. `get(universe)`
+    returns the latest board or None. A board that cannot be read leaves its books out of the
+    sink, so they are named as not written and nothing stored is flagged as vanished."""
+    problems = {}
+    for universe, lanes in (("swing_playbook", {"playbook_fast": "fast_lane", "playbook_trend": "trend_lane"}),
+                            ("desk_verdicts", {"desk_verdict": "paper_lane"})):
+        try:
+            art = get(universe)
+            if not isinstance(art, dict):
+                raise RuntimeError("no board published")
+            for book, key in lanes.items():
+                if not isinstance(art.get(key), dict):
+                    raise RuntimeError(f"the board has no {key}")
+                sink[book] = lane_trades(art[key], art.get("signal_bar") or art[key].get("signal_bar"))
+        except Exception as exc:  # noqa: BLE001 — named per board; the other books are still written
+            problems[universe] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    return problems
+
+
 def books_spec() -> dict:
-    """Step 1's books: (rule_version, rule start, the reason stored for a timed-only exit)."""
+    """Every book written: (rule_version, rule start, the reason stored for a timed-only exit,
+    side when the trades do not name their own, a shaping step for the source's trades)."""
+    from . import desk_verdict as DV
+    from . import downtrend_short as DS
+    from . import intraday_shadow as IS
     from . import relative_drop as RD
     from . import shadow_books as SB
-    return {"swing": (SB.VERSION, SB.DAILY_BOOKS["swing"]["start"], None),
-            "pullback": (SB.VERSION, SB.DAILY_BOOKS["pullback"]["start"], None),
-            "relative_drop": (RD.VERSION, RD.START, f"{RD.HOLD} sessions held")}
+    from . import swing_playbook_feed as PF
+    playbook = PF.SPEC.removesuffix(".md")
+    return {"swing": (SB.VERSION, SB.DAILY_BOOKS["swing"]["start"], None, "long", None),
+            "pullback": (SB.VERSION, SB.DAILY_BOOKS["pullback"]["start"], None, "long", None),
+            "relative_drop": (RD.VERSION, RD.START, f"{RD.HOLD} sessions held", "long", None),
+            "rule7_breakout": (INTRADAY_VERSION, IS.RECORD_START, None, "long", intraday_trades),
+            "rule2_gap_short": (INTRADAY_VERSION, IS.RECORD_START, None, "short", intraday_trades),
+            "downtrend_short": (DS.VERSION, DS.START, None, "short", None),
+            "rotation": (SB.VERSION, SB.ROTATION_START, None, "long", None),
+            "rotation_defensive": (SB.VERSION, SB.ROTATION_START, None, "long", None),
+            "playbook_fast": (playbook, PF.FORWARD_START, None, "long", None),
+            "playbook_trend": (playbook, PF.FORWARD_START, None, "long", None),
+            "desk_verdict": (DV.VERSION, DV.FORWARD_START, None, "long", None)}
 
 
 def write_books(sink: dict, ctx: Context, post: Callable[[str, str, list[dict]], dict], *, sha: str | None = None,
                 spec: dict | None = None) -> dict:
-    """Write each book on its own. A book the replay did not produce, or one that raises here,
+    """Write each book on its own. A book its source did not produce, or one that raises here,
     is NAMED in the result and the others are still written."""
     out = {}
-    for book, (version, start, timed) in (spec or books_spec()).items():
+    for book, (version, start, timed, *more) in (spec or books_spec()).items():
+        side, shape = (more[0] if more else "long"), (more[1] if len(more) > 1 else None)
         if book not in sink:
-            out[book] = {"ok": False, "error": "the replay produced no trades list for this book tonight"}
+            out[book] = {"ok": False, "error": "its source produced no trades list for this book tonight"}
             continue
         try:
-            rows = _plain(rows_for(book, version, start, sink[book]["closed"], sink[book]["open"], ctx,
-                                   sha=sha, timed_exit=timed))
+            closed, open_ = sink[book]["closed"], sink[book]["open"]
+            if shape:
+                closed, open_ = shape(closed, ctx), shape(open_, ctx)
+            rows = _plain(rows_for(book, version, start, closed, open_, ctx, side=side, sha=sha, timed_exit=timed))
             out[book] = {"ok": True, "rows": len(rows), "closed": sum(r["status"] == "closed" for r in rows),
                          **(post(book, version, rows) or {})}
         except Exception as exc:  # noqa: BLE001 — one failing book must not stop the others; it is named

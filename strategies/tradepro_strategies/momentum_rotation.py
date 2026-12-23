@@ -519,6 +519,7 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
     high: dict[str, float] = {}
     entry_day: dict[str, pd.Timestamp] = {}
     entry_px: dict[str, float] = {}
+    entry_fill: dict[str, float] = {}
     tp_exits = 0
     entry_trail: dict[str, float] = {}
     rel_high: dict[str, float] = {}
@@ -530,6 +531,12 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
     trades = turnover = stop_exits = 0
     holds: list[int] = []
     rebalance_log = []
+    # The trade list (SHADOW_BOOKS_V1_TRADE_LOG.md): bookkeeping only. Nothing below
+    # reads it, so the account's return and drawdown are what they were without it.
+    trade_list: list[dict] = []
+    entry_i: dict[str, int] = {}
+    sell_why: dict[str, str] = {}
+    all_why = "monthly decision"
 
     def px_of(row: pd.Series, s: str) -> float:
         v = row.get(s, np.nan)
@@ -547,7 +554,7 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
     week_end = set(_week_ends(run_dates))
     exited = market_exits = 0
 
-    for t in run_dates:
+    for ti, t in enumerate(run_dates):
         o = opn_f.loc[t]
         # 1. orders from yesterday's close, filled at today's open; sells first
         if pending is not None or pending_sells:
@@ -583,6 +590,16 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                             entry_trail.pop(s, None)
                             rel_high.pop(s, None)
                             if s in entry_day:
+                                e_day, e_px = entry_day[s], entry_fill.pop(s, float("nan"))
+                                if e_px == e_px and e_px > 0 and s in entry_i:
+                                    i0 = entry_i.pop(s)
+                                    trade_list.append({
+                                        "symbol": s, "signal_date": str(run_dates[i0 - 1].date()) if i0 else None,
+                                        "entry_date": str(e_day.date()), "entry": round(e_px, 4),
+                                        "exit_date": str(t.date()), "exit": round(px, 4),
+                                        "exit_why": sell_why.get(s) or (all_why if pending is not None else "stop"),
+                                        "sessions": ti - i0,
+                                        "pct": round(100 * (px * (1 - p.cost) / (e_px * (1 + p.cost)) - 1), 3)})
                                 holds.append((t - entry_day.pop(s)).days)
                     elif phase == "buy" and diff > 0:
                         spend = min(diff, cash / (1 + p.cost))
@@ -591,6 +608,8 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                         cash -= spend * (1 + p.cost)
                         if s not in shares:
                             entry_day[s] = t
+                            entry_i[s] = ti
+                            entry_fill[s] = px
                             high[s] = px
                             entry_px[s] = px
                             if p.vol_stop:
@@ -601,6 +620,8 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                         turnover += spend / nlv
                         trades += 1
             pending, pending_sells = None, set()
+            sell_why.clear()
+            all_why = "monthly decision"
 
         # 2. the close: value, stops, alerts
         c = adj_f.loc[t]
@@ -634,6 +655,7 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                         ratio = px / spx
                         rel_high[s] = max(rel_high.get(s, ratio), ratio)
                         if ratio <= rel_high[s] * (1 - p.relative_stop):
+                            sell_why[s] = "relative stop"
                             pending_sells.add(s)
                             stop_exits += 1
                             continue
@@ -641,6 +663,7 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                         high[s] >= entry_px[s] * (1 + p.trail_tight_after):
                     trail = min(trail, p.trail_tight)
                 if px <= high[s] * (1 - trail) and s not in pending_sells:
+                    sell_why[s] = "trailing stop"
                     pending_sells.add(s)
                     stop_exits += 1
 
@@ -649,16 +672,19 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
                 px = px_of(c, s)
                 if not math.isnan(px) and s in entry_px and px >= entry_px[s] * (1 + p.take_profit) \
                         and s not in pending_sells:
+                    sell_why[s] = "take profit"
                     pending_sells.add(s)
                     tp_exits += 1
 
         if p.alert_cash and dd <= -p.alert_cash and multiplier > 0:
             multiplier = 0.0
             pending = {}
+            all_why = "drawdown alert: to cash"
         elif p.alert_halve and dd <= -p.alert_halve and multiplier == 1.0:
             multiplier = 0.5
             pending = {s: 0.5 * q * px_of(c, s) / nlv for s, q in shares.items()
                        if not math.isnan(px_of(c, s))}
+            all_why = "drawdown alert: halved"
 
         # 2b. sell-off exit (V4): the market condition failed at this close
         if exit_cond is not None and shares and not exited and bool(exit_cond.get(t, False)) \
@@ -666,6 +692,7 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
             pending = {}
             exited = 1
             market_exits += 1
+            all_why = "market exit"
 
         # 3. the monthly decision
         if t in rebal:
@@ -675,11 +702,24 @@ def backtest(p: Params = Params(), panels: Panels | None = None) -> dict:
             dec = select(t, D, P, p, multiplier)
             w = dec["allocation_exact"] / p.top_n
             pending = {s: w for s in dec["picks"]}
+            all_why = "monthly decision"
             rebalance_log.append({k: dec[k] for k in ("date", "picks", "allocation",
                                                       "portfolio_vol", "reason")})
 
     navs = pd.Series(nav, index=run_dates)
+    still_open = []
+    last_c = adj_f.loc[run_dates[-1]] if len(run_dates) else None
+    for s in shares:
+        e_px, i0 = entry_fill.get(s, float("nan")), entry_i.get(s)
+        mark = px_of(last_c, s) if last_c is not None else float("nan")
+        if i0 is None or not (e_px == e_px and e_px > 0) or mark != mark:
+            continue
+        still_open.append({"symbol": s, "signal_date": str(run_dates[i0 - 1].date()) if i0 else None,
+                           "entry_date": str(entry_day[s].date()), "entry": round(e_px, 4),
+                           "mark": round(mark, 4), "mark_date": str(run_dates[-1].date()),
+                           "pct": round(100 * (mark * (1 - p.cost) / (e_px * (1 + p.cost)) - 1), 3)})
     return {"params": _jsonable(asdict(p)), "metrics": metrics(navs, run_dates, P),
+            "trade_list": {"closed": trade_list, "open": still_open},
             "activity": {"trades": trades, "turnover_per_year": round(turnover / max(1e-9, len(navs) / 252), 2),
                          "avg_holding_days": round(float(np.mean(holds)), 1) if holds else None,
                          "trailing_stop_exits": stop_exits,

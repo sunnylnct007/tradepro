@@ -3295,3 +3295,34 @@ before any labelled trade was stored). Step 1 only. No orders; no lane stopped o
 
 - **Briefing:** IBKR's briefing read was answering 503 at 14:09 UTC. The API now keeps the last column IBKR served (table `ibkr_news_briefing`, migration 086) and serves it for up to 24 hours with `route: stored`, its read time and a note naming the live failure. `top` is unchanged: the Web API has never served it on the paper session.
 - **Scoring ("provider unavailable" on every headline):** the MCP server on AWS defaults to Ollama, which is not installed there, and the `tradepro/all` secret holds no `anthropic-api-key`. Nothing in the code is broken; scoring needs the owner to store a key and set `TRADEPRO_LLM_SENTIMENT=claude`. Not done.
+## 23 Dec 2026 — Trade log widened to 11 books (build steps 2, 4 and 5)
+
+Owner, 23 Dec: "tradepro shd be capturing as many tardes on a daily basis so that we can have a dcent
+strategy evaliutauon". Taken as the go-ahead for the capture steps of SHADOW_BOOKS_V1_TRADE_LOG.md §8.
+No orders; no paper lane stopped or closed; no rule, start date or pass mark changed.
+
+- First nightly write (22 Dec, 22:04 UTC) held: swing 77 rows, pullback 154, relative drop 12; no revisions.
+- Books now written each night by `tradepro-shadow-books --push`: swing, pullback, relative_drop,
+  rule7_breakout, rule2_gap_short, downtrend_short, rotation, rotation_defensive, playbook_fast,
+  playbook_trend, desk_verdict. Dry run on the Mac: about 370 rows against 243.
+- `rule7_breakout` (both sides, the side is on each row) and `rule2_gap_short`: finished trades of
+  `intraday_shadow` only. Labels are from the session BEFORE the trade; `sessions` is 0; `entry_at` is the
+  5-minute bar's time in UTC; `exit_at` and `excess_pct` are empty (the source holds no exit time and there
+  is no fair same-length comparison). Rule version stored as `INTRADAY_SHADOW_V1`, start 16 Nov 2026.
+- `downtrend_short` (new module `downtrend_short.py`, version `DOWNTREND_SHORT_V1`, start 22 Dec 2026):
+  variant D3 of TECHNICAL_SHORTS_V1 as written in §5. It FAILED ITS BACKTEST and says so on the scoreboard
+  row and in the MCP tool text. Sector-labelled stocks only, one position a name, cost 0.10% plus 1% a year
+  borrow on calendar days held. The pass mark of §5 is coded as written. A signal on the last close is
+  listed as waiting and is not a trade until its open exists.
+- `rotation` and `rotation_defensive`: `momentum_rotation.backtest` now returns `trade_list` (one row per
+  position from first buy to full sale, open to open, after both sides' cost; top-ups keep the first
+  entry). Bookkeeping only: on the same panels the account value series is byte-identical before and after
+  (acceptance test 8, checked against the previous code for three variants). Both run from 13 Nov 2026.
+- `playbook_fast`, `playbook_trend`, `desk_verdict`: copied from their published boards, not replayed here.
+  These lanes enter at the close of the signal session, so signal and entry are one date (stored at 00:00
+  UTC like the other daily books). A board that cannot be read leaves its books unwritten and named; nothing
+  stored is flagged as vanished. The nightly order runs shadow-books before desk-verdicts, so desk verdict
+  rows are one night behind. The desk verdict board keeps its last 300 closed trades; older ones would be
+  flagged `missing_in_replay`, not lost.
+- Not written yet: `sector_washout` (no basket has opened, so there is nothing to shape or test against)
+  and put-spread results (none closed). The desk card (step 3) is not built; the MCP tool is.

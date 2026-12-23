@@ -79,6 +79,15 @@ def trade_log(sink: dict, base: str, token: str | None) -> bool:
             j = r.json()
             return {k: j.get(k) for k in ("inserted", "updated", "revisions", "missing_in_replay")}
 
+        def board(universe):
+            r = requests.get(f"{base.rstrip('/')}/api/today-setups/{universe}/latest", headers=hdr, timeout=(5, 60))
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            j = r.json() or {}
+            return j.get("artifact") or j
+
+        for universe, why in ST.board_books(board, sink).items():
+            print(f"trade log: the {universe} board was not read ({why}); its books are not written tonight", file=sys.stderr)
         import os
         res = ST.write_books(sink, ST.live_context(base, token), post,
                              sha=git_sha() or os.environ.get("TRADEPRO_GIT_SHA"))

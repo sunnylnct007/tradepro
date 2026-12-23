@@ -1936,8 +1936,12 @@ def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", 
     rule was frozen AND the log started (22 Dec 2026); false is history; the two
     are never added together. `filters` is "label=value,label=value". A strong
     cell is a lead to name at the monthly review, not proof; a book that fails
-    overall is not rescued by its best cell. Books so far: swing, pullback,
-    relative_drop."""
+    overall is not rescued by its best cell. Books: swing, pullback,
+    relative_drop, rule7_breakout (both sides) and rule2_gap_short (intraday,
+    labelled from the session before), downtrend_short (FAILED ITS BACKTEST;
+    recorded as the one bearish daily book), rotation, rotation_defensive,
+    playbook_fast, playbook_trend, desk_verdict. Not yet written:
+    sector_washout (no basket has opened) and put-spread results (none closed)."""
     from .. import strategy_trades as ST
     if by not in ST.TEXT_LABELS:
         return _err("get_strategy_trades", f"`by` must be one of {', '.join(ST.TEXT_LABELS)}")
