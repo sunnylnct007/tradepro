@@ -3540,3 +3540,10 @@ they never reach the 25. No check changed.
   decide. Net value equal to cash = really flat, and a claimed holding is still BROKEN. Anything else, or no
   figures = UNKNOWN, with the numbers stated. Never BROKEN on an empty reply alone.
 - Banner republished 12:28 UTC: USABLE. Not found: which host ran the 23:02 check, and why IBKR answered empty.
+
+## 23 Dec 2026 — Candidates page layout (owner): the Trade list is the page
+
+One-line market light, then the Trade list, open. Momentum top 10, Desk verdicts and Credit spread candidates
+sit in one closed section, "Sources, for reference only". When the list is not published the card says when
+the next build is due (10:00 and 13:00 New York live runs, about 20:20 New York nightly; holidays not known to
+the page). Layout only: no check changed. `MarketLightCard` takes `part="light" | "top10"`.
