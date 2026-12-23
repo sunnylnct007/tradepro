@@ -162,8 +162,10 @@ def test_another_wording_of_one_story_is_folded_and_two_stories_are_not():
     # a score stored under the folded copy shows on the kept headline, and is not owed again
     assert HS.stored_score(kept[0], {"b": {"sentiment": 0.5}}) == {"sentiment": 0.5}
     from tradepro_strategies.cli import news_score as NS
-    owed, _ = NS.to_score(items[:2], {"b": {"model": "m", "prompt": HS.PROMPT_VERSION}}, "m", "2026-12-01")
+    owed, counts = NS.to_score(items[:2], {"b": {"model": "m", "prompt": HS.PROMPT_VERSION, "sentiment": 0.5, "themes": "fda"}}, "m", "2026-12-01")
     assert owed == []
+    # ...and it is copied to the kept headline's own id, so a reader of one feed alone still finds it
+    assert [(c["id"], c["sentiment"], c["themes"]) for c in counts["carried"]] == [("a", 0.5, ["fda"])]
 
 
 def test_a_price_move_scored_by_the_model_is_owed_again_and_older_headlines_are_in_scope():
