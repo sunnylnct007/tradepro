@@ -39,6 +39,13 @@ def headline_key(title: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
 
 
+def feed_id(title: str | None) -> str:
+    """An id for a headline from a feed that gives none (Finnhub): the same
+    headline always gets the same id, so its score can be found again."""
+    import hashlib
+    return "FH$" + hashlib.sha1(headline_key(title).encode()).hexdigest()[:16]
+
+
 def clean(items: list[dict], title_key: str = "headline") -> tuple[list[dict], dict]:
     """Drop insider filings; keep the first of each repeated headline and put
     the number of copies on it as `repeats`. Order is kept."""

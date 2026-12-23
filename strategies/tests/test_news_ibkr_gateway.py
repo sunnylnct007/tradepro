@@ -388,3 +388,22 @@ def test_a_second_read_does_not_start_while_one_is_running(monkeypatch, capsys):
         assert gw.main(["XYZ"]) == 6 and posts == []                        # a run by hand is told why
     assert "another Gateway news read is running" in capsys.readouterr().out
     assert gw.main(["--if-requested", "XYZ"]) == 1                          # free again
+
+
+def test_mid_session_read_only_away_from_the_open_the_close_and_busy_times():
+    """Owner, 23 Dec 2026: the API may be interrupted for a short while to
+    fetch news mid-session. Never near the open or the close."""
+    from datetime import datetime, timezone
+    from tradepro_strategies.cli import news_ibkr_gateway as G
+    at = lambda h, m: datetime(2026, 12, 22, h, m, tzinfo=timezone.utc)   # a Tuesday; US session 14:30-21:00 UTC
+    assert G.read_block(at(12, 30)) is None and G.read_block(at(12, 30), intraday=True) is None
+    assert G.read_block(at(16, 15)) is not None                      # without the flag the session stays shut
+    assert G.read_block(at(16, 15), intraday=True) is None
+    assert G.read_block(at(17, 30), intraday=True) is None and G.read_block(at(19, 15), intraday=True) is None
+    for h, m in [(13, 50), (14, 30), (15, 0), (15, 10), (20, 20), (21, 5)]:   # around the open and the close
+        assert G.read_block(at(h, m), intraday=True) is not None, (h, m)
+    for h, m in [(17, 51), (17, 55), (18, 9)]:                        # 10:00 and 13:00 New York
+        assert "timed job" in G.read_block(at(h, m), intraday=True), (h, m)
+    assert G.read_block(at(18, 11), intraday=True) is None
+    assert G.read_block(datetime(2026, 12, 19, 16, 0, tzinfo=timezone.utc)) is None   # Saturday
+    assert G.INTRADAY_LEASE_MIN <= 6

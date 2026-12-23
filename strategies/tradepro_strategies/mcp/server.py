@@ -918,8 +918,10 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         """Ask for a fresh IBKR headline read over the Gateway (the same as
         the desk's "Read now" button). It leaves a request; the owner's Mac
         picks it up within about 2 minutes and the read takes about 3, during
-        which the PAPER API session is paused. Refused inside the US session
-        window (from 45 minutes before the open to 10 after the close). Then
+        which the PAPER API session is paused. Allowed mid-session for a
+        short read; refused from 45 minutes before the US open to 45 after
+        it, from 45 minutes before the close to 10 after it, and around
+        timed jobs that need the API. Then
         poll get_ibkr_news_read_status. Reads headlines only: PAPER login, no
         orders, nothing from the live account."""
         return _json(t.request_ibkr_news_read())

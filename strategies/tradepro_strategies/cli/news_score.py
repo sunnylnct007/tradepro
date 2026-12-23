@@ -69,12 +69,46 @@ def to_score(items: list[dict], scored: dict[str, dict], model: str, since_iso: 
     return owed, counts
 
 
+def finnhub_items(sym: str, days: int = 2, limit: int = 40) -> list[dict]:
+    """Finnhub's headlines for a name in the shape `to_score` reads, with a
+    made id. These are the headlines later than the Gateway read: the Gateway
+    cannot be read all session, Finnhub can. A failed read is an empty list
+    here; the read tools report the failure themselves."""
+    from ..news import _finnhub_via_api
+    items, _ = _finnhub_via_api(sym, limit, days)
+    return [{"id": HS.feed_id(i.title), "headline": i.title, "publishedAt": i.published_at, "provider": i.publisher}
+            for i in items if i.title]
+
+
+class _OneRun:
+    """One scoring run at a time: a first pass can outlast the next schedule."""
+    def __enter__(self) -> bool:
+        import fcntl, tempfile
+        self._f = open(os.path.join(tempfile.gettempdir(), "tradepro-news-score.lock"), "w")
+        try:
+            fcntl.flock(self._f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    def __exit__(self, *exc) -> None:
+        self._f.close()
+
+
 def main(argv: list[str] | None = None) -> int:
+    with _OneRun() as mine:
+        if not mine:
+            return 0          # the earlier run is still scoring; it will reach the new headlines
+        return _main(argv)
+
+
+def _main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("symbols", nargs="*", help="default: the candidate lists held in TradePro")
     ap.add_argument("--model", default=HS.DEFAULT_MODEL)
     ap.add_argument("--days", type=int, default=7, help="score headlines no older than this")
     ap.add_argument("--max", type=int, default=700, help="most headlines to score in one run")
+    ap.add_argument("--no-finnhub", action="store_true", help="score only the stored IBKR headlines")
     ap.add_argument("--host", default=None, help="use an Ollama already running here instead of starting a private one")
     a = ap.parse_args(argv)
 
@@ -129,9 +163,15 @@ def main(argv: list[str] | None = None) -> int:
                 have = requests.get(f"{base}/api/integrations/ibkr/news-scores/{sym}", headers=hdr, timeout=40).json()
             except Exception as exc:  # noqa: BLE001 — one name unread is counted, the rest go on
                 unread += 1; _say(f"{sym}: not read ({type(exc).__name__})"); continue
-            if not news.get("ok") or not have.get("ok"):
+            if not have.get("ok"):
                 unread += 1; continue
-            owed, counts = to_score(news.get("items") or [], {s["id"]: s for s in have.get("items") or []}, a.model, since)
+            if not news.get("ok"):
+                news = {"items": []}      # no stored IBKR headlines for this name; Finnhub may still have some
+            items = list(news.get("items") or [])
+            if not a.no_finnhub:
+                # IBKR's copy comes first, so a headline both feeds carry is scored once, under IBKR's id.
+                items += finnhub_items(sym)
+            owed, counts = to_score(items, {s["id"]: s for s in have.get("items") or []}, a.model, since)
             filings += counts["insider_filings_dropped"]; repeats += counts["repeats_folded"]
             for it in owed:
                 if done + failed >= a.max:

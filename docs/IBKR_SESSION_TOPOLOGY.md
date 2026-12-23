@@ -74,3 +74,19 @@ per login) on its **own** Gateway. Pick a free port (**not 4002** — taken by t
 `ecos-strategy` Docker container). Unset = shares 7500 (current, recommended).
 
 See memory `project_ibkr_harvest_session_isolation`, `project_ibkr_paper_clone`.
+
+### Mid-session news reads (owner, 23 Dec 2026)
+
+The rule above was loosened by the owner: "we can interrupt the api if needed
+for a short while" to fetch news. The news job (and only it) may start the
+Gateway mid-session with its intraday flag. It then holds the API for at most
+6 minutes (a read has taken about 3) and still refuses:
+
+- from 45 minutes before the US open to 45 minutes after it;
+- from 45 minutes before the close to 10 minutes after it;
+- within 10 minutes of 10:00 and 13:00 New York, when timed jobs need the API.
+
+Scheduled mid-session reads: 16:15, 17:30 and 19:15 UK. During those minutes
+the paper quote feed is dark and a lane tick that lands there fails and runs
+again on its next tick. Any other job that wants the Gateway mid-session needs
+the owner's word first.

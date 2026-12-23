@@ -44,7 +44,7 @@ def test_status(monkeypatch):
 def test_request_is_refused_inside_the_us_session(monkeypatch):
     monkeypatch.setattr(T, "_post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not post")))
     r = T.request_ibkr_news_read(datetime(2026, 12, 22, 15, 0, tzinfo=timezone.utc))   # Tuesday, session open
-    assert r["ok"] is False and r["requested"] is False and "US session window" in r["error"]
+    assert r["ok"] is False and r["requested"] is False and "too close to the US open" in r["error"]
 
 
 def test_request_outside_the_session_leaves_a_request(monkeypatch):
@@ -53,5 +53,7 @@ def test_request_outside_the_session_leaves_a_request(monkeypatch):
     r = T.request_ibkr_news_read(datetime(2026, 12, 22, 9, 0, tzinfo=timezone.utc))
     assert posted == ["/api/integrations/ibkr/news-read/request"]
     assert r["ok"] and r["requested"] and r["request"] == "pending"
+    # mid-session, away from the open and the close, a short read may be requested
+    assert T.request_ibkr_news_read(datetime(2026, 12, 22, 16, 15, tzinfo=timezone.utc))["requested"]
     # a weekend is never blocked
     assert T.request_ibkr_news_read(datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc))["requested"]

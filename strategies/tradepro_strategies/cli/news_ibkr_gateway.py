@@ -48,6 +48,38 @@ def session_block(now_utc: datetime, before_min: int = 45, after_min: int = 10) 
     return None
 
 
+# Owner, 23 Dec 2026: "we can interrupt the api if needed for a short while" to
+# fetch news during the session. So a read MAY run mid-session, but never near
+# the open or the close, when the paper lanes place and close orders, and never
+# on top of a timed job that needs the API (the spread candidates' live runs).
+INTRADAY_EDGE_MIN = 45
+INTRADAY_BUSY_NY = ("10:00", "13:00")
+INTRADAY_BUSY_MIN = 10
+INTRADAY_LEASE_MIN = 6
+
+
+def read_block(now_utc: datetime, intraday: bool = False) -> str | None:
+    """Why the login may not be taken now, or None. Outside the US session
+    window this is `session_block`. Inside it, a read is refused unless
+    `intraday` is set, and then still refused within INTRADAY_EDGE_MIN of the
+    open or the close and within INTRADAY_BUSY_MIN of a busy time."""
+    why = session_block(now_utc)
+    if why is None or not intraday:
+        return why
+    ny = now_utc.astimezone(NY)
+    open_, close = datetime.combine(ny.date(), dtime(9, 30), NY), datetime.combine(ny.date(), dtime(16, 0), NY)
+    first, last = open_ + timedelta(minutes=INTRADAY_EDGE_MIN), close - timedelta(minutes=INTRADAY_EDGE_MIN)
+    if not first <= ny <= last:
+        return (f"too close to the US open or close: a mid-session read is allowed only "
+                f"{first.astimezone(timezone.utc):%H:%M}-{last.astimezone(timezone.utc):%H:%M} UTC")
+    for hhmm in INTRADAY_BUSY_NY:
+        h, m = (int(x) for x in hhmm.split(":"))
+        busy = datetime.combine(ny.date(), dtime(h, m), NY)
+        if abs((ny - busy).total_seconds()) <= INTRADAY_BUSY_MIN * 60:
+            return f"a timed job needs the API at {busy.astimezone(timezone.utc):%H:%M} UTC; try again 10 minutes after it"
+    return None
+
+
 def port_open(host: str, port: int, timeout: float = 3.0) -> bool:
     """Checked BEFORE the API is asked to stand down: with no Gateway running
     there is nothing to lend the login to."""
@@ -246,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--per-name", type=int, default=50)
     ap.add_argument("--in-session", action="store_true",
                     help="run even inside the US session window (the paper lanes lose the login meanwhile)")
+    ap.add_argument("--intraday", action="store_true",
+                    help="allow a short read mid-session, away from the open, the close and busy times (read_block)")
     ap.add_argument("--if-requested", action="store_true",
                     help="run only if the desk's 'read now' button left a request (the 2-minute poll)")
     ap.add_argument("--catch-up", action="store_true",
@@ -377,10 +411,15 @@ def _run(a) -> int:
     from .push_to_api import load_credentials
 
     now = datetime.now(timezone.utc)
-    block = None if a.in_session else session_block(now)
+    block = None if a.in_session else read_block(now, getattr(a, "intraday", False))
     if block:
         _say(f"NOT RUN: {block}. Nothing was read.")
         return 3
+    if session_block(now) is not None:
+        # Mid-session: the API is away for as short a time as the read allows.
+        a.lease_minutes = min(a.lease_minutes, INTRADAY_LEASE_MIN)
+        a.attempts = min(a.attempts, 4)
+        _say(f"mid-session read: the API stands down for at most {a.lease_minutes} minutes")
 
     base, token = load_credentials()
     hdr = {"Authorization": f"Bearer {token}"}

@@ -103,3 +103,16 @@ def test_mcp_headlines_survive_unreadable_scores(monkeypatch):
     monkeypatch.setattr(T, "_get", get)
     r = T.get_ibkr_headlines("ACME")
     assert r["ok"] and r["count"] == 1 and r["scored"] == 0 and "could not be read" in r["scores_note"]
+
+
+def test_a_feed_without_ids_gets_a_stable_one():
+    a, b = HS.feed_id("Acme Beats On Sales"), HS.feed_id("* acme beats on sales -- Barrons.com")
+    assert a == b and a.startswith("FH$") and HS.feed_id("Acme Misses") != a
+
+
+def test_a_headline_both_feeds_carry_is_scored_once_under_the_ibkr_id():
+    items = [{"id": "DJ$1", "headline": "Acme Beats On Sales", "publishedAt": "2026-12-23T10:00:00+00:00"},
+             {"id": HS.feed_id("Acme beats on sales"), "headline": "Acme beats on sales", "publishedAt": "2026-12-23T10:05:00+00:00"},
+             {"id": HS.feed_id("Acme Guides Higher"), "headline": "Acme Guides Higher", "publishedAt": "2026-12-23T15:00:00+00:00"}]
+    owed, counts = NS.to_score(items, {}, "gemma3:12b", "2026-12-20")
+    assert [o["id"] for o in owed] == ["DJ$1", HS.feed_id("Acme Guides Higher")] and counts["repeats_folded"] == 1
