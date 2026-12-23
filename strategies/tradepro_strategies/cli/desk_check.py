@@ -1055,6 +1055,17 @@ def check_broker_agrees(base: str, token: str | None) -> list[Check]:
             broker[sym] = broker.get(sym, 0.0) + float(
                 r.get("position") or r.get("quantity") or 0)
 
+    # AN EMPTY REPLY IS NOT A FLAT ACCOUNT. 22 Dec 2026, 23:02 UTC: IBKR
+    # answered with no positions at all, this check read every holding as
+    # "broker +0" and the banner said EXECUTION BROKEN for 14 hours while the
+    # account held every share (the 21:45 run had all four lanes agreeing).
+    # When no position comes back, the account's own figures decide: net
+    # value equal to cash means it really is flat; anything else, or no
+    # figures, means the positions were not read.
+    empty_note = None
+    if not any(abs(v) > 0.5 for v in broker.values()):
+        empty_note = _empty_reply_is_not_flat(base, token)
+
     # Which strategies have ever filled each symbol at IBKR — a hand trade is
     # attributed only where exactly one strategy owns the name.
     _ibkr_owners: dict[str, set[str]] = {}
@@ -1125,10 +1136,31 @@ def check_broker_agrees(base: str, token: str | None) -> list[Check]:
                              f"all {len(owned)} position(s) agree with IBKR"
                              + (f" (counting {len(_hand)} hand trade(s) at the "
                                 f"broker: {', '.join(_hand[:4])})" if _hand else "")))
+    if empty_note and any(c.status == BROKEN for c in out):
+        claimed = sum(1 for c in out if c.status == BROKEN)
+        return [Check("Broker vs OMS", UNKNOWN,
+                      f"IBKR returned 0 positions while {claimed} lane(s) claim holdings — {empty_note}",
+                      "not proof of anything: read the positions again before trusting or doubting a board")]
     if not out:
         out.append(Check("Broker vs OMS", UNKNOWN,
                          "no strategy claims a position — nothing to reconcile"))
     return out
+
+
+def _empty_reply_is_not_flat(base: str, token: str | None) -> str | None:
+    """IBKR returned no positions. → None when the account's own figures say it is flat (net
+    value equals cash), else why the empty reply cannot be taken as flat."""
+    try:
+        acct = _get(base, token, "/api/integrations/ibkr/account-summary", timeout=60)
+        net, cash = float(acct["netLiquidation"]), float(acct["cash"])
+    except Exception:  # noqa: BLE001
+        return "the account's net value and cash could not be read either, so the positions were not read"
+    if net <= 0:
+        return f"the account reports a net value of {net:,.0f}, so the positions were not read"
+    if abs(net - cash) > 0.01 * net:
+        return (f"the account's net value {net:,.0f} is not its cash {cash:,.0f}, so it holds "
+                f"positions that were not read")
+    return None
 
 
 def check_round_trips(base: str, token: str | None) -> list[Check]:

@@ -113,8 +113,12 @@ from tradepro_strategies.cli import desk_check as dc  # noqa: E402
 from tradepro_strategies.cli.desk_check import BROKEN, OK, UNKNOWN  # noqa: E402
 
 
-def _wire(monkeypatch, orders, positions):
+def _wire(monkeypatch, orders, positions, account=None):
     def _get(base, token, path, timeout=30):
+        if "account-summary" in path:
+            if account is None:
+                raise ConnectionError("no account figures")
+            return account
         return positions if "positions" in path else orders
     monkeypatch.setattr(dc, "_get", _get)
     monkeypatch.setattr(dc, "LIVE_STRATEGIES", ("sw",))
@@ -159,9 +163,26 @@ def test_other_strategies_positions_are_not_this_lanes_problem(monkeypatch):
 
 def test_a_closed_position_still_claimed_by_the_oms_is_caught(monkeypatch):
     """Broker flat, OMS thinks it holds — the shape that caused the short."""
-    _wire(monkeypatch, [_filled("ARWR", "BUY", 61)], [])
+    _wire(monkeypatch, [_filled("ARWR", "BUY", 61)], [],
+          account={"netLiquidation": 100000.0, "cash": 100000.0})      # the account's own figures say flat
     (c,) = dc.check_broker_agrees("http://x", None)
     assert c.status == BROKEN
+
+
+def test_an_empty_positions_reply_is_not_read_as_a_flat_account(monkeypatch):
+    """22 Dec 2026, 23:02 UTC: IBKR answered with no positions, every holding was read as
+    'broker +0' and the banner said EXECUTION BROKEN for 14 hours. The account held every share."""
+    orders = [_filled("AAA", "BUY", 29), _filled("BBB", "BUY", 16)]
+    _wire(monkeypatch, orders, [], account={"netLiquidation": 100000.0, "cash": 60000.0})
+    (c,) = dc.check_broker_agrees("http://x", None)
+    assert c.status == UNKNOWN and "0 positions" in c.detail and "100,000" in c.detail and "60,000" in c.detail
+    _wire(monkeypatch, orders, [])                                     # the account figures do not read either
+    (c,) = dc.check_broker_agrees("http://x", None)
+    assert c.status == UNKNOWN and "could not be read" in c.detail
+    _wire(monkeypatch, orders, [], account={"netLiquidation": 0.0, "cash": 0.0})
+    (c,) = dc.check_broker_agrees("http://x", None)
+    assert c.status == UNKNOWN
+    assert not dc.verdict_of([c]).startswith("EXECUTION BROKEN")
 
 
 def test_an_unreadable_broker_is_UNKNOWN_not_OK(monkeypatch):
