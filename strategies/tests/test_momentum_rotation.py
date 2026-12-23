@@ -229,3 +229,17 @@ def test_the_mcp_sweep_answers_a_bad_name_with_the_allowed_ones(monkeypatch):
     monkeypatch.setattr(M, "ensure_panels", lambda *a, **k: None)
     out = T.sweep_momentum_rotation({"topn": [1]})
     assert "topn" in out["error"] and "top_n" in out["allowed"]
+
+
+# SHADOW_BOOKS_V1_TRADE_LOG acceptance test 8: the trade list is bookkeeping only.
+def test_the_trade_list_matches_the_holdings_and_the_fills():
+    P = _panels({"A": 0.002, "B": 0.0015, "C": 0.0005, "D": 0.0001}, shock={"A": (N - 120, 0.6)})
+    r = M.backtest(_p(trailing_stop=0.15), P)
+    tl = r["trade_list"]
+    assert tl["closed"] and tl["open"] and all(t["mark"] > 0 and t["mark_date"] == r["data"]["last"] for t in tl["open"])
+    a = next(t for t in tl["closed"] if t["symbol"] == "A" and t["exit_why"] == "trailing stop")
+    px = P.adj_open["A"]
+    assert a["entry"] == round(float(px.loc[a["entry_date"]]), 4) and a["exit"] == round(float(px.loc[a["exit_date"]]), 4)
+    assert a["signal_date"] < a["entry_date"] < a["exit_date"] and a["sessions"] == len(px.loc[a["entry_date"]:a["exit_date"]]) - 1
+    cost = r["params"]["cost"]
+    assert a["pct"] == round(100 * (a["exit"] * (1 - cost) / (a["entry"] * (1 + cost)) - 1), 3)

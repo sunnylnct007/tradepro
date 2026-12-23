@@ -280,11 +280,17 @@ def _rotation_line(r: dict) -> dict:
             "as_of": str(nav.index[-1].date()) if len(nav) else None}
 
 
-def rotation_defensive() -> dict:
+def rotation_defensive(sink: dict | None = None) -> dict:
     from . import momentum_rotation as M
     panels = M.cached_panels(None)
-    ctl = _rotation_line(M.backtest(M.with_overrides(start=ROTATION_START), panels))
-    dfn = _rotation_line(M.backtest(M.with_overrides(start=ROTATION_START, market_exit="spy50_daily"), panels))
+    runs = {"rotation": M.backtest(M.with_overrides(start=ROTATION_START), panels),
+            "rotation_defensive": M.backtest(M.with_overrides(start=ROTATION_START, market_exit="spy50_daily"), panels)}
+    if sink is not None:                         # every position the two accounts opened, for the trade log
+        for key, r in runs.items():
+            tl = r.get("trade_list") or {}
+            sink[key] = {"closed": [t for t in tl.get("closed", []) if t.get("signal_date")],
+                         "open": [t for t in tl.get("open", []) if t.get("signal_date")]}
+    ctl, dfn = _rotation_line(runs["rotation"]), _rotation_line(runs["rotation_defensive"])
     return {"name": "Rotation, defensive — sell everything when SPY closes below its 50-day",
             "record_start": ROTATION_START, "book": dfn, "control": ctl,
             "verdict": verdict_rotation(dfn, ctl),
@@ -297,9 +303,12 @@ def rotation_defensive() -> dict:
 # ── intraday rules split by the SPY 200-day gate ───────────────────────
 
 
-def intraday_gate() -> dict:
+def intraday_gate(sink: dict | None = None) -> dict:
     from . import intraday_shadow as S
     a = S.build()
+    if sink is not None:                         # finished trades only: an unfinished session has no result
+        for book, rule in (("rule7_breakout", "rule7"), ("rule2_gap_short", "rule2")):
+            sink[book] = {"closed": [t for t in a["trades"] if t["rule"] == rule and t.get("final")], "open": []}
     spy = _adjusted("SPY")
     sma = spy["close"].rolling(200).mean()
     below: dict[str, bool] = {}
@@ -332,6 +341,16 @@ def relative_drop(symbols: list[str] | None = None, sink: dict | None = None) ->
     return RD.build(_adjusted, [s for s in (symbols or universe_symbols()) if s not in funds and s != "SPY"], sink=sink)
 
 
+# ── the bearish daily book (SHADOW_BOOKS_V1_TRADE_LOG.md §5) ──────────
+
+
+def downtrend_short(symbols: list[str] | None = None, sink: dict | None = None) -> dict:
+    from . import downtrend_short as DS
+    from .universe import universe_symbols
+    funds = _no_sector_symbols()
+    return DS.build(_adjusted, [s for s in (symbols or universe_symbols()) if s not in funds and s != "SPY"], sink=sink)
+
+
 # ── the scoreboard ─────────────────────────────────────────────────────
 
 
@@ -354,8 +373,11 @@ def build(symbols: list[str] | None = None, sink: dict | None = None) -> dict:
     out = {"as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "version": VERSION,
            "errors": {}, "placed_orders": 0,
            "how": "Frozen rules replayed on settled bars from the date each was frozen. No order is ever sent."}
-    for key, fn in (("daily", lambda: daily_books(symbols, sink)), ("rotation_defensive", rotation_defensive),
-                    ("intraday_gate", intraday_gate), ("relative_drop", lambda: relative_drop(symbols, sink))):
+    for key, fn in (("daily", lambda: daily_books(symbols, sink)),
+                    ("rotation_defensive", lambda: rotation_defensive(sink)),
+                    ("intraday_gate", lambda: intraday_gate(sink)),
+                    ("relative_drop", lambda: relative_drop(symbols, sink)),
+                    ("downtrend_short", lambda: downtrend_short(symbols, sink))):
         try:
             # through JSON here, so a value that cannot be published fails THIS book by name
             out[key] = json.loads(json.dumps(fn(), default=_plain))
@@ -395,6 +417,14 @@ def scoreboard(a: dict) -> list[dict]:
                      "open_usd": op.get("total_usd"), "closed_usd": r.get("total_usd"), "verdict": b["verdict"],
                      "paper_buys_next_open": [w["symbol"] for w in b["buy_at_next_open_on_paper"]],
                      "caveat": f"{b['state']}. {b['warning']}"})
+    b = a.get("downtrend_short")
+    if b:
+        r, op = b["record"], b["open_summary"]
+        rows.append({"book": "downtrend_short", "name": b["name"], "since": b["record_start"], "n": r.get("trades", 0),
+                     "win_pct": r.get("win_pct"), "avg_pct": r.get("avg_pct"), "worst_pct": r.get("worst_pct"),
+                     "open": op.get("trades", 0), "open_avg_pct": op.get("avg_pct"), "open_usd": op.get("total_usd"),
+                     "closed_usd": r.get("total_usd"), "verdict": b["verdict"],
+                     "caveat": f"{b['warning']} ({b['backtest']['note']}). Short side; no orders."})
     for key in a.get("errors", {}):
         rows.append({"book": key, "name": key, "n": None, "verdict": f"NOT COMPUTED — {a['errors'][key]}"})
     return rows

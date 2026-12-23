@@ -182,3 +182,64 @@ def test_no_broker_module_is_imported():
         a.name for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
     assert not [m for m in mods if any(w in m.lower() for w in ("oms", "order", "broker", "execution", "ib_insync"))]
     assert "/api/oms" not in src and SB.build.__doc__ and '"placed_orders": 0' in (ROOT / "shadow_books.py").read_text()
+
+
+# ── more books (build steps 2, 4 and 5; owner 23 Dec 2026: capture as many trades as possible) ──
+
+
+def test_an_intraday_trade_is_labelled_from_the_session_before_and_keeps_its_own_side():
+    day, prev = str(DAYS[900].date()), str(DAYS[899].date())
+    raw = [{"rule": "rule7", "date": day, "symbol": "AAA", "side": "short", "entry_time": "10:05", "entry": 100.0,
+            "exit": 95.0, "exit_why": "close", "pct": 4.94, "final": True}]
+    shaped = ST.intraday_trades(raw, ctx())
+    row = ST.rows_for("rule7_breakout", ST.INTRADAY_VERSION, "2026-11-16", shaped, [], ctx(), side="long")[0]
+    assert row["side"] == "short" and row["pct"] > 0 and row["sessions"] == 0 and row["excess_pct"] is None
+    assert row["entry_at"].startswith(day + "T1") and row["exit_at"] is None and row["kind"] == "intraday"
+    want = ST.labels("AAA", prev, ctx())
+    assert {k: row[k] for k in ST.TEXT_LABELS} == {k: want[k] for k in ST.TEXT_LABELS}
+    # acceptance test 3, intraday half: the trade's own daily bar changes no label
+    moved = {k: v.copy() for k, v in FRAMES.items()}
+    for v in moved.values():
+        v.iloc[900:] = v.iloc[900:] * 2.9
+    again = ST.rows_for("rule7_breakout", ST.INTRADAY_VERSION, "2026-11-16", ST.intraday_trades(raw, ctx(moved)), [], ctx(moved))[0]
+    assert {k: again[k] for k in ST.TEXT_LABELS} == {k: row[k] for k in ST.TEXT_LABELS}
+
+
+def test_an_intraday_trade_with_no_earlier_session_is_unknown_not_guessed():
+    raw = [{"rule": "rule2", "date": str(DAYS[0].date()), "symbol": "AAA", "side": "short", "entry_time": "10:30",
+            "entry": 50.0, "exit": 50.5, "exit_why": "stop", "pct": -1.06}]
+    row = ST.rows_for("rule2_gap_short", ST.INTRADAY_VERSION, "2026-11-16", ST.intraday_trades(raw, ctx()), [], ctx())[0]
+    assert all(row[k] == "unknown" for k in ST.TEXT_LABELS) and row["atr_pct"] is None
+
+
+def test_a_published_lane_becomes_trades_entered_at_the_signal_close():
+    lane = {"signal_bar": "2026-12-22",
+            "open": [{"symbol": "AAA", "entry_date": "2026-12-21", "entry_price": 200.0, "mark_pct": 1.5, "last_date": "2026-12-22"},
+                     {"symbol": "BBB", "entry_date": "2026-12-22", "entry_price": 50.0, "last_close": 49.0},
+                     {"symbol": "CCC", "entry_date": "2026-12-22", "open": True, "no_bars": True}],
+            "closed": [{"symbol": "DDD", "entry_date": "2026-12-21", "entry_price": 10.0, "exit_date": "2026-12-22",
+                        "exit_price": 9.7, "exit_reason": "stop", "ret_pct": -3.0, "sessions": 1}]}
+    t = ST.lane_trades(lane, "2026-12-22")
+    assert [x["symbol"] for x in t["open"]] == ["AAA", "BBB"] and t["open"][0]["mark"] == 203.0
+    assert t["open"][1]["pct"] == -2.0 and t["open"][1]["mark_date"] == "2026-12-22"
+    c = t["closed"][0]
+    assert (c["signal_date"], c["entry_date"], c["exit_why"], c["sessions"], c["pct"]) == ("2026-12-21", "2026-12-21", "stop", 1, -3.0)
+
+
+def test_a_board_that_cannot_be_read_leaves_its_books_unwritten_and_named():
+    def get(universe):
+        if universe == "desk_verdicts":
+            raise RuntimeError("HTTP 503")
+        return {"signal_bar": "2026-12-22", "fast_lane": {"open": [], "closed": []}, "trend_lane": {"open": [], "closed": []}}
+    sink: dict = {}
+    problems = ST.board_books(get, sink)
+    assert set(sink) == {"playbook_fast", "playbook_trend"} and "503" in problems["desk_verdicts"]
+    res = ST.write_books(sink, ctx(), lambda b, v, rows: {"inserted": len(rows)})
+    assert res["playbook_fast"]["ok"] and not res["desk_verdict"]["ok"]      # nothing posted: nothing flagged as vanished
+
+
+def test_every_book_of_the_spec_built_so_far_is_in_the_writer():
+    assert set(ST.books_spec()) == {"swing", "pullback", "relative_drop", "rule7_breakout", "rule2_gap_short",
+                                    "downtrend_short", "rotation", "rotation_defensive", "playbook_fast",
+                                    "playbook_trend", "desk_verdict"}
+    assert ST.books_spec()["downtrend_short"][3] == "short" and ST.books_spec()["rule2_gap_short"][3] == "short"
