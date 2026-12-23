@@ -3597,6 +3597,8 @@ are judged: the trade list checks stay frozen until 29 Jan 2027.
 - Both health probes were getting 429 on /iserver/accounts and /oauth2/token around 20:00 UTC. Asked for: one
   shared request limit over the harvests, the probes and the live spread run (they all go through the API's
   one IBKR client).
+- BUILT the same evening: `IbkrRequestLimiter`, one limit for every request the API sends to IBKR (5 a second,
+  setting `IBKR__MaxRequestsPerSecond`), sign-in steps and unsubscribes included. The news Gateway is outside it.
 - STILL ON THE MAC: bar-cache-harvest-5m, screener-daily, daily-digest, desk-check, mac-deploy-sync, news jobs, paper-momentum lanes,
   refresh-universes, bar-cache-audit, bar-cache-resource-intraday, trade-alerts, live-risk, paper-job-runner.
   Not checked tonight: whether trade-alerts, live-risk and refresh-universes are also duplicates (the 22 Nov

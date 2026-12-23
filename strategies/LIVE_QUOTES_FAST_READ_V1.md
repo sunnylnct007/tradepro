@@ -205,6 +205,18 @@ Not built in Part A, said plainly:
 - Each chain read still makes its own calls for the months list, the strikes list and the share price.
   Part B removes those from the session.
 
+## 23 Dec 2026: the shared request limit, brought forward from Part B on the owner's word
+
+Around 20:00 UTC both health probes read 429 on IBKR's sign-in (/oauth2/token, /iserver/accounts), and the
+Fargate 5-minute harvest of 20:08 UTC hit its 420-second limit with 103 of 242 symbols not reached. Every one
+of those callers reaches IBKR through the API's one client and one login. `IbkrRequestLimiter` now spaces
+every request that client sends, sign-in steps and unsubscribes included: 5 a second by default, setting
+`IBKR__MaxRequestsPerSecond`. A caller waits its turn; nothing is dropped. Orders wait their turn too; the
+queue is as deep as the number of callers at that moment, so the wait is a fraction of a second.
+
+Not done: the limiter keeps a count of requests sent and requests that waited, but no run logs those counts
+yet (section 10, test 2). The news Gateway is a separate program on the same login and is not under this limit.
+
 ## Section 8, bug 1: where the 48 minutes of the 13:00 New York run on 23 Dec went
 
 Recorded from the run log and the published board:
