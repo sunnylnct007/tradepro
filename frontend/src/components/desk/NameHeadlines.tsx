@@ -14,9 +14,10 @@ import { useCallback, useState } from "react";
 import { api } from "../../api/client";
 
 type Score = { id: string; sentiment: number | null; direction: string | null; about: string | null; model: string };
-type Row = { id: string; headline: string; at: string | null; source: string; feed: "IBKR" | "Finnhub"; repeats: number; score?: Score };
+type Row = { id: string; headline: string; at: string | null; source: string; feed: "IBKR" | "Finnhub"; repeats: number; alsoIds?: string[]; score?: Score };
 
-const INSIDER = /\b(Registers|Acquires|Surrenders|Gifts)\s+\d[\d,.]*[KMB]?\s+Of\b/i;
+// The same rules as strategies/tradepro_strategies/headline_scores.py: keep the two in step.
+const INSIDER = /\b(Registers|Acquires|Surrenders|Gifts|Sells|Buys|Disposes)\s+\d[\d,.]*[KMB]?\s+Of\b|\bInsider\s+(Sales|Review|Buying|Selling|Purchases|Trades|Transactions)\b/i;
 export const isInsiderFiling = (t: string) => INSIDER.test(t);
 export const headlineKey = (t: string) =>
   t.trim().replace(/^\*+/, "").trim().replace(/\s+--\s+[\w .&']{2,40}$/, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -26,18 +27,56 @@ async function feedId(title: string): Promise<string> {
   return "FH$" + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 }
 
-/** Drop filings, fold repeats (first copy kept), newest first. */
+const STORY_STOP = new Set(("the and for with from that this its his her their are was were will has have had not but new now says said " +
+  "say inc corp corporation company ltd plc co the stock stocks share shares press release update news today report " +
+  "after amid over into more than about what why how who").split(" "));
+const STORY_WINDOW_MS = 18 * 3600 * 1000;
+type Mark = { key: string; words: Set<string>; at: number | null };
+
+function story(title: string, at: string | null): Mark {
+  const t = title.trim().replace(/\s*>[A-Z .]+$/, "").replace(/^\*?\s*press release:\s*/i, "").replace(/\((?:R|TM)\)/g, "");
+  const key = headlineKey(t);
+  const words = new Set(key.split(" ").filter((w) => w.length >= 3 && !STORY_STOP.has(w)).map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w)));
+  const ms = at ? Date.parse(at) : NaN;
+  return { key, words, at: Number.isNaN(ms) ? null : ms };
+}
+
+/** Two wordings of one story: published within 18 hours, and one is the cut-off start of the other or they
+ *  share 4+ telling words making up 60% of the shorter. Two brokers' rating changes stay two items. */
+export function sameStory(a: Mark, b: Mark): boolean {
+  if (a.at === null || b.at === null || Math.abs(a.at - b.at) > STORY_WINDOW_MS) return false;
+  const by = (k: string) => / by ([a-z0-9 ]{2,40})$/.exec(k)?.[1];
+  const [ba, bb] = [by(a.key), by(b.key)];
+  if (ba && bb && ba !== bb) return false;
+  const [short, long] = a.key.length <= b.key.length ? [a.key, b.key] : [b.key, a.key];
+  if (short.length >= 20 && long.startsWith(short)) return true;
+  let shared = 0;
+  for (const w of a.words) if (b.words.has(w)) shared += 1;
+  return shared >= 4 && shared / Math.max(1, Math.min(a.words.size, b.words.size)) >= 0.6;
+}
+
+/** Drop filings, fold repeats and re-wordings of one story (first copy kept), newest first. */
 export function tidy(rows: Row[]): { rows: Row[]; filings: number } {
   const seen = new Map<string, Row>();
+  const stories: [Mark, Row][] = [];
+  const out: Row[] = [];
   let filings = 0;
   for (const r of rows) {
     if (isInsiderFiling(r.headline)) { filings += 1; continue; }
     const k = headlineKey(r.headline);
     if (!k) continue;
-    const had = seen.get(k);
-    if (had) had.repeats += 1; else seen.set(k, { ...r, repeats: 1 });
+    const mark = story(r.headline, r.at);
+    const had = seen.get(k) ?? stories.find(([m]) => sameStory(mark, m))?.[1];
+    if (had) {
+      had.repeats += 1;
+      if (r.id !== had.id) had.alsoIds!.push(r.id);
+      stories.push([mark, had]);
+      continue;
+    }
+    const row = { ...r, repeats: 1, alsoIds: [] };
+    seen.set(k, row); out.push(row); stories.push([mark, row]);
   }
-  return { rows: [...seen.values()].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? "")), filings };
+  return { rows: out.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? "")), filings };
 }
 
 const tone = (s: number) => (s >= 0.2 ? "#3fb950" : s <= -0.2 ? "#f85149" : "var(--text-muted)");
@@ -77,7 +116,8 @@ export function NameHeadlines() {
       else said.push("Scores could not be read; headlines are shown without them");
       const t = tidy(all);
       if (t.filings) said.push(`${t.filings} insider filing${t.filings === 1 ? "" : "s"} not shown`);
-      setRows(t.rows.slice(0, 40).map((r) => ({ ...r, score: scores.get(r.id) })));
+      // A score stored under a folded copy is shown on the kept headline.
+      setRows(t.rows.slice(0, 40).map((r) => ({ ...r, score: [r.id, ...(r.alsoIds ?? [])].map((i) => scores.get(i)).find(Boolean) })));
       setShown(s);
     } finally {
       setNotes(said);

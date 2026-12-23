@@ -3547,3 +3547,11 @@ One-line market light, then the Trade list, open. Momentum top 10, Desk verdicts
 sit in one closed section, "Sources, for reference only". When the list is not published the card says when
 the next build is due (10:00 and 13:00 New York live runs, about 20:20 New York nightly; holidays not known to
 the page). Layout only: no check changed. `MarketLightCard` takes `part="light" | "top10"`.
+
+## 23 Dec 2026 — headline scores: filters widened after the owner's reader went through them
+
+Insider "Sells/Buys/Disposes N Of" lines and insider round-ups are dropped; price-move-only headlines are stored
+neutral (theme `price move`, no model call); re-wordings of one story within 18 hours fold (`headline_scores.same_story`,
+mirrored in `NameHeadlines.tsx`); scoring reaches back 45 days (was 7). Scores stay information only. Four names
+the owner asked for were added to the stored candidate list (settings `desk_verdict_lists`). See
+strategies/NEWS_IBKR_V1.md, last section.

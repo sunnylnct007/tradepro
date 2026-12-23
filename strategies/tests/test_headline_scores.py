@@ -12,7 +12,7 @@ def test_insider_filings_are_dropped_and_real_deals_kept():
               "Dir Poe Acquires 1,200 Of Acme Inc >ACME", "CEO Roe Gifts 10,000 Of Acme Inc >ACME"]:
         assert HS.is_insider_filing(t), t
     for t in ["Acme Acquires Widget Co for $2 Billion", "Acme Registers Record Holiday Sales",
-              "Chmn Doe Sells 8,300 Of Acme Inc >ACME", None, ""]:
+              None, ""]:
         assert not HS.is_insider_filing(t), t
 
 
@@ -125,3 +125,53 @@ def test_a_backlog_is_scored_newest_first_across_names():
     assert [(s, i["id"]) for s, i in NS.newest_first(owed)] == \
         [("AAA", "a3"), ("BBB", "b3"), ("AAA", "a2"), ("BBB", "b1"), ("AAA", "a1")]
     assert NS.newest_first({}) == []
+
+
+def test_sales_and_insider_round_ups_are_filings_too():
+    # the owner's reader, 23 Dec 2026: "Sells" and the round-ups were still scored
+    for t in ("VP Morris Sells 3,687 Of Acme Holdings PLC >ACME", "Chmn Lee Disposes 1,538 Of Acme Co >ACME",
+              "Substantial Insider Sales: Morning Report", "CFA Retail:Insider Review For Week Ended 18-Dec"):
+        assert HS.is_insider_filing(t), t
+    for t in ("Acme Sells 3 Factories Of Its Widget Arm", "Did Acme Insiders Breach Their Duties?"):
+        assert not HS.is_insider_filing(t), t
+
+
+def test_a_headline_that_only_reports_a_price_move_is_neutral_and_a_move_with_its_cause_is_not():
+    for t in ("Acme Climbs 8.4%", "Acme Inc. Stock Slides 5.8%, Underperforms Peers", "Acme Technology Down Over 8%, Snaps Three-Day Winning Streak -- Data Talk",
+              "Dow's 400-Point Rally Led By Gains In Shares Of Acme Corp., Widget", "Acme, Widget Share Losses Lead Dow's 131-Point Drop"):
+        assert HS.is_price_move(t), t
+    for t in ("Acme Stock Price Leaps 25% on Vaccine Results -- WSJ", "Acme Says Holiday Sales Rose 5.8% This Year",
+              "* Acme: U.S. Holiday Retail Sales Rise 5.7%, Fueled by Strong Tech Spending", "Acme Wins a Large Order"):
+        assert not HS.is_price_move(t), t
+    assert HS.PRICE_MOVE_SCORE["sentiment"] == 0.0 and HS.PRICE_MOVE_SCORE["material"] is False
+
+
+def test_another_wording_of_one_story_is_folded_and_two_stories_are_not():
+    day = "2026-12-22T"
+    items = [{"id": "a", "headline": "Acme and Widget Cancer Vaccine to Get Speedy FDA Review -- WSJ", "publishedAt": day + "13:32:00Z"},
+             {"id": "b", "headline": "Acme and Widget's Cancer Vaccine Wins Another FDA Boon -- IBD", "publishedAt": day + "11:50:00Z"},
+             {"id": "c", "headline": "Press Release: Acme and Widget Receive U.S. FDA", "publishedAt": day + "11:45:00Z"},
+             {"id": "d", "headline": "Press Release: Acme and Widget Receive U.S. FDA Priority Review for Intismeran in Melanoma", "publishedAt": day + "11:45:00Z"},
+             {"id": "e", "headline": "Acme Opens a Plant in Ohio", "publishedAt": day + "10:00:00Z"},
+             {"id": "f", "headline": "Acme and Widget Cancer Vaccine Gets Speedy FDA Review", "publishedAt": "2026-12-10T10:00:00Z"},
+             {"id": "g", "headline": "Acme Price Target Cut to $430.00/Share From $475.00 by Alpha Bank", "publishedAt": day + "09:00:00Z"},
+             {"id": "h", "headline": "Acme Price Target Cut to $430.00/Share From $445.00 by Beta Bank", "publishedAt": day + "09:05:00Z"}]
+    kept, counts = HS.clean(items)
+    assert [k["id"] for k in kept] == ["a", "c", "e", "f", "g", "h"]      # f is twelve days away; two brokers stay two
+    assert kept[0]["also_ids"] == ["b"] and kept[1]["also_ids"] == ["d"] and counts["repeats_folded"] == 2
+    # a score stored under the folded copy shows on the kept headline, and is not owed again
+    assert HS.stored_score(kept[0], {"b": {"sentiment": 0.5}}) == {"sentiment": 0.5}
+    from tradepro_strategies.cli import news_score as NS
+    owed, _ = NS.to_score(items[:2], {"b": {"model": "m", "prompt": HS.PROMPT_VERSION}}, "m", "2026-12-01")
+    assert owed == []
+
+
+def test_a_price_move_scored_by_the_model_is_owed_again_and_older_headlines_are_in_scope():
+    from tradepro_strategies.cli import news_score as NS
+    it = [{"id": "x", "headline": "Acme Climbs 8.4%", "publishedAt": "2026-12-15T10:00:00Z"}]
+    old = {"x": {"model": "m", "prompt": HS.PROMPT_VERSION, "themes": "rally"}}
+    assert [o["id"] for o in NS.to_score(it, old, "m", "2026-12-01")[0]] == ["x"]
+    done = {"x": {"model": "m", "prompt": HS.PROMPT_VERSION, "themes": HS.PRICE_MOVE_THEME}}
+    assert NS.to_score(it, done, "m", "2026-12-01")[0] == []
+    import inspect
+    assert "default=45" in inspect.getsource(NS._main)      # 7 days left a quiet name's older headlines unscored

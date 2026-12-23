@@ -55,16 +55,19 @@ def start_private_ollama(binary: str, host: str = PRIVATE_HOST, wait_s: float = 
 
 def to_score(items: list[dict], scored: dict[str, dict], model: str, since_iso: str) -> tuple[list[dict], dict]:
     """The headlines still owed a score: recent, not a filing, one per repeated
-    headline, with an id, and not already scored by this model and prompt."""
+    headline, with an id, and not already scored by this model and prompt
+    (under its own id or a folded copy's). A price-move headline scored by the
+    model before 23 Dec is owed again, so it is stored neutral."""
     kept, counts = HS.clean(items)
     owed = []
     for it in kept:
         when = str(it.get("publishedAt") or "")[:10]
         if not it.get("id") or (when and when < since_iso):
             continue
-        have = scored.get(it["id"])
+        have = HS.stored_score(it, scored)
         if have and have.get("model") == model and have.get("prompt") == HS.PROMPT_VERSION:
-            continue
+            if not (HS.is_price_move(it.get("headline")) and HS.PRICE_MOVE_THEME not in str(have.get("themes") or "")):
+                continue
         owed.append(it)
     return owed, counts
 
@@ -119,7 +122,9 @@ def _main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("symbols", nargs="*", help="default: the candidate lists held in TradePro")
     ap.add_argument("--model", default=HS.DEFAULT_MODEL)
-    ap.add_argument("--days", type=int, default=7, help="score headlines no older than this")
+    ap.add_argument("--days", type=int, default=45,
+                    help="score headlines no older than this (45 = as long as a score is kept; it was 7 until "
+                         "23 Dec 2026, which left the older stored headlines of a quiet name unscored for good)")
     ap.add_argument("--max", type=int, default=700, help="most headlines to score in one run")
     ap.add_argument("--no-finnhub", action="store_true", help="score only the stored IBKR headlines")
     ap.add_argument("--host", default=None, help="use an Ollama already running here instead of starting a private one")
@@ -144,6 +149,7 @@ def _main(argv: list[str] | None = None) -> int:
     since = (datetime.now(timezone.utc) - timedelta(days=a.days)).date().isoformat()
     unread = filings = repeats = 0
     owed_by_name: dict[str, list[dict]] = {}
+    fixed: list[dict] = []
     for sym in symbols:
         try:
             news = requests.get(f"{base}/api/integrations/ibkr/news/{sym}", headers=hdr, params={"limit": 100}, timeout=40).json()
@@ -158,10 +164,17 @@ def _main(argv: list[str] | None = None) -> int:
             items += finnhub_items(sym)
         owed, counts = to_score(items, {s["id"]: s for s in have.get("items") or []}, a.model, since)
         filings += counts["insider_filings_dropped"]; repeats += counts["repeats_folded"]
+        # Price-move headlines get the fixed neutral score here; the model is not asked.
+        fixed.extend({"symbol": sym, "id": it["id"], **HS.PRICE_MOVE_SCORE, "model": a.model, "prompt": HS.PROMPT_VERSION}
+                     for it in owed if HS.is_price_move(it.get("headline")))
+        owed = [it for it in owed if not HS.is_price_move(it.get("headline"))]
         if owed:
             owed_by_name[sym] = owed
+    for i in range(0, len(fixed), 200):
+        requests.post(f"{base}/api/ingest/ibkr-news-scores", headers=hdr, json={"scores": fixed[i:i + 200]}, timeout=60).raise_for_status()
     queue = newest_first(owed_by_name)
-    tail = f"{unread} names not read, {filings} insider filings dropped, {repeats} repeats folded"
+    tail = (f"{unread} names not read, {filings} insider filings dropped, {repeats} repeats folded, "
+            f"{len(fixed)} price-move headlines stored neutral")
     if unread == len(symbols):
         _say(f"FAILED: none of the {len(symbols)} names could be read; nothing scored")
         return 1

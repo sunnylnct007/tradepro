@@ -163,3 +163,7 @@ A local model on the Mac scores stored headlines after the read (`tradepro-news-
 ## Before the open and mid-session (23 Dec 2026)
 
 Gateway reads on weekdays at 12:30 and 13:25 UK (before the open) and at 16:15, 17:30 and 19:15 UK (mid-session, a short API pause the owner allowed; see docs/IBKR_SESSION_TOPOLOGY.md for the windows it refuses). Scoring runs every 30 minutes at :05 and :35 and also scores Finnhub's headlines, which carry the hours between Gateway reads. A headline both feeds carry is scored once.
+
+## Filters after the first read-through (23 Dec 2026)
+
+From the owner's reader, on the stored headlines. Insider lines now also cover "Sells", "Buys", "Disposes" and the round-ups ("Substantial Insider Sales", "Insider Review For Week Ended ..."). A headline that only reports a price move ("X Climbs 8.4%", "X Inc. Stock Slides 5.8%, Underperforms Peers", the Dow point-move lines) is stored neutral with the theme `price move` and the model is not asked; a move with its cause is still scored. Another wording of one story published within 18 hours is folded (one is the cut-off start of the other, or four shared telling words making 60% of the shorter); two brokers' rating changes stay two items. On the 23 Dec store this folded 461 of 2,327 headlines; six versions of one drug-review story became two, because wire and newspaper wordings share too few words. Scoring now reaches back 45 days, not 7. The desk panel mirrors the same rules in `NameHeadlines.tsx`.
