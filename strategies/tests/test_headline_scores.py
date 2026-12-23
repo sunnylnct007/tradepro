@@ -1,0 +1,105 @@
+"""Headline scores: what is dropped and folded before scoring, how a model's
+answer becomes a stored score, and that the scores stay out of every rule."""
+import pathlib
+
+from tradepro_strategies import headline_scores as HS
+from tradepro_strategies.cli import news_score as NS
+from tradepro_strategies.mcp import tools as T
+
+
+def test_insider_filings_are_dropped_and_real_deals_kept():
+    for t in ["VP Smith Registers 6,700 Of Acme Inc >ACME", "Officer Lee Surrenders 376 Of Acme Inc >ACME",
+              "Dir Poe Acquires 1,200 Of Acme Inc >ACME", "CEO Roe Gifts 10,000 Of Acme Inc >ACME"]:
+        assert HS.is_insider_filing(t), t
+    for t in ["Acme Acquires Widget Co for $2 Billion", "Acme Registers Record Holiday Sales",
+              "Chmn Doe Sells 8,300 Of Acme Inc >ACME", None, ""]:
+        assert not HS.is_insider_filing(t), t
+
+
+def test_repeats_count_once():
+    items = [{"id": "1", "headline": "Acme, Beta Settle Patent Dispute Without Payment"},
+             {"id": "2", "headline": "* Acme, Beta settle patent dispute without payment"},
+             {"id": "3", "headline": "Acme, Beta Settle Patent Dispute Without Payment -- Barrons.com"},
+             {"id": "4", "headline": "VP Smith Surrenders 8,914 Of Acme Inc >ACME"},
+             {"id": "5", "headline": "Acme Beats On Sales"}]
+    kept, counts = HS.clean(items)
+    assert [k["id"] for k in kept] == ["1", "5"] and kept[0]["repeats"] == 3 and kept[1]["repeats"] == 1
+    assert counts == {"insider_filings_dropped": 1, "repeats_folded": 2}
+
+
+def test_direction_rules_the_sign_and_other_is_zero():
+    n = HS.normalise
+    assert n({"about": "subject", "direction": "negative", "sentiment": 0.6, "material": True, "themes": ["Export Curbs"]}) == \
+        {"about": "subject", "direction": "negative", "sentiment": -0.6, "material": True, "themes": ["export curbs"]}
+    assert n({"about": "other", "direction": "positive", "sentiment": 0.8, "material": True})["sentiment"] == 0.0
+    assert n({"about": "other", "direction": "positive", "sentiment": 0.8, "material": True})["material"] is False
+    assert n({"about": "mentioned", "direction": "positive", "sentiment": -0.4, "material": "true"}) == \
+        {"about": "mentioned", "direction": "positive", "sentiment": 0.4, "material": False, "themes": []}
+    assert n({"about": "subject", "direction": "neutral", "sentiment": 0.5})["sentiment"] == 0.0
+    assert n({"about": "subject", "direction": "positive", "sentiment": 7})["sentiment"] == 1.0
+    for bad in [{}, {"about": "subject", "direction": "up", "sentiment": 0.2}, {"about": "x", "direction": "positive", "sentiment": 0.2},
+                {"about": "subject", "direction": "positive", "sentiment": "high"}]:
+        assert n(bad) is None
+
+
+def test_the_hint_carries_no_sample_number():
+    assert not any(isinstance(v, (int, float)) and not isinstance(v, bool) for v in HS.SCHEMA_HINT.values())
+
+
+def test_only_unscored_recent_headlines_are_owed():
+    items = [{"id": "a", "headline": "Acme Beats On Sales", "publishedAt": "2026-12-22T10:00:00+00:00"},
+             {"id": "b", "headline": "Acme Cut To Sell", "publishedAt": "2026-12-22T11:00:00+00:00"},
+             {"id": "c", "headline": "Acme Old Story", "publishedAt": "2026-12-01T11:00:00+00:00"},
+             {"id": "d", "headline": "VP Smith Gifts 100 Of Acme Inc >ACME", "publishedAt": "2026-12-22T11:00:00+00:00"},
+             {"id": "e", "headline": "Acme Wins Contract", "publishedAt": "2026-12-22T12:00:00+00:00"},
+             {"id": None, "headline": "No Id Story", "publishedAt": "2026-12-22T12:00:00+00:00"}]
+    scored = {"a": {"model": "gemma3:12b", "prompt": HS.PROMPT_VERSION}, "e": {"model": "llama3.1:8b", "prompt": HS.PROMPT_VERSION}}
+    owed, counts = NS.to_score(items, scored, "gemma3:12b", "2026-12-16")
+    assert [o["id"] for o in owed] == ["b", "e"] and counts["insider_filings_dropped"] == 1
+
+
+def test_scores_stay_out_of_every_rule_and_order_path():
+    """Owner, 23 Dec 2026: information only until tested against later price
+    moves. Nothing that decides a verdict or an order may read them."""
+    root = pathlib.Path(HS.__file__).parent
+    allowed = {"headline_scores.py", "mcp/tools.py", "cli/news_score.py"}
+    for f in root.rglob("*.py"):
+        rel = f.relative_to(root).as_posix()
+        text = f.read_text()
+        if rel not in allowed:
+            assert "headline_scores" not in text and "news-scores" not in text and "ibkr_news_scores" not in text, rel
+    for rel in ("desk_verdict.py", "paper/llm_gate.py", "news_sentiment.py"):
+        assert "_stored_headline_scores" not in (root / rel).read_text()
+
+
+def test_private_ollama_is_not_the_default_port():
+    assert NS.PRIVATE_HOST.endswith(":11435")
+
+
+def test_mcp_headlines_carry_the_stored_score_as_information(monkeypatch):
+    def get(path, params=None, **k):
+        if "news-scores" in path:
+            return {"ok": True, "items": [{"id": "1", "sentiment": -0.6, "direction": "negative", "about": "subject",
+                                           "material": True, "themes": "curbs,china", "model": "gemma3:12b", "prompt": "v2",
+                                           "scoredAtUtc": "2026-12-23T12:50:00+00:00"}]}
+        return {"ok": True, "route": "gateway", "items": [
+            {"id": "1", "headline": "Acme Hit By Export Curbs", "publishedAt": "2026-12-22T10:00:00+00:00"},
+            {"id": "2", "headline": "* Acme hit by export curbs", "publishedAt": "2026-12-22T10:01:00+00:00"},
+            {"id": "3", "headline": "VP Smith Registers 6,700 Of Acme Inc >ACME"},
+            {"id": "4", "headline": "Acme Opens Store"}]}
+    monkeypatch.setattr(T, "_get", get)
+    r = T.get_ibkr_headlines("acme")
+    assert [i["id"] for i in r["items"]] == ["1", "4"] and r["items"][0]["repeats"] == 2
+    assert r["items"][0]["score"]["sentiment"] == -0.6 and r["items"][0]["score"]["themes"] == ["curbs", "china"]
+    assert r["items"][1]["score"] is None and r["scored"] == 1
+    assert r["insider_filings_dropped"] == 1 and r["score_use"].startswith("information only")
+
+
+def test_mcp_headlines_survive_unreadable_scores(monkeypatch):
+    def get(path, params=None, **k):
+        if "news-scores" in path:
+            raise RuntimeError("boom")
+        return {"ok": True, "items": [{"id": "1", "headline": "Acme Opens Store"}]}
+    monkeypatch.setattr(T, "_get", get)
+    r = T.get_ibkr_headlines("ACME")
+    assert r["ok"] and r["count"] == 1 and r["scored"] == 0 and "could not be read" in r["scores_note"]

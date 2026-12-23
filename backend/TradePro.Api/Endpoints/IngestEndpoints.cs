@@ -239,6 +239,16 @@ public static class IngestEndpoints
             return Results.Ok(new { accepted = true, symbols = push.Symbols.Count, headlines = stored, readAtUtc = push.ReadAtUtc });
         });
 
+        // Headline scores from the Mac's local model (tradepro-news-score).
+        // Information only: stored apart from the headlines, read by no rule.
+        group.MapPost("/ibkr-news-scores", async (JsonElement payload, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var (problem, scores) = TradePro.Api.Providers.IBKR.IBKRNewsScoreStore.ParsePush(payload);
+            if (problem is not null) return Results.BadRequest(new { error = problem });
+            var stored = await TradePro.Api.Providers.IBKR.IBKRNewsScoreStore.SaveAsync(db, scores, ct);
+            return Results.Ok(new { accepted = true, scores = stored });
+        });
+
         // The Gateway news job reports how its run ended (also when it did not
         // run), so the desk can show it and a "read now" request is answered.
         group.MapPost("/ibkr-news-run", async (JsonElement payload, NpgsqlDataSource db, CancellationToken ct) =>

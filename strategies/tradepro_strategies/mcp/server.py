@@ -876,10 +876,13 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     def get_ibkr_headlines(symbol: str, limit: int = 50) -> str:
         """IBKR headlines for one name (Dow Jones, Briefing and the other
         feeds the paper login carries), newest first, up to 100. Raw: no
-        sentiment score and no other feed mixed in; use this to read the news
-        on a name. `route` = `gateway` means the stored read taken before the
+        other feed mixed in; use this to read the news on a name. `route` = `gateway` means the stored read taken before the
         US open (`read_at_utc`); later headlines are not in it. Only names on
-        the candidate lists are covered. ok=false = could NOT be read, which
+        the candidate lists are covered. Insider share filings are dropped
+        and a repeated headline is listed once with `repeats`. `score` on an
+        item is a local model's reading (about / direction / sentiment -1..1):
+        INFORMATION ONLY, not tested against later price moves, never a
+        reason to trade or to hold back. ok=false = could NOT be read, which
         is not a quiet tape. Cite as `live://ibkr/headlines/<symbol>/items[<i>]`."""
         return _json(t.get_ibkr_headlines(symbol, limit))
 

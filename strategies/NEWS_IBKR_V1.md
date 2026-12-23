@@ -155,3 +155,7 @@ text (step 4) is not built.
 ## MCP (22 Dec 2026)
 
 `get_ibkr_headlines` reads the stored headlines for one name; `get_ibkr_news_read_status` reports the last Gateway read; `request_ibkr_news_read` leaves a read request for the Mac and is refused inside the US session window.
+
+## Headline scores (23 Dec 2026): information only
+
+A local model on the Mac scores stored headlines after the read (`tradepro-news-score`). Insider filings are dropped and repeats folded first. Scores are stored apart from headlines and shown by the MCP read tools; no verdict rule and no order path reads them until they have been tested against later price moves. Step 5 of this spec (ignore IBKR's own sentiment) is unchanged.
