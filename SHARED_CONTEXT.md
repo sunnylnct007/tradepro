@@ -3586,3 +3586,20 @@ are judged: the trade list checks stay frozen until 29 Jan 2027.
   stop on 9 Nov), and the live status is Part E. Two items added to strategies/TRADE_LIST_REVIEW_29_JAN.md.
 - NEXT, only after the table is seen filled after one night: Part C (shortlist), then B, then E, then D.
   Not started. Part D's missing daily bars may be repaired at any time.
+
+## 23 Dec 2026 — housekeeping from the assistant's review: duplicate Mac jobs off, digest mail stopped, evaluation mail fixed
+
+- UNLOADED on the Mac (plists renamed `.retired-2026-12-23`, as planned on 22 Nov): `com.tradepro.bar-cache-harvest-5m`
+  (Fargate `harvest_5m` runs the same job every 10 minutes in the session, plus the 16:50 New York repair) and
+  `com.tradepro.ibkr-health-probe` (Lambda `ibkr_health_probe`, every 15 minutes). In the 24 hours before, the run
+  log held 30 Mac and 46 Fargate harvest rows and 96 probe rows from each host, all on the one paper login.
+- STILL ON THE MAC: screener-daily, daily-digest, desk-check, mac-deploy-sync, news jobs, paper-momentum lanes,
+  refresh-universes, bar-cache-audit, bar-cache-resource-intraday, trade-alerts, live-risk, paper-job-runner.
+  Not checked tonight: whether trade-alerts, live-risk and refresh-universes are also duplicates (the 22 Nov
+  note said they were to be unloaded; they are still loaded).
+- Candidates digest mail stopped (a line in `scripts/screener-daily.sh`). The wheel options screen was NOT
+  stopped: the Candidates page, the options desk, the desk check, `get_wheel_board` and the verdict routes
+  still read its board. Stopping it means removing those readers first: the owner's call.
+- Daily evaluation "exited 1" (22 Dec, and earlier): the record built and published; the mail step failed
+  because `resolve_smtp_creds` read Secrets Manager only on Lambda. It now reads it on Fargate too
+  (`in_the_cloud`). The Fargate task already has `TRADEPRO_EMAIL_SECRET` and the permission.
