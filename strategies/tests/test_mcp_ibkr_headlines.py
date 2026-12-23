@@ -13,6 +13,8 @@ def test_headlines_for_a_name(monkeypatch):
     seen = {}
 
     def get(path, params=None, **k):
+        if "news-scores" in path:
+            return {"ok": True, "items": []}
         seen["path"], seen["params"] = path, params
         return {"ok": True, "route": "gateway", "account": "PAPER", "readAtUtc": "2026-12-22T12:30:04+00:00",
                 "note": "read over the Gateway",

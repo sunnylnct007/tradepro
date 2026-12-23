@@ -1,0 +1,161 @@
+"""Score the stored IBKR headlines with a local model and store the scores (NEWS_IBKR_V1).
+
+Runs on the Mac after the Gateway read. For each candidate name: read the
+stored headlines from the API, drop insider filings, fold repeats, score what
+has no score from this model and prompt yet, push the scores. INFORMATION ONLY:
+see `headline_scores`.
+
+The model runs in its OWN Ollama on a private port (11435), started here and
+stopped here. The default port stays closed on purpose: `news_sentiment`, which
+the desk verdict and the paper gate read, turns itself on when it finds an
+Ollama on 11434, and these scores must not reach those paths.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+from .. import headline_scores as HS
+
+PRIVATE_HOST = "127.0.0.1:11435"
+
+
+def _say(text: str) -> None:
+    print(text, flush=True)
+
+
+def ollama_binary() -> str | None:
+    return shutil.which("ollama") or next((p for p in ("/usr/local/bin/ollama", "/opt/homebrew/bin/ollama",
+                                                        "/Applications/Ollama.app/Contents/Resources/ollama")
+                                           if os.path.exists(p)), None)
+
+
+def start_private_ollama(binary: str, host: str = PRIVATE_HOST, wait_s: float = 40.0):
+    import requests
+    proc = subprocess.Popen([binary, "serve"], env={**os.environ, "OLLAMA_HOST": host},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    end = time.monotonic() + wait_s
+    while time.monotonic() < end:
+        try:
+            if requests.get(f"http://{host}/api/tags", timeout=2).status_code == 200:
+                return proc
+        except Exception:  # noqa: BLE001 — not up yet
+            pass
+        if proc.poll() is not None:
+            return None
+        time.sleep(1)
+    proc.terminate()
+    return None
+
+
+def to_score(items: list[dict], scored: dict[str, dict], model: str, since_iso: str) -> tuple[list[dict], dict]:
+    """The headlines still owed a score: recent, not a filing, one per repeated
+    headline, with an id, and not already scored by this model and prompt."""
+    kept, counts = HS.clean(items)
+    owed = []
+    for it in kept:
+        when = str(it.get("publishedAt") or "")[:10]
+        if not it.get("id") or (when and when < since_iso):
+            continue
+        have = scored.get(it["id"])
+        if have and have.get("model") == model and have.get("prompt") == HS.PROMPT_VERSION:
+            continue
+        owed.append(it)
+    return owed, counts
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("symbols", nargs="*", help="default: the candidate lists held in TradePro")
+    ap.add_argument("--model", default=HS.DEFAULT_MODEL)
+    ap.add_argument("--days", type=int, default=7, help="score headlines no older than this")
+    ap.add_argument("--max", type=int, default=700, help="most headlines to score in one run")
+    ap.add_argument("--host", default=None, help="use an Ollama already running here instead of starting a private one")
+    a = ap.parse_args(argv)
+
+    import requests
+    from .push_to_api import load_credentials
+    from ..llm.ollama_provider import OllamaProvider
+
+    base, token = load_credentials()
+    hdr = {"Authorization": f"Bearer {token}"}
+    symbols = [s.upper() for s in a.symbols]
+    if not symbols:
+        from ..desk_verdict import candidates_from, read_lists
+        lists, note = read_lists(base, token)
+        if not lists:
+            _say(f"NOT RUN: {note or 'no candidate lists stored'}. Nothing was scored.")
+            return 2
+        symbols = [s for s in candidates_from(lists) if not s.endswith(".L")]
+
+    proc = None
+    host = a.host
+    if not host:
+        binary = ollama_binary()
+        if not binary:
+            _say("NOT RUN: ollama is not installed on this machine. Nothing was scored.")
+            return 5
+        proc = start_private_ollama(binary)
+        if proc is None:
+            _say(f"NOT RUN: a private Ollama did not start on {PRIVATE_HOST}. Nothing was scored.")
+            return 5
+        host = f"http://{PRIVATE_HOST}"
+    try:
+        provider = OllamaProvider(host=host, model=a.model)
+        if not provider.healthy():
+            _say(f"NOT RUN: model {a.model} is not available in Ollama at {host}. Nothing was scored.")
+            return 5
+        since = (datetime.now(timezone.utc) - timedelta(days=a.days)).date().isoformat()
+        done = failed = unread = filings = repeats = 0
+        batch: list[dict] = []
+
+        def push() -> None:
+            nonlocal batch
+            if batch:
+                r = requests.post(f"{base}/api/ingest/ibkr-news-scores", headers=hdr, json={"scores": batch}, timeout=60)
+                r.raise_for_status()
+                batch = []
+
+        for sym in symbols:
+            if done + failed >= a.max:
+                break
+            try:
+                news = requests.get(f"{base}/api/integrations/ibkr/news/{sym}", headers=hdr, params={"limit": 100}, timeout=40).json()
+                have = requests.get(f"{base}/api/integrations/ibkr/news-scores/{sym}", headers=hdr, timeout=40).json()
+            except Exception as exc:  # noqa: BLE001 — one name unread is counted, the rest go on
+                unread += 1; _say(f"{sym}: not read ({type(exc).__name__})"); continue
+            if not news.get("ok") or not have.get("ok"):
+                unread += 1; continue
+            owed, counts = to_score(news.get("items") or [], {s["id"]: s for s in have.get("items") or []}, a.model, since)
+            filings += counts["insider_filings_dropped"]; repeats += counts["repeats_folded"]
+            for it in owed:
+                if done + failed >= a.max:
+                    break
+                s = HS.score_headline(provider, sym, it["headline"], it.get("provider"))
+                if s is None:
+                    failed += 1; continue
+                batch.append({"symbol": sym, "id": it["id"], **s, "model": a.model, "prompt": HS.PROMPT_VERSION})
+                done += 1
+            push()
+        left = "" if done + failed < a.max else f"; stopped at the limit of {a.max}, the rest wait for the next run"
+        line = (f"scored: {done} headlines for {len(symbols)} names with {a.model} "
+                f"({failed} unreadable answers, {unread} names not read, {filings} insider filings dropped, "
+                f"{repeats} repeats folded){left}")
+        _say(line if not (unread and not done) else f"FAILED: {unread} of {len(symbols)} names could not be read; nothing scored")
+        return 0 if done or not unread else 1
+    finally:
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=15)
+            except Exception:  # noqa: BLE001
+                proc.kill()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

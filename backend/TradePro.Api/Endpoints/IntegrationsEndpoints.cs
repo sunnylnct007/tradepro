@@ -1340,6 +1340,30 @@ public static class IntegrationsEndpoints
         })
         .WithName("IBKRNewsForSymbol");
 
+        // GET /api/integrations/ibkr/news-scores/{symbol} — the Mac model's
+        // scores for stored headlines, keyed by headline id. Information only.
+        app.MapGet("/integrations/ibkr/news-scores/{symbol}", async (string symbol, Npgsql.NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var sym = (symbol ?? "").Trim().ToUpperInvariant();
+            try
+            {
+                var rows = await IBKRNewsScoreStore.ReadAsync(db, sym, ct);
+                return Results.Ok(new
+                {
+                    ok = true, reason = (string?)null, symbol = sym, use = IBKRNewsScoreStore.Use, count = rows.Count,
+                    items = rows.Select(r => new { id = r.Id, about = r.About, direction = r.Direction, sentiment = r.Sentiment,
+                                                   material = r.Material, themes = r.Themes, model = r.Model, prompt = r.Prompt,
+                                                   scoredAtUtc = r.ScoredAtUtc }),
+                });
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                return Results.Ok(new { ok = false, reason = "the stored scores could not be read: " + ex.Message, symbol = sym,
+                                        use = IBKRNewsScoreStore.Use, count = 0, items = Array.Empty<object>() });
+            }
+        })
+        .WithName("IBKRNewsScoresForSymbol");
+
         // GET /api/integrations/ibkr/news-read — how the last Gateway headline
         // read ended, and whether a "read now" request is waiting for the Mac.
         static object NewsReadView(IBKRNewsReadStatus st) => new

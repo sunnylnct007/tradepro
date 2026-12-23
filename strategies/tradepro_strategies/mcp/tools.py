@@ -302,6 +302,10 @@ def get_news_with_sentiment(symbol: str, limit: int = 8) -> dict:
         summary = summarise_recent(scored, items, days=7)
     except Exception as e:  # noqa: BLE001
         return _err("get_news_with_sentiment", str(e), symbol=symbol)
+    from .. import headline_scores as HS
+    stored: dict = {}
+    if any(s.sentiment is None for s in scored):
+        stored, _ = _stored_headline_scores(symbol.strip().upper())
     enriched = []
     for i, (raw, s) in enumerate(zip(items, scored)):
         d = raw.to_dict()
@@ -313,6 +317,13 @@ def get_news_with_sentiment(symbol: str, limit: int = 8) -> dict:
             "error": s.error,
             "_source": f"live://news/{symbol}/items[{i}]",
         })
+        st = stored.get(d.get("id")) if s.sentiment is None else None
+        if st:
+            # The Mac's stored score: shown to a reader, used by no rule.
+            d.update({"sentiment": st["sentiment"], "themes": st["themes"], "material": st["material"],
+                      "model": st["model"], "error": None, "about": st["about"],
+                      "score_from": "stored", "score_use": HS.USE})
+        d["insider_filing"] = HS.is_insider_filing(d.get("title"))
         enriched.append(d)
     return {
         "_source": f"live://news/{symbol}",
@@ -1102,11 +1113,32 @@ def get_ibkr_headlines(symbol: str, limit: int = 50) -> dict:
         return {**out, "ok": False, "items": [],
                 "error": f"IBKR headlines for {sym} could not be read — this is NOT 'no news': "
                          f"{d.get('reason') or 'no reason given'}"}
+    from .. import headline_scores as HS
+    kept, counts = HS.clean(d.get("items") or [])
+    scores, scores_note = _stored_headline_scores(sym)
     items = [{"headline": r.get("headline"), "published_at": r.get("publishedAt"),
               "source": r.get("provider") or r.get("sourceCode"), "source_code": r.get("sourceCode"),
-              "id": r.get("id"), "url": r.get("link"), "_source": f"{src}/items[{i}]"}
-             for i, r in enumerate(d.get("items") or [])]
-    return {**out, "ok": True, "count": len(items), "items": items}
+              "id": r.get("id"), "url": r.get("link"), "repeats": r.get("repeats"),
+              "score": scores.get(r.get("id")), "_source": f"{src}/items[{i}]"}
+             for i, r in enumerate(kept)]
+    return {**out, "ok": True, "count": len(items), **counts,
+            "scored": sum(1 for i in items if i["score"]), "score_use": HS.USE, "scores_note": scores_note,
+            "items": items}
+
+
+def _stored_headline_scores(sym: str) -> tuple[dict, str | None]:
+    """Scores the Mac's local model stored for a name, by headline id, and a
+    note when they could not be read. For display only (headline_scores.USE)."""
+    try:
+        d = _get(f"/api/integrations/ibkr/news-scores/{sym}")
+    except Exception as e:  # noqa: BLE001 — headlines are still worth returning unscored
+        return {}, f"stored scores could not be read: {str(e)[:120]}"
+    if not d.get("ok"):
+        return {}, f"stored scores could not be read: {d.get('reason') or 'no reason given'}"
+    return ({r["id"]: {"sentiment": r.get("sentiment"), "direction": r.get("direction"), "about": r.get("about"),
+                       "material": r.get("material"), "themes": [t for t in str(r.get("themes") or "").split(",") if t],
+                       "model": r.get("model"), "prompt": r.get("prompt"), "scored_at_utc": r.get("scoredAtUtc")}
+             for r in d.get("items") or [] if r.get("id")}, None)
 
 
 def get_ibkr_news_read_status() -> dict:
