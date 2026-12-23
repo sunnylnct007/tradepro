@@ -1,24 +1,24 @@
-"""One trade list for spreads: every name, one result, one reason. NO orders.
+"""One trade list for spreads, version 2: every name, one result, one reason. NO orders.
 
 Owner, 23 Dec 2026: "TradePro is not doing its job if we don't have it in one
-place." This joins parts that already exist (the spread scan's price rule, the
-desk verdicts, the earnings store, the daily bars) and finishes phases 3 and 4
-of docs/COHERENT_CANDIDATES_PLAN.md for spreads. It adds no price rule, sends
-no orders and changes no paper book.
+place." Spec: strategies/TRADE_LIST_V2.md. It joins parts that already exist,
+sends no orders, changes no paper book, and leaves spread_check and its price
+rule as they are.
 
-Six checks, in order. The first failure names the row.
+FROZEN UNTIL THE 29 JAN 2027 REVIEW. Nothing in the checks, the results or the
+order changes before then. Fix bugs only; new ideas go on the review list.
 
-  1 data      at least 200 daily closes, the last one from the last session
-  2 earnings  none on or before expiry; an unknown date is CHECK, not a pass
-  3 trend     put: latest swing low above the one before, close above the 50-day
-              call: latest swing high below the one before, close below the 200-day,
-                    above the 20-day, and 4% below to 3% above the 50-day
-  4 peak      put only: close at least 5% below the highest close of 12 months
-  5 strike    put: short strike below the latest swing low, that low 3%+ below the price
-              call: short strike above the latest swing high
-  6 price     the existing price rule (spread_candidates.best_spreads), unchanged
+Four checks, in order, the same for puts and calls. The first failure names the row.
 
-Checks 3 to 5 are the owner's chart rules. They have not been tested.
+  1 data            at least 200 daily closes, the last one from the last session
+  2 earnings        none on or before expiry; an unknown date is CHECK, not a pass
+  3 price rule      the existing rule (spread_candidates.best_spreads), unchanged
+  4 similar movers  credit at least 1.5 times the average loss of every stock in the
+                    scan universe on dates when it was moving about as much
+
+Version 1's chart checks were tested on six years of prices and did not reduce
+losses. Trend, swings, averages, the 12-month high, the desk verdict and the
+volatility readings are shown on each row and never pass, reject or rank it.
 """
 from __future__ import annotations
 
@@ -28,26 +28,100 @@ from typing import Any, Callable
 import numpy as np
 
 ARTIFACT_UNIVERSE = "trade_list"
-VERSION = "TRADE_LIST_V1"
-LABEL = "Fixed screening rules, not a proven edge."
+VERSION = "TRADE_LIST_V2"
+LABEL = "Screening rules, not a proven edge."
+FROZEN = "Checks frozen until the 29 Jan 2027 review: bugs only."
 SCREEN_KEY = "ibkr_screen_names"
 RECORD_KEY = "trade_list_record"
 MIN_CLOSES = 200
 SWING_WINDOW, SWING_BEFORE, SWING_AFTER, SWING_MIN_AFTER = 75, 4, 4, 2
-PEAK_SESSIONS, PEAK_PCT = 252, 5.0
-LOW_GAP_PCT = 3.0                      # the swing low must be this far below the price
-CALL_BAND = (-4.0, 3.0)                # close vs the 50-day average, per cent
-CLOSE_CREDIT = 0.80                    # CLOSE: credit at least this share of what the rule needs
-CLOSE_AVG_PCT = 2.0                    # CLOSE: close within this of the average it must cross
+PEAK_SESSIONS = 252
+MOVERS_FROM = "2021-01-01"             # one test date every 5 sessions from here
+MOVERS_STEP = 5
+MOVERS_BAND = 0.25                     # 30-day volatility within 25% of the candidate's today
+MOVERS_MULTIPLE = 1.5
+MOVERS_MIN_ROWS, MOVERS_MIN_MONTHS = 300, 24
+HV_WINDOW = 30
+CLOSE_CREDIT = 0.80                    # CLOSE: credit at least this share of what is needed
+PAIRS_TRIED = 25                       # passing pairs put through check 4, best-ranked first
 SCREEN_OLD_DAYS = 7
 RECORD_KEEP = 3000
 READY, CLOSE, CHECK, NO = "READY", "CLOSE", "CHECK", "NO"
 ORDER = {READY: 0, CLOSE: 1, CHECK: 2, NO: 3}
 STORED_PASS = "passes on last night's prices"
-CHECKS = {1: "data", 2: "earnings", 3: "trend", 4: "not at a peak", 5: "strike", 6: "price"}
+CHECKS = {1: "data", 2: "earnings", 3: "price rule", 4: "similar movers"}
 
 
-# ── chart rules (pure) ────────────────────────────────────────────────────
+# ── check 4: similar movers (pure) ────────────────────────────────────────
+
+
+def hv_series(closes, window: int = HV_WINDOW) -> np.ndarray:
+    """Annualised volatility of the last `window` daily log returns, at each close. Uses only
+    closes up to that day. NaN until there are enough."""
+    c = np.asarray(closes, float)
+    out = np.full(len(c), np.nan)
+    if len(c) <= window:
+        return out
+    r = np.diff(np.log(c))
+    cs, cs2 = np.concatenate([[0.0], np.cumsum(r)]), np.concatenate([[0.0], np.cumsum(r * r)])
+    m = (cs[window:] - cs[:-window]) / window
+    v = np.maximum((cs2[window:] - cs2[:-window]) / window - m * m, 0) * window / (window - 1)
+    out[window:] = np.sqrt(v) * np.sqrt(252)
+    return out
+
+
+class Movers:
+    """Every scan name, one test date every 5 sessions from January 2021: its 30-day volatility
+    that day and where it closed N sessions later. `loss` places the same spread (same distance,
+    same width as a share of price, same sessions) on every date when that stock was moving
+    about as much as the candidate is today, and averages the share of the width lost at expiry."""
+
+    def __init__(self, closes_by_symbol: dict[str, tuple[list[str], Any]]):
+        self.names = 0
+        self._series = []
+        for sym, (dates, closes) in closes_by_symbol.items():
+            c = np.asarray(closes, float)
+            if len(c) <= HV_WINDOW + MOVERS_STEP:
+                continue
+            start = next((k for k, d in enumerate(dates) if str(d)[:10] >= MOVERS_FROM), None)
+            if start is None:
+                continue
+            idx = np.arange(max(start, HV_WINDOW), len(c), MOVERS_STEP)
+            if not len(idx):
+                continue
+            self.names += 1
+            self._series.append((c, idx, hv_series(c)[idx], np.array([str(dates[k])[:7] for k in idx])))
+        self._by_n: dict[int, tuple] = {}
+
+    def _rows(self, n: int) -> tuple:
+        if n not in self._by_n:
+            hv, ratio, month = [], [], []
+            for c, idx, h, m in self._series:
+                ok = idx + n < len(c)                       # the expiry close must exist: no look-ahead, no padding
+                hv.append(h[ok]); ratio.append(c[idx[ok] + n] / c[idx[ok]]); month.append(m[ok])
+            cat = lambda xs, t: np.concatenate(xs) if xs else np.array([], dtype=t)  # noqa: E731
+            self._by_n[n] = (cat(hv, float), cat(ratio, float), cat(month, str))
+        return self._by_n[n]
+
+    def loss(self, side: str, *, hv_now: float | None, distance: float, width: float, sessions: int) -> dict:
+        """`distance` and `width` are fractions of the price. → avg_loss (share of width), rows,
+        months, enough. Not enough rows or months is missing history, never a pass."""
+        out = {"avg_loss": None, "rows": 0, "months": 0, "enough": False, "hv30_now": None if hv_now is None else round(float(hv_now), 3),
+               "names": self.names, "from": MOVERS_FROM, "sessions": int(sessions)}
+        if hv_now is None or not np.isfinite(hv_now) or hv_now <= 0 or width <= 0:
+            return out
+        hv, ratio, month = self._rows(int(sessions))
+        keep = np.isfinite(hv) & (np.abs(hv / hv_now - 1) <= MOVERS_BAND)
+        if not keep.any():
+            return out
+        r = ratio[keep]
+        lost = np.clip((((1 - distance) - r) if side == "P" else (r - (1 + distance))) / width, 0, 1)
+        out.update(avg_loss=round(float(lost.mean()), 4), rows=int(keep.sum()), months=int(len(set(month[keep]))))
+        out["enough"] = out["rows"] >= MOVERS_MIN_ROWS and out["months"] >= MOVERS_MIN_MONTHS
+        return out
+
+
+# ── information only: never passes, rejects or ranks a row (pure) ─────────
 
 
 def swing_points(closes, *, high: bool) -> list[tuple[int, float]]:
@@ -62,60 +136,38 @@ def swing_points(closes, *, high: bool) -> list[tuple[int, float]]:
     return out
 
 
+def info_fields(closes) -> dict:
+    """What the owner looks at beside a row. Tested on six years of prices (23 Dec 2026): the
+    chart readings did not reduce losses, so none of this decides anything."""
+    from . import spread_candidates as C
+    c = np.asarray(closes, float)
+    px = float(c[-1])
+    vs = lambda n: round((px / float(c[-n:].mean()) - 1) * 100, 1) if len(c) >= n else None  # noqa: E731
+    hi, lo = swing_points(c, high=True), swing_points(c, high=False)
+    hv = hv_series(c)
+    year = hv[-PEAK_SESSIONS:][np.isfinite(hv[-PEAK_SESSIONS:])]
+    t = C.trend_of(c) or {}
+    return {"trend": t.get("name") or t.get("label"), "swing_high": round(hi[-1][1], 2) if hi else None,
+            "swing_low": round(lo[-1][1], 2) if lo else None,
+            "pct_vs_20d": vs(20), "pct_vs_50d": vs(50), "pct_vs_200d": vs(200),
+            "pct_below_12m_high": round((1 - px / float(c[-PEAK_SESSIONS:].max())) * 100, 1),
+            "hv30_over_1y_median": (round(float(hv[-1] / np.median(year)), 2) if len(year) and np.isfinite(hv[-1]) and np.median(year) > 0 else None)}
+
+
+def normal_moves(closes, distance_pct: float, sessions: int) -> float | None:
+    """Strike distance ÷ the normal move to expiry: distance % / (60-day daily volatility × √sessions)."""
+    c = np.asarray(closes, float)
+    if len(c) < 61 or sessions <= 0:
+        return None
+    vol = float(np.std(np.diff(np.log(c[-61:])), ddof=1)) * 100
+    return round(distance_pct / (vol * np.sqrt(sessions)), 2) if vol > 0 else None
+
+
+# ── the four checks (pure) ────────────────────────────────────────────────
+
+
 def _fail(n: int, why: str, *, near: str | None = None, missing: bool = False) -> dict:
     return {"check": n, "name": CHECKS[n], "why": why, "near": near, "missing": missing}
-
-
-def chart_checks(closes, side: str) -> tuple[list[dict], dict]:
-    """Checks 3, 4 and the bars half of 5 → (failures, facts). `near` on a failure is the exact
-    price that would clear it when the miss is small (CLOSE)."""
-    c = [float(x) for x in closes]
-    px = c[-1]
-    avg = lambda n: sum(c[-n:]) / n  # noqa: E731
-    s20, s50, s200 = avg(20), avg(50), avg(200)
-    fails: list[dict] = []
-    facts: dict[str, Any] = {"price": round(px, 2), "sma20": round(s20, 2), "sma50": round(s50, 2), "sma200": round(s200, 2)}
-    if side == "P":
-        lows = swing_points(c, high=False)
-        facts["swing_level"] = round(lows[-1][1], 2) if lows else None
-        if len(lows) < 2:
-            fails.append(_fail(3, f"trend: {len(lows)} swing low{'s' if len(lows) != 1 else ''} in the last {SWING_WINDOW} closes, 2 needed"))
-        elif lows[-1][1] <= lows[-2][1]:
-            fails.append(_fail(3, f"trend: latest swing low {lows[-1][1]:.2f} is not above the one before ({lows[-2][1]:.2f})"))
-        if px <= s50:
-            small = px >= s50 * (1 - CLOSE_AVG_PCT / 100)
-            fails.append(_fail(3, f"trend: close {px:.2f} is not above the 50-day average {s50:.2f}",
-                               near=f"a close above {s50:.2f}" if small else None))
-        peak = max(c[-PEAK_SESSIONS:])
-        facts["high_close_12m"] = round(peak, 2)
-        if px > peak * (1 - PEAK_PCT / 100):
-            fails.append(_fail(4, f"at a peak: close {px:.2f} is {100 * (1 - px / peak):.1f}% below the 12-month high close "
-                                  f"{peak:.2f} ({PEAK_PCT:g}% needed)"))
-        if lows and lows[-1][1] > px * (1 - LOW_GAP_PCT / 100):
-            fails.append(_fail(5, f"strike: the latest swing low {lows[-1][1]:.2f} is {100 * (1 - lows[-1][1] / px):.1f}% below the "
-                                  f"price ({LOW_GAP_PCT:g}% needed)"))
-    else:
-        highs = swing_points(c, high=True)
-        facts["swing_level"] = round(highs[-1][1], 2) if highs else None
-        if len(highs) < 2:
-            fails.append(_fail(3, f"trend: {len(highs)} swing high{'s' if len(highs) != 1 else ''} in the last {SWING_WINDOW} closes, 2 needed"))
-        elif highs[-1][1] >= highs[-2][1]:
-            fails.append(_fail(3, f"trend: latest swing high {highs[-1][1]:.2f} is not below the one before ({highs[-2][1]:.2f})"))
-        tol = CLOSE_AVG_PCT / 100
-        lo50, hi50 = s50 * (1 + CALL_BAND[0] / 100), s50 * (1 + CALL_BAND[1] / 100)
-        if px >= s200:
-            fails.append(_fail(3, f"trend: close {px:.2f} is not below the 200-day average {s200:.2f}",
-                               near=f"a close below {s200:.2f}" if px <= s200 * (1 + tol) else None))
-        if px <= s20:
-            fails.append(_fail(3, f"trend: close {px:.2f} is not above the 20-day average {s20:.2f}",
-                               near=f"a close above {s20:.2f}" if px >= s20 * (1 - tol) else None))
-        if px < lo50:
-            fails.append(_fail(3, f"trend: close {px:.2f} is more than {-CALL_BAND[0]:g}% below the 50-day average {s50:.2f}",
-                               near=f"a close above {lo50:.2f}" if px >= lo50 * (1 - tol) else None))
-        elif px > hi50:
-            fails.append(_fail(3, f"trend: close {px:.2f} is more than {CALL_BAND[1]:g}% above the 50-day average {s50:.2f}",
-                               near=f"a close below {hi50:.2f}" if px <= hi50 * (1 + tol) else None))
-    return fails, facts
 
 
 def earnings_check(nxt: str | None, basis: str | None, expiries: list[str], horizon: str) -> tuple[dict | None, list[str]]:
@@ -134,55 +186,48 @@ def earnings_check(nxt: str | None, basis: str | None, expiries: list[str], hori
     return None, before
 
 
-def beyond(chains: dict[str, dict[float, dict]], side: str, level: float | None, expiries: list[str]) -> dict:
-    """The quoted strikes past the swing level, in the expiries that end before earnings. The
-    strike is never moved closer to make a row pass."""
-    if level is None:
-        return {}
-    return {e: {k: q for k, q in legs.items() if (k < level if side == "P" else k > level)}
-            for e, legs in chains.items() if e in expiries}
+def min_credit(required_share: float, width: float, rule: dict) -> float:
+    """The smallest credit the price rule (check 3) accepts on this pair: the larger of its three floors."""
+    return round(max(float(required_share) * width, float(rule["min_credit_share"]) * width, float(rule["min_credit_usd"])), 2)
 
 
 def decide(fails: list[dict], *, live: bool, passed_row: dict | None) -> tuple[str, str, int | None]:
-    """→ (result, reason, failed check). The first failure names the row. One small miss is
+    """→ (result, reason, failed check). The first failure names the row. One small price miss is
     CLOSE; missing information is CHECK; a pass is READY only on this session's IBKR quotes."""
     fails = sorted(fails, key=lambda f: f["check"])
     if not fails:
         if live and passed_row and passed_row.get("quote_source") == "IBKR":
-            return READY, "passes all six checks on quotes read in this session", None
+            return READY, "passes all four checks on quotes read in this session", None
         if passed_row and passed_row.get("quote_source") != "IBKR":
             return CHECK, f"{STORED_PASS}, on Yahoo end-of-day quotes: needs an IBKR quote from the session", None
         return CHECK, f"{STORED_PASS}: needs a quote from the session", None
     first = fails[0]
-    if any(f["missing"] for f in fails) and not [f for f in fails if not f["missing"]]:
+    if all(f["missing"] for f in fails):
         return CHECK, first["why"], first["check"]
-    if len(fails) == 1 and first["near"]:
+    if not first["missing"] and first["near"] and all(f["near"] for f in fails):
         return CLOSE, f"check {first['check']} {first['why']}; READY needs {first['near']}", first["check"]
     return NO, f"check {first['check']} {first['why']}", first["check"]
-
-
-def min_credit(required_share: float, width: float, rule: dict) -> float:
-    """The smallest credit the price rule accepts on this pair: the larger of its three floors."""
-    return round(max(float(required_share) * width, float(rule["min_credit_share"]) * width, float(rule["min_credit_usd"])), 2)
 
 
 # ── one name, one side ────────────────────────────────────────────────────
 
 
 def judge(sym: str, side: str, *, bars, settled: date | None, quotes: list[dict] | None, quote_error: str | None,
-          earnings: tuple[str | None, str | None], rule: dict, fx: float, live: bool, quote_time: str | None = None) -> dict:
+          earnings: tuple[str | None, str | None], rule: dict, fx: float, live: bool, movers: Movers | None,
+          quote_time: str | None = None) -> dict:
     """One row. `bars`: daily bars (in a live run the live price is the last bar). `quotes`:
     store-shaped rows, read live or stored. Pure: every read is done by the caller."""
     from . import spread_candidates as C
+    from . import spread_check as SC
     row: dict[str, Any] = {"symbol": sym, "side": side, "result": NO, "reason": "", "failed_check": None, "price_now": None,
-                           "swing_level": None, "short_strike": None, "long_strike": None, "expiry": None, "credit_now": None,
-                           "min_credit": None, "max_loss_gbp": None, "take_profit": None, "exit": None,
+                           "short_strike": None, "long_strike": None, "expiry": None, "credit_now": None,
+                           "min_credit": None, "max_loss_gbp": None, "take_profit": None,
                            "earnings_date": earnings[0], "earnings_basis": earnings[1],
-                           "quote_time": quote_time if live else None, "quote_source": None, "quotes": "this session" if live else "stored closing quotes"}
+                           "quote_time": quote_time if live else None, "quote_source": None,
+                           "quotes": "this session" if live else "stored closing quotes", "similar_movers": None, "info": None}
 
     def done(fails: list[dict], passed: dict | None = None) -> dict:
         row["result"], row["reason"], row["failed_check"] = decide(fails, live=live, passed_row=passed)
-        row["checks_1_to_5"] = not [f for f in fails if f["check"] <= 5]
         return row
 
     n = 0 if bars is None else len(bars)
@@ -192,11 +237,11 @@ def judge(sym: str, side: str, *, bars, settled: date | None, quotes: list[dict]
     if settled is not None and last < settled.isoformat():
         return done([_fail(1, f"data: the last close is {last}, before the last session {settled}")])
     c = bars["close"].to_numpy(float)
-    fails, facts = chart_checks(c, side)
-    row.update(price_now=facts["price"], swing_level=facts["swing_level"])
-    word = "below" if side == "P" else "above"
-    if row["swing_level"] is not None:
-        row["exit"] = f"a daily close {word} {row['swing_level']:g}"
+    row["price_now"] = round(float(c[-1]), 2)
+    try:
+        row["info"] = info_fields(c)                    # information only: nothing below reads it
+    except Exception as exc:  # noqa: BLE001
+        row["info"] = {"note": f"not built: {str(exc)[:80]}"}
 
     cap, chains = (None, {}) if not quotes else C.latest_put_chains(quotes, side)
     as_of = settled.isoformat() if settled else last
@@ -205,45 +250,76 @@ def judge(sym: str, side: str, *, bars, settled: date | None, quotes: list[dict]
     expiries = sorted(e for e in chains if C.MIN_DTE <= (date.fromisoformat(e) - date.fromisoformat(cap or as_of)).days <= C.MAX_DTE)
     horizon = date.fromordinal(date.fromisoformat(as_of).toordinal() + C.MIN_DTE).isoformat()
     e_fail, usable = earnings_check(earnings[0], earnings[1], expiries, horizon)
-    if e_fail:
-        fails.append(e_fail)
-
-    hard = [f for f in fails if not f["missing"] and not f["near"]]
-    if hard or len([f for f in fails if f["near"]]) > 1:
-        return done(fails)                      # NO already: the price rule would not change the row
+    if e_fail and not e_fail["missing"]:
+        return done([e_fail])
     if not chains or not expiries:
         why = quote_error or ("no option chain stored" if not quotes else
                               f"no {'put' if side == 'P' else 'call'} quoted on both sides" if not chains
                               else f"no expiry {C.MIN_DTE} to {C.MAX_DTE} days out is held")
-        return done(fails + [_fail(6, f"quote missing: {why}", missing=True)])
+        return done(([e_fail] if e_fail else []) + [_fail(3, f"quote missing: {why}", missing=True)])
     if e_fail:
-        return done(fails)                      # earnings date unknown: CHECK, with the quotes there
-    past = beyond(chains, side, row["swing_level"], usable)
-    if not any(len(v) >= 2 for v in past.values()):
-        return done(fails + [_fail(5, f"strike: no two quoted strikes {word} the swing level {row['swing_level']:g} "
-                                      f"in an expiry before earnings")])
+        return done([e_fail])                           # earnings date unknown: CHECK, with the quotes there
+
     h, l = bars["high"].to_numpy(float), bars["low"].to_numpy(float)
-    passing, near, _skipped = C.best_spreads(c, h, l, bars.index, past, date.fromisoformat(cap), rule, fx, side)
+    as_of_d = date.fromisoformat(cap)
+    passing, near, _skipped = C.best_spreads(c, h, l, bars.index, {e: chains[e] for e in usable}, as_of_d, rule, fx, side)
+    hv_now = float(hv_series(c)[-1]) if len(c) > HV_WINDOW else None
+    spot = float(c[-1])
+
+    def similar(short: float, long: float, expiry: str) -> tuple[dict, float | None]:
+        width = abs(short - long)
+        dist = (spot - short) / spot if side == "P" else (short - spot) / spot
+        sess = SC.sessions_between(as_of_d, date.fromisoformat(expiry))
+        sm = (movers.loss(side, hv_now=hv_now, distance=dist, width=width / spot, sessions=sess) if movers is not None
+              else {"avg_loss": None, "rows": 0, "months": 0, "enough": False})
+        need = round(MOVERS_MULTIPLE * sm["avg_loss"] * width, 2) if sm.get("enough") else None
+        return sm, need
+
+    def fill(p: dict, sm: dict, need3: float, need4: float | None) -> None:
+        width = abs(p["short_strike"] - p["long_strike"])
+        credit = p["credit_mid"]
+        row.update(short_strike=p["short_strike"], long_strike=p["long_strike"], expiry=p["expiry"], credit_now=credit,
+                   min_credit=max(need3, need4 or 0), min_credit_price_rule=need3, min_credit_similar_movers=need4,
+                   max_loss_gbp=p.get("max_loss_gbp", round((width - credit) * 100 * fx, 0)),
+                   take_profit=round(credit / 2, 2), quote_source=p.get("quote_source"), similar_movers=sm,
+                   credit_over_similar_loss=(round(credit / (sm["avg_loss"] * width), 2) if sm.get("avg_loss") else None))
+        dist_pct = abs(spot - p["short_strike"]) / spot * 100
+        if isinstance(row["info"], dict):
+            row["info"]["strike_distance_in_normal_moves"] = normal_moves(c, dist_pct, sm.get("sessions") or SC.sessions_between(as_of_d, date.fromisoformat(p["expiry"])))
+
     if passing:
-        p = passing[0]
-        p.pop("_loss", None)
-        row.update(short_strike=p["short_strike"], long_strike=p["long_strike"], expiry=p["expiry"], credit_now=p["credit_mid"],
-                   credit_natural=p["credit_natural"], min_credit=min_credit(p["required_share_of_width"], p["width"], rule),
-                   max_loss_gbp=p["max_loss_gbp"], take_profit=round(p["credit_mid"] / 2, 2), quote_source=p["quote_source"],
-                   credit_over_avg_loss=p["margin_over_breakeven"])
-        return done(fails, p)
+        # Check 3 passes. Check 4 is put to the price rule's passing pairs, best-ranked first; the
+        # row shows the pair with the most credit per unit of similar-mover loss.
+        tried = []
+        for p in passing[:PAIRS_TRIED]:
+            p.pop("_loss", None)
+            sm, need4 = similar(p["short_strike"], p["long_strike"], p["expiry"])
+            ratio = p["credit_mid"] / need4 if need4 else (float("inf") if sm.get("enough") else -1.0)
+            tried.append((ratio, p, sm, need4))
+        ratio, p, sm, need4 = max(tried, key=lambda t: t[0])
+        fill(p, sm, min_credit(p["required_share_of_width"], p["width"], rule), need4)
+        pair = f"{p['short_strike']:g}/{p['long_strike']:g} {p['expiry']}"
+        if not sm.get("enough"):
+            return done([_fail(4, f"similar movers: not enough history ({sm.get('rows', 0)} rows in {sm.get('months', 0)} months; "
+                                  f"{MOVERS_MIN_ROWS} rows and {MOVERS_MIN_MONTHS} months needed)", missing=True)])
+        if need4 and p["credit_mid"] < need4:
+            return done([_fail(4, f"similar movers: credit {p['credit_mid']:.2f} on {pair}; similar movers lost {sm['avg_loss']:.1%} of the "
+                                  f"width on average ({sm['rows']} rows, {sm['months']} months), so {need4:.2f} is needed",
+                               near=f"a credit of {max(need4, row['min_credit_price_rule']):.2f}" if p["credit_mid"] >= CLOSE_CREDIT * need4 else None)])
+        return done([], p)
     if near:
         width = abs(near["short_strike"] - near["long_strike"])
-        need = min_credit(near["required_share_of_width"], width, rule)
+        need3 = min_credit(near["required_share_of_width"], width, rule)
         have = round(float(near["credit_share_of_width"]) * width, 2)
-        row.update(short_strike=near["short_strike"], long_strike=near["long_strike"], expiry=near["expiry"], credit_now=have,
-                   min_credit=need, credit_over_avg_loss=near.get("margin_over_breakeven"))
+        sm, need4 = similar(near["short_strike"], near["long_strike"], near["expiry"])
+        fill({**near, "credit_mid": have}, sm, need3, need4)
         pair = f"{near['short_strike']:g}/{near['long_strike']:g} {near['expiry']}"
-        if have >= need:                        # the credit is enough: the rule failed the pair on something a credit cannot fix
-            return done(fails + [_fail(6, f"price: {pair} fails the price rule: {'; '.join(str(x) for x in near.get('why') or ['no reason given'])[:160]}")])
-        return done(fails + [_fail(6, f"price: credit {have:.2f} on {pair}, the rule needs {need:.2f}",
-                                   near=f"a credit of {need:.2f}" if have >= CLOSE_CREDIT * need else None)])
-    return done(fails + [_fail(6, f"price: no pair with a short strike {word} {row['swing_level']:g} pays a credit the rule can judge")])
+        if have >= need3:                               # the credit is enough: the rule failed the pair on something a credit cannot fix
+            return done([_fail(3, f"price rule: {pair} fails: {'; '.join(str(x) for x in near.get('why') or ['no reason given'])[:160]}")])
+        need = max(need3, need4 or 0)
+        return done([_fail(3, f"price rule: credit {have:.2f} on {pair}, the rule needs {need3:.2f}",
+                           near=f"a credit of {need:.2f}" if sm.get("enough") and have >= CLOSE_CREDIT * need else None)])
+    return done([_fail(3, "price rule: no pair 3% to 25% from the price pays a credit the rule can judge")])
 
 
 # ── names ─────────────────────────────────────────────────────────────────
@@ -277,9 +353,9 @@ def name_order(owner: list[str], scan: list[str], screens: list[str]) -> list[tu
 
 
 def sort_rows(rows: list[dict]) -> list[dict]:
-    """READY first, then by credit ÷ average historical loss."""
+    """READY first, then by credit ÷ the similar-mover average loss. Nothing in `info` is read."""
     return sorted(rows, key=lambda r: (ORDER[r["result"]], 0 if STORED_PASS in r["reason"] else 1,
-                                       -(r.get("credit_over_avg_loss") or 0), r["symbol"], r["side"]))
+                                       -(r.get("credit_over_similar_loss") or 0), r["symbol"], r["side"]))
 
 
 def priority_names(art: dict | None) -> list[str]:
@@ -296,7 +372,8 @@ def priority_names(art: dict | None) -> list[str]:
 
 def record_rows(art: dict, price_only: list[dict] | None = None) -> list[dict]:
     """What is stored each run: every READY and CLOSE row, every stored pass, and (for the
-    comparison at the review) the scan's spreads that pass on price alone."""
+    comparison at the review) the scan's spreads that pass the price rule alone. Each row keeps
+    its checks and its information fields."""
     day = str(art.get("session") or art.get("as_of_utc"))[:10]
     out = []
     for r in art.get("rows") or []:
@@ -304,13 +381,15 @@ def record_rows(art: dict, price_only: list[dict] | None = None) -> list[dict]:
         if kind and r.get("short_strike") is not None:
             out.append({"date": day, "symbol": r["symbol"], "side": r["side"], "kind": kind, "expiry": r["expiry"],
                         "short_strike": r["short_strike"], "long_strike": r["long_strike"], "credit": r["credit_now"],
-                        "price": r["price_now"], "swing_level": r["swing_level"], "live": art.get("mode") == "live"})
+                        "price": r["price_now"], "min_credit": r.get("min_credit"), "failed_check": r.get("failed_check"),
+                        "similar_movers": r.get("similar_movers"), "info": r.get("info"), "version": VERSION,
+                        "live": art.get("mode") == "live"})
     mine = {(r["symbol"], r["side"]) for r in out}
     for c in price_only or []:
         if (c["symbol"], c.get("side", "P")) not in mine:
             out.append({"date": day, "symbol": c["symbol"], "side": c.get("side", "P"), "kind": "PRICE_ONLY", "expiry": c["expiry"],
                         "short_strike": c["short_strike"], "long_strike": c["long_strike"], "credit": c["credit_mid"],
-                        "price": c.get("spot"), "swing_level": None, "live": art.get("mode") == "live"})
+                        "price": c.get("spot"), "version": VERSION, "live": art.get("mode") == "live"})
     return out
 
 
@@ -414,13 +493,27 @@ def build(base: str, token: str, *, live: dict | None = None, now: datetime | No
     funds = set(_ETFS) | set(I.DEFAULTS.get("index_symbols") or [])
     down = {"bars": 0, "quotes": 0, "earnings": 0}
 
+    def _bars(sym: str):
+        try:
+            return load_bars(sym, "1d", lookback_days=365 * 12, fetched_by=ARTIFACT_UNIVERSE)   # the price rule's own record
+        except Exception:  # noqa: BLE001
+            down["bars"] += 1
+            return None
+    from concurrent.futures import ThreadPoolExecutor as _Pool
+    every = list(dict.fromkeys([n for n, _ in names] + list(scan_names)))
+    with _Pool(max_workers=workers) as ex:
+        bars_of = dict(zip(every, ex.map(_bars, every)))
+    # Check 4's comparison set: every name the spread scan covers, on its settled closes.
+    movers = source("similar movers (daily bars of the scan universe)", lambda: Movers(
+        {n: ([str(i)[:10] for i in bars_of[n].index], bars_of[n]["close"].to_numpy(float))
+         for n in scan_names if bars_of.get(n) is not None and len(bars_of[n])}), None)
+    if movers is not None and movers.names < 20:
+        sources["similar movers (daily bars of the scan universe)"] = f"DOWN: only {movers.names} names with bars"
+
     def one(item: tuple[str, str]) -> list[dict]:
         sym, src = item
         is_live = bool(live and sym in (live.get("rows") or {}))
-        try:
-            bars = load_bars(sym, "1d", lookback_days=365 * 12, fetched_by=ARTIFACT_UNIVERSE)   # the price rule's own record
-        except Exception:  # noqa: BLE001
-            bars, down["bars"] = None, down["bars"] + 1
+        bars = bars_of.get(sym)
         if is_live and bars is not None and len(bars):
             from .spread_candidates_live import with_live_bar
             bars = with_live_bar(bars, live["spots"][sym], session)
@@ -447,12 +540,15 @@ def build(base: str, token: str, *, live: dict | None = None, now: datetime | No
         for side in "PC":
             try:
                 row = judge(sym, side, bars=bars, settled=date.fromisoformat(session) if is_live else settled, quotes=quotes,
-                            quote_error=q_err, earnings=earn, rule=rule, fx=fx, live=is_live,
+                            quote_error=q_err, earnings=earn, rule=rule, fx=fx, live=is_live, movers=movers,
                             quote_time=(live or {}).get("times", {}).get(sym))
             except Exception as exc:  # noqa: BLE001 — one name's failure is a row, never a missing name
                 row = {"symbol": sym, "side": side, "result": CHECK, "reason": f"not judged: {type(exc).__name__}: {str(exc)[:120]}",
-                       "failed_check": None, "checks_1_to_5": False}
-            row.update(list=src, sector=etf, desk_verdict=(f"{d.get('verdict')}: {str(d.get('reason'))[:140]}" if d else None))
+                       "failed_check": None}
+            row.update(list=src, sector=etf)
+            # information only: the desk verdict and its news line
+            row["info"] = {**(row.get("info") or {}), "desk_verdict": (f"{d.get('verdict')}: {str(d.get('reason'))[:140]}" if d else None),
+                           "news": (d.get("news_note") if d else "not on the desk verdict list: no headlines read")}
             out.append(row)
         return out
 
@@ -470,15 +566,17 @@ def build(base: str, token: str, *, live: dict | None = None, now: datetime | No
             by_check[r["side"]][k] = by_check[r["side"]].get(k, 0) + 1
     stored = sum(1 for r in rows if STORED_PASS in r["reason"])
     stamp = now.isoformat(timespec="seconds")
-    return {"strategy": ARTIFACT_UNIVERSE, "version": VERSION, "label": LABEL, "as_of_utc": stamp,
+    return {"strategy": ARTIFACT_UNIVERSE, "version": VERSION, "label": LABEL, "frozen": FROZEN, "as_of_utc": stamp,
             "mode": "live" if in_session else "nightly", "session": session or (settled.isoformat() if settled else None),
             "headline": (f"{counts[READY]} READY, {counts[CLOSE]} CLOSE, {counts[CHECK]} CHECK ({stored} pass on last night's prices), "
                          f"{counts[NO]} NO on {len(names)} names" + ("" if in_session else ". Outside US hours nothing can be READY")),
-            "note": "Checks 3 to 5 are the owner's chart rules and have not been tested. Check 6 is the existing price rule, unchanged.",
+            "note": ("Four checks: data, earnings, the existing price rule, and similar movers. Everything under `info` (trend, swings, "
+                     "averages, the 12-month high, desk verdict, news, volatility readings) is for information only and never passes, "
+                     "rejects or ranks a row."),
+            "similar_movers": {"names": movers.names if movers else 0, "from": MOVERS_FROM, "every_sessions": MOVERS_STEP,
+                               "volatility_band": MOVERS_BAND, "multiple": MOVERS_MULTIPLE,
+                               "min_rows": MOVERS_MIN_ROWS, "min_months": MOVERS_MIN_MONTHS},
             "names": {"total": len(names), "your_lists": len(owner), "spread_scan": len(scan_names), "ibkr_screens": len(screens),
                       "read_live": len((live or {}).get("rows") or {})},
             "counts": counts, "no_by_check": by_check,
-            "pass_checks_1_to_5": {"puts": sum(1 for r in rows if r["side"] == "P" and r.get("checks_1_to_5")),
-                                   "calls": sum(1 for r in rows if r["side"] == "C" and r.get("checks_1_to_5")),
-                                   "note": "rows with no failure in checks 1 to 5; an unknown earnings date and a small trend miss are failures here"},
             "sources": sources, "rows": rows, "placed_orders": 0}

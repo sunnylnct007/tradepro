@@ -3473,3 +3473,32 @@ No orders, no new price rule, no paper book changed.
 - **Measured (my own expected answers, not prices):** old prompt, gemma3:12b: 24 of 40 and 18 of 55. Prompt v2: 37 of 40 and 38 of 55; 6 of the 17 misses were insider filings, now dropped. llama3.1:8b 29 of 40, qwen3.5 34 of 40 on v2. Not tested against later price moves.
 - **Gateway may now run mid-session, for the news job only (owner, 23 Dec):** "we can interrupt the api if needed for a short while". Reads at 12:30, 13:25, 16:15, 17:30, 19:15 UK on weekdays; mid-session the API is paused for at most 6 minutes, and the job refuses from 45 min before the US open to 45 after, from 45 before the close to 10 after, and within 10 min of 10:00 and 13:00 New York. A lane tick that lands in the pause fails and runs again next tick. Limits are in docs/IBKR_SESSION_TOPOLOGY.md.
 - **Scoring runs every 30 minutes (:05 and :35)** and also scores Finnhub's headlines, which cover the hours between Gateway reads. First pass 23 Dec: 700 headlines for 58 names, 110 insider filings dropped, 29 repeats folded.
+
+## 23 Dec 2026 — TRADE_LIST_V2 replaces V1 the same day. CHECKS FROZEN UNTIL 29 JAN 2027
+
+Spec: `strategies/TRADE_LIST_V2.md`. V1's chart checks were tested on six years of prices by the owner's
+assistant and did not reduce losses. **Nothing in the checks, the results or the order changes before the
+29 Jan 2027 review. Bugs only. New ideas go on the review list with their evidence.**
+
+- Four checks, the same for puts and calls: 1 data, 2 earnings, 3 the existing price rule (unchanged, every
+  quoted strike), 4 similar movers. V1 never published, so no V1 row is in the record.
+- Check 4 (`trade_list.Movers`): every scan name, one test date every 5 sessions from January 2021, kept when
+  its 30-day volatility was within 25% of the candidate's today; the same spread (distance, width as a share of
+  price, sessions) held to expiry; the credit must be at least 1.5 times the average share of width lost. Under
+  300 rows or 24 months is CHECK. A test date whose expiry close does not exist yet is left out.
+- Trend, swing high and low, distances to the averages and the 12-month high, desk verdict, news, strike
+  distance in normal moves and volatility over its one-year median sit under `info` on each row. A test
+  replaces them with anything and asserts every result, reason and position is unchanged.
+- `min_credit` is the higher of checks 3 and 4. CLOSE needs at least 80% of that credit.
+- Builder's reading: when several pairs pass the price rule, check 4 is put to the best-ranked 25 and the row
+  shows the pair with the most credit per unit of similar-mover loss.
+- Measured on the 22 Dec closes (136 names, stored quotes): 0 READY (outside hours), 8 CLOSE, 26 CHECK, 238 NO.
+  NO by first failed check, puts: price rule 82, similar movers 20, earnings 13. Calls: price rule 86,
+  earnings 35, similar movers 2.
+- Acceptance, check 4 average loss for the 15 Jan expiry: the three named put pairs give 12.5%, 10.9% and
+  18.8% against the spec's about 8%, 8% and 20%. The first two are higher. Known differences from the
+  assistant's test: 136 names from January 2021 against 47 names from January 2022, and 18 weekday sessions
+  to expiry here (holidays are not removed by `sessions_between`) against 17. Not investigated further and
+  the check was not changed.
+- OWED before 29 Jan: repeat the chart-check test on TradePro's own bars (full universe, earlier years),
+  pre-register it, and report any disagreement instead of changing the checks.

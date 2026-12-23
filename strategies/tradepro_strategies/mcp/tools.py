@@ -554,7 +554,7 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
         return _err("spread_candidates", str(e)[:200])
 
 
-_TRADE_LIST_NO_KEYS = ("symbol", "side", "result", "reason", "failed_check", "list", "price_now", "swing_level", "earnings_date")
+_TRADE_LIST_NO_KEYS = ("symbol", "side", "result", "reason", "failed_check", "list", "price_now", "earnings_date")
 
 
 def _trade_list_reply(art: dict, now, session_open: bool, symbols: set[str] | None = None, all_rows: bool = False) -> dict:
@@ -586,7 +586,7 @@ def _trade_list_reply(art: dict, now, session_open: bool, symbols: set[str] | No
                                else f"NOT LIVE (built {str(art['as_of_utc'])[:16]} UTC, {art.get('mode')}): nothing is READY"
                                     + (f"; {demoted} row(s) that were READY are shown as CHECK" if demoted else "")),
             "headline": art.get("headline"), "counts_when_built": art.get("counts"), "no_by_check": art.get("no_by_check"),
-            "pass_checks_1_to_5": art.get("pass_checks_1_to_5"), "names": art.get("names"),
+            "version": art.get("version"), "frozen": art.get("frozen"), "similar_movers": art.get("similar_movers"), "names": art.get("names"),
             "your_names_returned": len(mine), "sources": art.get("sources"), "record": art.get("record"),
             "record_note": art.get("record_note"),
             "rows_note": ("every row" if all_rows or symbols else
@@ -596,26 +596,30 @@ def _trade_list_reply(art: dict, now, session_open: bool, symbols: set[str] | No
 
 
 def trade_list(symbols: str | None = None, all_rows: bool = False) -> dict:
-    """The one trade list for credit spreads (TRADE_LIST_V1): every name on the owner's
-    two lists, then the rest of the spread scan's names, then the stored IBKR screen
-    names, each with a put row and a call row carrying ONE result and ONE reason.
-    Six checks in order, the first failure names the row: 1 data, 2 earnings before
-    expiry, 3 trend (swing lows rising and close above the 50-day for puts; swing
-    highs falling, close below the 200-day, above the 20-day and near the 50-day for
-    calls), 4 not at a 12-month peak (puts), 5 short strike beyond the latest swing
-    level, 6 the existing price rule, unchanged. Results: READY (all six, on IBKR
-    quotes read in the current session), CLOSE (one small miss, with the exact price
-    or credit that would make it READY), CHECK (a quote or an earnings date is
-    missing, or it passes on last night's prices), NO (the failed check in one line).
-    Outside US hours nothing is READY. Rows carry price, swing level, strikes,
-    expiry, credit now and the minimum credit, max loss in GBP, take-profit (half
-    the credit), exit (a daily close through the swing level), earnings date, desk
-    verdict, sector, quote time and source. Built after the nightly scan and after
+    """The one trade list for credit spreads (TRADE_LIST_V2, frozen until the 29 Jan
+    2027 review): every name on the owner's two lists, then the rest of the spread
+    scan's names, then the stored IBKR screen names, each with a put row and a call
+    row carrying ONE result and ONE reason. Four checks in order, the same for puts
+    and calls, the first failure names the row: 1 data (200 daily closes, the last
+    from the last session), 2 earnings (none on or before expiry; unknown = CHECK),
+    3 the existing price rule, unchanged, 4 similar movers (the credit is at least
+    1.5 times the average share of the width lost by every scan name, on dates from
+    January 2021 when its 30-day volatility was within 25% of this stock's today,
+    for the same distance, width and sessions; `similar_movers` gives avg_loss, rows
+    and months; under 300 rows or 24 months = CHECK). Results: READY (all four, on
+    IBKR quotes read in the current session), CLOSE (fails only check 3 or 4 on
+    price with at least 80% of the credit needed; the reason gives the credit that
+    would make it READY), CHECK (a quote, an earnings date or enough history is
+    missing, or it passes on last night's prices), NO (the failed check in one
+    line). Outside US hours nothing is READY. `min_credit` is the higher of checks
+    3 and 4. `info` on each row (trend, swing high and low, distance to the 20-,
+    50- and 200-day averages and the 12-month high, desk verdict, news, strike
+    distance in normal moves, 30-day volatility over its one-year median) is for
+    information only: it never passes, rejects or ranks a row. Order: READY first,
+    then credit over the similar-mover loss. Built after the nightly scan and after
     each live spread run (10:00 and 13:00 New York). `sources` names any source that
-    was down. `record` counts the READY / CLOSE / price-only rows stored for grading
-    at expiry. Fixed screening rules, not a proven edge: checks 3 to 5 are the
-    owner's chart rules and have not been tested. `symbols` = only those names.
-    Places nothing."""
+    was down. `record` counts the rows stored for grading at expiry. Screening
+    rules, not a proven edge. `symbols` = only those names. Places nothing."""
     from datetime import datetime, timezone
     from .. import trade_list as _t
     try:

@@ -1,4 +1,4 @@
-"""The one trade list (TRADE_LIST_V1): six ordered checks, one result, one reason. No network."""
+"""The one trade list, version 2: four ordered checks, one result, one reason. No network."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -14,13 +14,9 @@ SETTLED = date(2026, 12, 4)
 RULE = dict(SC.RULE_DEFAULTS)
 
 
-def _closes(tail=None):
-    """A base at 100 with an old peak at 125, then rising swing lows (99, 102) up to 109."""
-    seg = lambda a, b, n: list(np.linspace(a, b, n))[1:]  # noqa: E731
-    tail = tail or ([100.0] + seg(100, 104, 10) + seg(104, 99, 10) + seg(99, 106, 12) + seg(106, 102, 10) + seg(102, 109, 14))
-    base = [100.0] * (320 - len(tail))
-    base[100:110] = [125.0] * 10
-    return base + tail
+def _closes(n=320, seed=1, vol=0.01):
+    rng = np.random.default_rng(seed)
+    return list(100 * np.exp(np.cumsum(rng.normal(0, vol, n))))
 
 
 def _bars(closes=None):
@@ -30,73 +26,77 @@ def _bars(closes=None):
 
 def _q(strike, bid=1.0, ask=1.1, right="P", expiry="2027-01-08", source="g3_chain"):
     return {"expiry": expiry, "strike": strike, "right": right, "capture_date": "2026-12-04", "bid": bid, "ask": ask,
-            "open_interest": 500, "source": source, "spot": 109.0}
+            "open_interest": 500, "source": source, "spot": 100.0}
 
 
-CHAIN = [_q(k) for k in (105, 100, 98, 95, 90)]
+CHAIN = [_q(k) for k in (95, 90, 85)]
 
 
 def _pair(**kw):
-    return {"short_strike": 100.0, "long_strike": 95.0, "width": 5.0, "expiry": "2027-01-08", "credit_mid": 1.2, "credit_natural": 1.0,
+    return {"short_strike": 90.0, "long_strike": 85.0, "width": 5.0, "expiry": "2027-01-08", "credit_mid": 1.2, "credit_natural": 1.0,
             "required_share_of_width": 0.2, "credit_share_of_width": 0.24, "max_loss_gbp": 285.0, "quote_source": "IBKR",
-            "margin_over_breakeven": 1.8, **kw}
+            "margin_over_breakeven": 1.8, "sessions_to_expiry": 24, **kw}
 
 
-def _judge(monkeypatch, *, passing=None, near=None, seen=None, **kw):
+class FakeMovers:
+    names = 100
+
+    def __init__(self, avg_loss=0.10, rows=5000, months=60):
+        self.avg, self.rows, self.months, self.asked = avg_loss, rows, months, []
+
+    def loss(self, side, **kw):
+        self.asked.append((side, kw))
+        return {"avg_loss": self.avg, "rows": self.rows, "months": self.months, "sessions": kw["sessions"],
+                "enough": self.rows >= T.MOVERS_MIN_ROWS and self.months >= T.MOVERS_MIN_MONTHS}
+
+
+def _judge(monkeypatch, *, passing=None, near=None, seen=None, movers=None, **kw):
     def fake(c, h, l, index, chains, as_of, rule, fx, right):
         if seen is not None:
             seen.append(chains)
         return ([dict(p) for p in passing or []], near, {})
     monkeypatch.setattr(C, "best_spreads", fake)
     args = dict(bars=_bars(), settled=SETTLED, quotes=CHAIN, quote_error=None, earnings=("2027-02-10", "scheduled (earnings store)"),
-                rule=RULE, fx=0.75, live=False)
+                rule=RULE, fx=0.75, live=False, movers=movers or FakeMovers())
     return T.judge("AAA", kw.pop("side", "P"), **{**args, **kw})
 
 
-def test_a_swing_close_is_the_extreme_of_4_before_and_up_to_4_after_with_at_least_2_after():
-    lows = T.swing_points(_closes(), high=False)
-    assert [round(v) for _, v in lows] == [99, 102]
-    c = [10, 9, 8, 7, 6, 5, 6, 7]                      # the low has 2 sessions after it: a swing
-    assert [v for _, v in T.swing_points(c, high=False)] == [5]
-    assert T.swing_points(c[:-1], high=False) == []    # 1 session after it: not yet
-    assert T.swing_points([5.0] * 30, high=False) == []
+# ── check 4: similar movers ───────────────────────────────────────────────
+
+def test_volatility_uses_only_closes_up_to_the_day():
+    c = _closes(200)
+    full = T.hv_series(c)
+    assert np.isnan(full[:30]).all() and np.isfinite(full[30:]).all()
+    assert T.hv_series(c[:120])[-1] == full[119]                      # later closes change nothing earlier
+    r = np.diff(np.log(c[89:120]))
+    assert abs(full[119] - r.std(ddof=1) * np.sqrt(252)) < 1e-9
 
 
-def test_a_put_passes_the_chart_checks_and_each_failure_is_named():
-    fails, facts = T.chart_checks(_closes(), "P")
-    assert fails == [] and facts["swing_level"] == 102.0 and facts["high_close_12m"] == 125.0
-    seg = lambda a, b, n: list(np.linspace(a, b, n))[1:]  # noqa: E731
-    falling = [100.0] + seg(100, 104, 10) + seg(104, 101, 10) + seg(101, 106, 12) + seg(106, 99, 10) + seg(99, 100.5, 5)
-    f, _ = T.chart_checks(_closes(falling), "P")
-    assert [x["check"] for x in f] == [3, 3, 5] and "latest swing low 99.00 is not above the one before (101.00)" in f[0]["why"]
-    assert f[1]["near"] is None or "a close above" in f[1]["near"]
-    peak = _closes(); peak[100:110] = [100.0] * 10; peak[-200:-190] = [111.0] * 10
-    f, _ = T.chart_checks(peak, "P")
-    assert [x["check"] for x in f] == [4] and "5% needed" in f[0]["why"]
+def test_similar_movers_average_the_same_spread_over_dates_with_similar_volatility():
+    dates = [d.date().isoformat() for d in pd.bdate_range(end="2026-12-04", periods=1500)]
+    calm, wild = _closes(1500, seed=2, vol=0.008), _closes(1500, seed=3, vol=0.04)
+    m = T.Movers({"CALM": (dates, calm), "WILD": (dates, wild)})
+    hv_calm, hv_wild = float(T.hv_series(calm)[-1]), float(T.hv_series(wild)[-1])
+    a = m.loss("P", hv_now=hv_calm, distance=0.05, width=0.05, sessions=17)
+    b = m.loss("P", hv_now=hv_wild, distance=0.05, width=0.05, sessions=17)
+    assert a["enough"] is False and a["rows"] < 300                    # two names: under 300 rows is not enough
+    assert b["avg_loss"] > a["avg_loss"] >= 0                          # the same spread costs more among wild movers
+    far = m.loss("P", hv_now=hv_wild, distance=0.20, width=0.05, sessions=17)
+    assert far["avg_loss"] < b["avg_loss"] and far["rows"] == b["rows"]
+    call = m.loss("C", hv_now=hv_wild, distance=0.05, width=0.05, sessions=17)
+    assert 0 <= call["avg_loss"] <= 1 and call["months"] >= 24
+    assert m.loss("P", hv_now=None, distance=0.05, width=0.05, sessions=17)["avg_loss"] is None
 
 
-def test_a_small_miss_of_the_average_carries_the_exact_price():
-    c = _closes()
-    s50 = sum(c[-50:]) / 50
-    c[-1] = s50 * 0.99
-    f, _ = T.chart_checks(c, "P")
-    miss = next(x for x in f if "50-day" in x["why"])
-    assert miss["near"] == f"a close above {sum(c[-50:]) / 50:.2f}"
-    c[-1] = s50 * 0.95
-    assert next(x for x in T.chart_checks(c, "P")[0] if "50-day" in x["why"])["near"] is None
+def test_a_test_date_without_its_expiry_close_is_left_out_and_dates_start_in_2021():
+    dates = [d.date().isoformat() for d in pd.bdate_range(end="2026-12-04", periods=2000)]
+    m = T.Movers({"A": (dates, _closes(2000, vol=0.01))})
+    hv, ratio, month = m._rows(17)
+    assert min(month) >= "2021-01" and len(hv) == len(ratio)
+    assert len(m._rows(60)[0]) < len(hv)                               # a longer life drops the last test dates
 
 
-def test_a_call_needs_falling_highs_below_the_200_day_above_the_20_day_and_near_the_50_day():
-    seg = lambda a, b, n: list(np.linspace(a, b, n))[1:]  # noqa: E731
-    tail = [130.0] + seg(130, 124, 8) + seg(124, 128, 10) + seg(128, 116, 12) + seg(116, 121, 10) + seg(121, 112, 12) + seg(112, 117, 9)
-    c = [130.0] * (320 - len(tail)) + tail
-    fails, facts = T.chart_checks(c, "C")
-    assert facts["swing_level"] == 121.0
-    assert [f["why"] for f in fails if "swing high" in f["why"]] == []
-    assert c[-1] < facts["sma200"] and c[-1] > facts["sma20"]
-    up, _ = T.chart_checks(_closes(), "C")
-    assert any("not below the 200-day" in f["why"] for f in up) and all(f["check"] == 3 for f in up)
-
+# ── the four checks ───────────────────────────────────────────────────────
 
 def test_earnings_unknown_is_missing_information_and_a_report_before_expiry_fails():
     ex = ["2027-01-08", "2027-01-29"]
@@ -113,35 +113,49 @@ def test_ready_needs_this_sessions_ibkr_quotes_and_a_stored_pass_says_so():
     res, why, _ = T.decide([], live=False, passed_row={"quote_source": "IBKR"})
     assert res == T.CHECK and why.startswith("passes on last night's prices")
     assert T.decide([], live=True, passed_row={"quote_source": "Yahoo"})[0] == T.CHECK
-    near = T._fail(6, "price: credit 0.90, the rule needs 1.00", near="a credit of 1.00")
-    assert T.decide([near], live=True, passed_row=None) == (T.CLOSE, "check 6 price: credit 0.90, the rule needs 1.00; READY needs a credit of 1.00", 6)
-    hard = T._fail(3, "trend: no")
-    assert T.decide([near, hard], live=True, passed_row=None) == (T.NO, "check 3 trend: no", 3)
+    near = T._fail(3, "price rule: credit 0.90, the rule needs 1.00", near="a credit of 1.00")
+    assert T.decide([near], live=True, passed_row=None) == (T.CLOSE, "check 3 price rule: credit 0.90, the rule needs 1.00; READY needs a credit of 1.00", 3)
+    assert T.decide([T._fail(3, "price rule: no")], live=True, passed_row=None) == (T.NO, "check 3 price rule: no", 3)
     assert T.decide([T._fail(2, "earnings date not known", missing=True)], live=True, passed_row=None)[0] == T.CHECK
 
 
-def test_only_strikes_beyond_the_swing_level_are_priced_and_a_stored_pass_is_not_ready(monkeypatch):
-    seen = []
-    row = _judge(monkeypatch, passing=[_pair()], seen=seen)
-    assert sorted(seen[0]["2027-01-08"]) == [90, 95, 98, 100]                   # 105 is above the 102 swing low
+def test_a_pair_that_passes_the_price_rule_and_the_similar_movers_is_ready_only_live(monkeypatch):
+    seen, movers = [], FakeMovers(avg_loss=0.10)
+    row = _judge(monkeypatch, passing=[_pair()], seen=seen, movers=movers)
+    assert sorted(seen[0]["2027-01-08"]) == [85, 90, 95]                 # every quoted strike goes to the price rule
     assert row["result"] == T.CHECK and row["reason"] == "passes on last night's prices: needs a quote from the session"
-    assert (row["short_strike"], row["min_credit"], row["take_profit"], row["exit"]) == (100.0, 1.0, 0.6, "a daily close below 102")
+    assert (row["min_credit_price_rule"], row["min_credit_similar_movers"], row["min_credit"], row["take_profit"]) == (1.0, 0.75, 1.0, 0.6)
+    assert row["credit_over_similar_loss"] == 2.4 and row["similar_movers"]["rows"] == 5000
+    side, asked = movers.asked[0]
+    px = row["price_now"]
+    assert side == "P" and abs(asked["distance"] - (px - 90) / px) < 1e-3 and abs(asked["width"] - 5 / px) < 1e-3
     live = _judge(monkeypatch, passing=[_pair()], live=True, quote_time="2026-12-04T15:00:00+00:00")
-    assert live["result"] == T.READY and live["quote_time"] and live["checks_1_to_5"] is True
+    assert live["result"] == T.READY and live["quote_time"]
     assert _judge(monkeypatch, passing=[_pair(quote_source="Yahoo")], live=True)["result"] == T.CHECK
 
 
-def test_the_strike_is_not_moved_closer_and_a_near_credit_is_close_with_the_credit_needed(monkeypatch):
-    near = {"short_strike": 100.0, "long_strike": 95.0, "expiry": "2027-01-08", "required_share_of_width": 0.25,
+def test_check_4_fails_a_credit_under_one_and_a_half_times_the_similar_mover_loss(monkeypatch):
+    row = _judge(monkeypatch, passing=[_pair()], live=True, movers=FakeMovers(avg_loss=0.18))        # needs 1.35, has 1.20
+    assert row["result"] == T.CLOSE and row["failed_check"] == 4 and row["reason"].endswith("READY needs a credit of 1.35")
+    assert "similar movers lost 18.0% of the width on average (5000 rows, 60 months), so 1.35 is needed" in row["reason"]
+    far = _judge(monkeypatch, passing=[_pair()], live=True, movers=FakeMovers(avg_loss=0.30))       # needs 2.25
+    assert far["result"] == T.NO and far["reason"].startswith("check 4 similar movers: credit 1.20")
+    thin = _judge(monkeypatch, passing=[_pair()], live=True, movers=FakeMovers(rows=299))
+    assert thin["result"] == T.CHECK and "not enough history (299 rows in 60 months" in thin["reason"]
+    assert _judge(monkeypatch, passing=[_pair()], live=True, movers=FakeMovers(months=23))["result"] == T.CHECK
+
+
+def test_a_near_miss_of_the_price_rule_is_close_with_the_credit_needed_by_both_checks(monkeypatch):
+    near = {"short_strike": 90.0, "long_strike": 85.0, "expiry": "2027-01-08", "required_share_of_width": 0.25,
             "credit_share_of_width": 0.21, "margin_over_breakeven": 1.3, "why": ["credit under 1.5x"]}
-    row = _judge(monkeypatch, near=near, live=True)
-    assert row["result"] == T.CLOSE and row["reason"].endswith("READY needs a credit of 1.25") and row["failed_check"] == 6
+    row = _judge(monkeypatch, near=near, live=True)                                                  # has 1.05, rule needs 1.25
+    assert row["result"] == T.CLOSE and row["failed_check"] == 3 and row["reason"].endswith("READY needs a credit of 1.25")
+    both = _judge(monkeypatch, near=near, live=True, movers=FakeMovers(avg_loss=0.17))               # check 4 needs 1.27
+    assert both["result"] == T.CLOSE and both["reason"].endswith("READY needs a credit of 1.27") and both["min_credit"] == 1.27
     far = _judge(monkeypatch, near={**near, "credit_share_of_width": 0.10}, live=True)
-    assert far["result"] == T.NO and far["reason"].startswith("check 6 price: credit 0.50")
-    enough = _judge(monkeypatch, near={**near, "credit_share_of_width": 0.30}, live=True)
-    assert enough["result"] == T.NO and "fails the price rule: credit under 1.5x" in enough["reason"]
-    none = _judge(monkeypatch, quotes=[_q(105), _q(103)])
-    assert none["result"] == T.NO and none["failed_check"] == 5 and "no two quoted strikes below the swing level 102" in none["reason"]
+    assert far["result"] == T.NO and far["reason"].startswith("check 3 price rule: credit 0.50")
+    enough = _judge(monkeypatch, near={**near, "credit_share_of_width": 0.30}, live=True)            # fails on something a credit cannot fix
+    assert enough["result"] == T.NO and "fails: credit under 1.5x" in enough["reason"]
 
 
 def test_missing_data_quotes_and_earnings_are_named(monkeypatch):
@@ -150,13 +164,49 @@ def test_missing_data_quotes_and_earnings_are_named(monkeypatch):
     assert stale["failed_check"] == 1 and "before the last session 2026-12-07" in stale["reason"]
     no_q = _judge(monkeypatch, quotes=[])
     assert no_q["result"] == T.CHECK and no_q["reason"] == "quote missing: no option chain stored"
-    one_sided = _judge(monkeypatch, quotes=[_q(100, bid=None), _q(95, ask=None)])
+    one_sided = _judge(monkeypatch, quotes=[_q(90, bid=None), _q(85, ask=None)])
     assert one_sided["result"] == T.CHECK and "quoted on both sides" in one_sided["reason"]
     unknown = _judge(monkeypatch, earnings=(None, "no report date held"), passing=[_pair()])
     assert unknown["result"] == T.CHECK and unknown["reason"].startswith("earnings date not known")
     inside = _judge(monkeypatch, earnings=("2027-01-05", "scheduled"), passing=[_pair()])
     assert inside["result"] == T.NO and inside["failed_check"] == 2
 
+
+def test_no_chart_field_changes_a_result_or_the_order(monkeypatch):
+    """Acceptance: trend, swings, averages, the 12-month high, the desk verdict and the volatility
+    readings are information. Replace them with anything and every row, reason and position stays."""
+    cases = [dict(passing=[_pair()], live=True), dict(passing=[_pair()], live=True, movers=FakeMovers(avg_loss=0.18)),
+             dict(passing=[_pair()]), dict(near={"short_strike": 90.0, "long_strike": 85.0, "expiry": "2027-01-08",
+                                                  "required_share_of_width": 0.25, "credit_share_of_width": 0.21})]
+
+    def run():
+        rows = [{**_judge(monkeypatch, **dict(c)), "symbol": f"S{i}"} for i, c in enumerate(cases)]
+        return T.sort_rows(rows)
+    base = run()
+    assert base[0]["info"]["trend"] is not None and "pct_below_12m_high" in base[0]["info"]
+    wild = {"trend": "Down", "swing_high": 1.0, "swing_low": 999.0, "pct_vs_20d": -90.0, "pct_vs_50d": -90.0, "pct_vs_200d": 90.0,
+            "pct_below_12m_high": 0.0, "hv30_over_1y_median": 9.9, "desk_verdict": "NO: daily downtrend", "news": "bad"}
+    monkeypatch.setattr(T, "info_fields", lambda closes: dict(wild))
+    monkeypatch.setattr(T, "normal_moves", lambda *a, **k: 0.01)
+    changed = run()
+    keep = lambda rows: [{k: v for k, v in r.items() if k != "info"} for r in rows]  # noqa: E731
+    assert keep(changed) == keep(base) and changed[0]["info"]["trend"] == "Down"
+    monkeypatch.setattr(T, "info_fields", lambda closes: (_ for _ in ()).throw(RuntimeError("down")))
+    assert keep(run()) == keep(base)                                   # even a failure to build them changes nothing
+
+
+def test_the_information_fields_are_built_from_closes():
+    c = _closes()
+    info = T.info_fields(c)
+    assert set(info) >= {"trend", "swing_high", "swing_low", "pct_vs_20d", "pct_vs_50d", "pct_vs_200d", "pct_below_12m_high", "hv30_over_1y_median"}
+    assert info["pct_below_12m_high"] == round((1 - c[-1] / max(c[-252:])) * 100, 1)
+    vol = float(np.std(np.diff(np.log(np.array(c[-61:]))), ddof=1)) * 100
+    assert T.normal_moves(c, 8.0, 16) == round(8.0 / (vol * 4), 2)
+    lows = [10, 9, 8, 7, 6, 5, 6, 7]
+    assert [v for _, v in T.swing_points(lows, high=False)] == [5] and T.swing_points(lows[:-1], high=False) == []
+
+
+# ── names, order, record, tool ────────────────────────────────────────────
 
 def test_names_come_in_the_owners_order_and_an_empty_or_old_screen_list_says_so():
     assert T.name_order(["B", "A"], ["A", "C"], ["D", "B"]) == [("B", "your lists"), ("A", "your lists"), ("C", "spread scan"), ("D", "IBKR screens")]
@@ -167,24 +217,26 @@ def test_names_come_in_the_owners_order_and_an_empty_or_old_screen_list_says_so(
     assert "no date" in T.screen_names(["ZTS"], today)[1]
 
 
-def test_ready_sorts_first_then_credit_over_average_loss_and_priority_names_follow():
+def test_ready_sorts_first_then_credit_over_the_similar_mover_loss_and_priority_names_follow():
     rows = [{"symbol": "N", "side": "P", "result": T.NO, "reason": "x"},
-            {"symbol": "S", "side": "P", "result": T.CHECK, "reason": T.STORED_PASS + ": needs a quote", "credit_over_avg_loss": 2.0},
-            {"symbol": "C", "side": "P", "result": T.CLOSE, "reason": "y", "credit_over_avg_loss": 1.2},
-            {"symbol": "R1", "side": "P", "result": T.READY, "reason": "z", "credit_over_avg_loss": 1.6},
-            {"symbol": "R2", "side": "C", "result": T.READY, "reason": "z", "credit_over_avg_loss": 2.4}]
+            {"symbol": "S", "side": "P", "result": T.CHECK, "reason": T.STORED_PASS + ": needs a quote", "credit_over_similar_loss": 2.0},
+            {"symbol": "C", "side": "P", "result": T.CLOSE, "reason": "y", "credit_over_similar_loss": 1.2},
+            {"symbol": "R1", "side": "P", "result": T.READY, "reason": "z", "credit_over_similar_loss": 1.6},
+            {"symbol": "R2", "side": "C", "result": T.READY, "reason": "z", "credit_over_similar_loss": 2.4}]
     assert [r["symbol"] for r in T.sort_rows(rows)] == ["R2", "R1", "C", "S", "N"]
     assert T.priority_names({"rows": rows}) == ["S", "C", "R1", "R2"]
 
 
-def test_the_record_keeps_ready_close_and_price_only_rows_and_grades_them_at_expiry():
-    base = {"side": "P", "expiry": "2027-01-08", "short_strike": 100.0, "long_strike": 95.0, "credit_now": 1.2, "price_now": 109.0, "swing_level": 102.0}
+def test_the_record_keeps_ready_and_close_rows_with_checks_and_information_and_grades_them_at_expiry():
+    base = {"side": "P", "expiry": "2027-01-08", "short_strike": 100.0, "long_strike": 95.0, "credit_now": 1.2, "price_now": 109.0,
+            "min_credit": 1.0, "failed_check": None, "similar_movers": {"avg_loss": 0.1, "rows": 900, "months": 40}, "info": {"trend": "Up"}}
     art = {"session": "2026-12-04", "mode": "live", "rows": [
-        {**base, "symbol": "R", "result": T.READY, "reason": "ok"}, {**base, "symbol": "C", "result": T.CLOSE, "reason": "near"},
+        {**base, "symbol": "R", "result": T.READY, "reason": "ok"}, {**base, "symbol": "C", "result": T.CLOSE, "reason": "near", "failed_check": 4},
         {**base, "symbol": "N", "result": T.NO, "reason": "no"}]}
     rec = T.record_rows(art, [{"symbol": "R", "side": "P", "expiry": "2027-01-08", "short_strike": 104.0, "long_strike": 100.0, "credit_mid": 1.0},
                               {"symbol": "X", "side": "P", "expiry": "2027-01-08", "short_strike": 50.0, "long_strike": 45.0, "credit_mid": 1.0, "spot": 60.0}])
     assert [(r["symbol"], r["kind"]) for r in rec] == [("R", "READY"), ("C", "CLOSE"), ("X", "PRICE_ONLY")]
+    assert rec[0]["similar_movers"]["rows"] == 900 and rec[0]["info"] == {"trend": "Up"} and rec[1]["failed_check"] == 4 and rec[0]["version"] == "TRADE_LIST_V2"
     merged = T.merge_record(rec, [{**rec[0], "credit": 1.3}])
     assert len(merged) == 3 and next(r for r in merged if r["symbol"] == "R")["credit"] == 1.3
     closes = {"R": 97.0, "C": 101.0}
@@ -199,9 +251,9 @@ def test_the_tool_shows_a_ready_row_as_check_once_its_quote_is_old_and_keeps_eve
     from tradepro_strategies.mcp import tools as t
     built = datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)
     art = {"as_of_utc": built.isoformat(), "mode": "live", "rows": [
-        {"symbol": "R", "side": "P", "result": T.READY, "reason": "ok", "list": "spread scan", "credit_over_avg_loss": 2.0},
-        {"symbol": "MINE", "side": "P", "result": T.NO, "reason": "check 3 trend: no", "list": "your lists", "sector": "XLK"},
-        {"symbol": "OTHER", "side": "P", "result": T.NO, "reason": "check 3 trend: no", "list": "spread scan"}]}
+        {"symbol": "R", "side": "P", "result": T.READY, "reason": "ok", "list": "spread scan", "credit_over_similar_loss": 2.0},
+        {"symbol": "MINE", "side": "P", "result": T.NO, "reason": "check 3 price rule: no", "list": "your lists", "sector": "XLK"},
+        {"symbol": "OTHER", "side": "P", "result": T.NO, "reason": "check 3 price rule: no", "list": "spread scan"}]}
     out = t._trade_list_reply(art, built + timedelta(hours=1), True)
     assert [(r["symbol"], r["result"]) for r in out["rows"]] == [("R", "READY"), ("MINE", "NO")] and "sector" not in out["rows"][1]
     assert out["freshness_note"].startswith("LIVE") and out["your_names_returned"] == 1
