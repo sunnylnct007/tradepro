@@ -354,3 +354,67 @@ def test_a_row_from_a_short_record_says_so_as_a_warning():
               earnings_basis=None, bars_as_of="2026-12-22", capture_date="2026-12-22")
     assert any(w.startswith("short history") for w in C.warnings_for(row, **kw))
     assert not any(w.startswith("short history") for w in C.warnings_for({k: v for k, v in row.items() if k != "short_history"}, **kw))
+
+
+# ── the usable ones first (Fix D) ─────────────────────────────────────────
+
+def _facts(**kw):
+    return {"high_52w": 120.0, "below_52w_high_pct": 16.7, "swing_low": 93.0, "swing_high": 108.0, "daily_downtrend": False, **kw}
+
+
+def _top_row(**kw):
+    return {"symbol": "AAA", "side": "P", "expiry": "2027-01-08", "short_strike": 92.0, "long_strike": 90.0,
+            "next_earnings": None, "credit_mid": 1.1, "margin_over_breakeven": 2.0, **kw}
+
+
+def test_a_put_far_from_its_high_below_its_swing_low_with_no_earnings_is_not_left_out():
+    row = _top_row()
+    C.top_labels(row, _facts(), None)
+    assert row["left_out_of_top"] == [] and row["swing"] == {"kind": "nearest 3-month swing low at or below the price",
+                                                             "price": 93.0, "short_strike_beyond": True}
+    assert row["below_52w_high_pct"] == 16.7 and row["desk_verdict"]["reason"] == "not on the desk verdict list"
+
+
+def test_each_of_the_four_put_reasons_leaves_the_row_out_and_says_why():
+    near = _top_row(); C.top_labels(near, _facts(below_52w_high_pct=4.9), None)
+    assert "within 5%" in near["left_out_of_top"][0]
+    at = _top_row(); C.top_labels(at, _facts(below_52w_high_pct=5.0), None)
+    assert at["left_out_of_top"] == []
+    down = _top_row(); C.top_labels(down, _facts(), {"verdict": "NO", "step": "1 daily downtrend", "reason": "daily downtrend: highs 110 → 105"})
+    assert down["left_out_of_top"] == ["daily downtrend: daily downtrend: highs 110 → 105"] and down["desk_verdict"]["verdict"] == "NO"
+    off_list = _top_row(); C.top_labels(off_list, _facts(daily_downtrend=True), None)
+    assert off_list["left_out_of_top"][0].startswith("daily downtrend")
+    earn = _top_row(next_earnings="2027-01-05"); C.top_labels(earn, _facts(), None)
+    assert earn["left_out_of_top"] == ["earnings 2027-01-05 fall before the 2027-01-08 expiry"]
+    above = _top_row(short_strike=95.0); C.top_labels(above, _facts(), None)
+    assert above["left_out_of_top"] == ["short strike 95 is above the nearest swing low 93"]
+    none = _top_row(); C.top_labels(none, _facts(swing_low=None), None)
+    assert "no swing low below the price" in none["left_out_of_top"][0]
+
+
+def test_a_call_is_left_out_for_earnings_or_a_strike_below_the_swing_high_only():
+    ok = _top_row(side="C", short_strike=110.0, long_strike=112.0)
+    C.top_labels(ok, _facts(below_52w_high_pct=1.0, daily_downtrend=True), None)        # put-only reasons do not apply
+    assert ok["left_out_of_top"] == []
+    low = _top_row(side="C", short_strike=106.0, long_strike=108.0); C.top_labels(low, _facts(), None)
+    assert low["left_out_of_top"] == ["short strike 106 is below the nearest swing high 108"]
+
+
+def test_top_keeps_five_in_the_lists_order_and_an_empty_top_names_the_nearest_misses():
+    rows = [{**_top_row(symbol=f"S{i}"), "left_out_of_top": [] if i % 2 == 0 else ["x"]} for i in range(14)]
+    out = C.build_top(rows)
+    assert [r["symbol"] for r in out["top"]] == ["S0", "S2", "S4", "S6", "S8"] and "top_note" not in out
+    misses = [{"symbol": s, "nearest": {"expiry": "2027-01-08", "short_strike": 90.0, "long_strike": 85.0,
+                                        "credit_share_of_width": 0.1, "required_share_of_width": 0.2, "margin_over_breakeven": m}}
+              for s, m in (("A", 0.5), ("B", 1.4), ("C", 1.1), ("D", 0.9))] + [{"symbol": "E"}]
+    out = C.build_top([rows[1]], misses)
+    assert out["top"] == [] and out["top_note"].startswith("nothing passes today: 1 spread passes the price rule")
+    assert [m["symbol"] for m in out["nearest_misses"]] == ["B", "C", "D"] and out["nearest_misses"][0]["credit_needed"] == 1.0
+    assert C.build_top([], [])["top_note"] == "nothing passes today"
+
+
+def test_chart_facts_use_the_desk_verdicts_swing_rule():
+    b = _bars()
+    f = C.chart_facts(b["high"].to_numpy(float), b["low"].to_numpy(float), b["close"].to_numpy(float))
+    assert f["high_52w"] >= 100.0 and 0 <= f["below_52w_high_pct"] < 5 and f["daily_downtrend"] is False
+    assert f["swing_low"] is None or f["swing_low"] <= 100.0

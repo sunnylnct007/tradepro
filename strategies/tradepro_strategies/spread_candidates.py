@@ -462,6 +462,90 @@ def judge_symbol(sym: str, quotes: list[dict], bars, *, settled: date | None, ru
     return {"symbol": sym, "candidate": best}
 
 
+# ── the usable ones first (Fix D) ─────────────────────────────────────────
+#
+# Owner spec SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN §6 (22 Dec 2026): the owner
+# dropped most of a night's candidates for the same few reasons. These are
+# labels and an ordering. The price rule is untouched and no row is hidden.
+
+NEAR_HIGH_PCT = 5.0            # a starting value, not a tested one: review 29 Jan 2027 (settings spread_rule.near_high_pct)
+TOP_KEEP = 5
+HIGH_SESSIONS = 252
+MISS_KEEP = 3
+TOP_KEYS = ("symbol", "side", "expiry", "short_strike", "long_strike", "credit_mid", "credit_share_of_width",
+            "margin_over_breakeven", "max_loss_gbp", "short_distance_pct", "quote_time_utc")
+
+
+def chart_facts(h: np.ndarray, l: np.ndarray, c: np.ndarray) -> dict:
+    """The 52-week high and the 3-month swing points, by the desk verdict's own rule
+    (DESK_VERDICT_V1: 63 sessions, 3 bars each side, a break counted on the day)."""
+    from . import desk_verdict as D
+    spot = float(c[-1])
+    hi = float(np.max(h[-HIGH_SESSIONS:]))
+    hs, ls = [float(x) for x in h[-D.WINDOW:]], [float(x) for x in l[-D.WINDOW:]]
+    sh = D.with_break(D.swings(hs, D.DAILY_K, high=True), hs, high=True)
+    sl = D.with_break(D.swings(ls, D.DAILY_K, high=False), ls, high=False)
+    under = [p for _, p in sl if p <= spot]
+    over = [p for _, p in sh if p >= spot]
+    return {"high_52w": round(hi, 2), "below_52w_high_pct": round((1 - spot / hi) * 100, 1) if hi > 0 else None,
+            "swing_low": round(max(under), 2) if under else None,
+            "swing_high": round(min(over), 2) if over else None,
+            "daily_downtrend": bool(len(sh) >= 2 and len(sl) >= 2 and sh[-1][1] < sh[-2][1] and sl[-1][1] < sl[-2][1])}
+
+
+def top_labels(row: dict, facts: dict, desk: dict | None, *, near_high_pct: float = NEAR_HIGH_PCT) -> None:
+    """Put the four labels on a row, and `left_out_of_top`: the reasons it is not in `top`
+    (empty = it may be). Mutates the row. Pure."""
+    put = row.get("side") != "C"
+    ks = float(row["short_strike"])
+    out: list[str] = []
+    row["high_52w"], row["below_52w_high_pct"] = facts["high_52w"], facts["below_52w_high_pct"]
+    row["desk_verdict"] = ({"verdict": desk.get("verdict"), "step": desk.get("step"), "reason": desk.get("reason"), "as_of": desk.get("as_of")}
+                           if desk else {"verdict": None, "reason": "not on the desk verdict list",
+                                         "daily_downtrend_by_the_same_rule": facts["daily_downtrend"]})
+    level = facts["swing_low"] if put else facts["swing_high"]
+    word = "low" if put else "high"
+    beyond = None if level is None else (ks <= level if put else ks >= level)
+    row["swing"] = {"kind": f"nearest 3-month swing {word} {'at or below' if put else 'at or above'} the price", "price": level,
+                    "short_strike_beyond": beyond}
+    if put:
+        if facts["below_52w_high_pct"] is not None and facts["below_52w_high_pct"] < near_high_pct:
+            out.append(f"price is {facts['below_52w_high_pct']:.1f}% below its 52-week high {facts['high_52w']:g} (within {near_high_pct:g}%)")
+        downtrend = (desk.get("step") == "1 daily downtrend") if desk else facts["daily_downtrend"]
+        if downtrend:
+            out.append("daily downtrend: " + (str(desk.get("reason"))[:120] if desk else "lower swing highs and lower swing lows over 3 months"))
+    nxt = row.get("next_earnings")
+    if nxt and str(nxt)[:10] <= str(row["expiry"])[:10]:
+        out.append(f"earnings {str(nxt)[:10]} fall before the {row['expiry']} expiry")
+    if level is None:
+        out.append(f"no swing {word} {'below' if put else 'above'} the price in the last 3 months to set the strike against")
+    elif not beyond:
+        out.append(f"short strike {ks:g} is {'above' if put else 'below'} the nearest swing {word} {level:g}")
+    row["left_out_of_top"] = out
+
+
+def build_top(cands: list[dict], not_shown: list[dict] | None = None) -> dict:
+    """`top`: the first rows, in the list's own order, that carry no reason against them (at
+    most 5). When there is none: "nothing passes today" and the nearest misses of the price rule."""
+    top = [{k: c.get(k) for k in TOP_KEYS if k in c} for c in cands if c.get("left_out_of_top") == []][:TOP_KEEP]
+    out: dict = {"top": top, "top_rule": (
+        "Labels and an ordering, not the price rule. A put is left out of top when the price is within the near-high "
+        "limit of its 52-week high, the name is in a daily downtrend (desk verdict), earnings fall before expiry, or the "
+        "short strike is above the nearest swing low. A call is left out for earnings before expiry or a short strike "
+        "below the nearest swing high. Every row left out stays in the list with `left_out_of_top`.")}
+    if not top:
+        misses = sorted((r for r in not_shown or [] if isinstance(r, dict) and r.get("nearest")),
+                        key=lambda r: -float(r["nearest"].get("margin_over_breakeven") or 0))
+        out["top_note"] = "nothing passes today" + (f": {len(cands)} spread{'s' if len(cands) != 1 else ''} pass{'es' if len(cands) == 1 else ''} "
+                                                     f"the price rule and each is left out of top, with its reason on the row" if cands else "")
+        out["nearest_misses"] = [{"symbol": r["symbol"], **{k: r["nearest"].get(k) for k in ("expiry", "short_strike", "long_strike",
+                                                                                               "credit_share_of_width", "required_share_of_width")},
+                                  "credit_needed": round(float(r["nearest"]["required_share_of_width"])
+                                                         * abs(float(r["nearest"]["short_strike"]) - float(r["nearest"]["long_strike"])), 2)}
+                                 for r in misses[:MISS_KEEP]]
+    return out
+
+
 # ── did the owner's own names get an answer? ──────────────────────────────
 #
 # Owner spec SPREAD_CANDIDATES_COVERAGE_AND_LIVE_RUN (22 Dec 2026): on 22 Dec
@@ -556,6 +640,19 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
     except Exception:  # noqa: BLE001 — unreadable kv: the defaults, and the artifact says so
         rule_kv = {}
     rule, rule_src = SC.rule_from_kv(rule_kv)
+    try:
+        near_high_pct = float((rule_kv or {}).get("near_high_pct", NEAR_HIGH_PCT))
+    except (TypeError, ValueError, AttributeError):
+        near_high_pct = NEAR_HIGH_PCT
+    desk_rows: dict[str, dict] = {}
+    try:
+        import requests as _rq
+        _r = _rq.get(f"{base.rstrip('/')}/api/today-setups/desk_verdicts/latest",
+                     headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30)
+        desk_rows = {str(x.get("symbol")).upper(): x for x in ((_r.json().get("artifact") or {}).get("rows") or [])} if _r.status_code == 200 else {}
+        desk_note = None if desk_rows else "desk verdicts not published: the daily downtrend is worked out here by the same rule"
+    except Exception as exc:  # noqa: BLE001 — the labels fall back to the same rule on the bars
+        desk_note = f"desk verdicts not read ({str(exc)[:80]}): the daily downtrend is worked out here by the same rule"
     s = I.settings(base, token)
     try:
         fx, fx_src = I._fx_gbp_per_usd(base, token, s)
@@ -638,6 +735,13 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                                            next_earnings=nxt, earnings_basis=basis,
                                            bars_as_of=cand["bars_as_of"], capture_date=cand["quote_session"],
                                            short_calls=sym in short_calls)
+        try:
+            facts = chart_facts(bars["high"].to_numpy(float), bars["low"].to_numpy(float), c)
+            for row in [cand, *cand["choices"]]:
+                top_labels(row, facts, desk_rows.get(sym), near_high_pct=near_high_pct)
+        except Exception as exc:  # noqa: BLE001 — a row without labels is not in top, and says why
+            for row in [cand, *cand["choices"]]:
+                row["left_out_of_top"] = [f"labels not built: {str(exc)[:100]}"]
 
     def one(sym: str) -> list[dict]:
         """[put-side result, call-side result] for one name."""
@@ -713,8 +817,12 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                          "call_candidates": sum(1 for c in cands if c["side"] == "C"),
                          "not_shown": kinds, "not_shown_calls": kinds_calls, "owner_names": owner_names,
                          "universe_note": uni_note, "held_note": held_note, "short_calls_note": short_calls_note},
+            **build_top(cands, not_shown), "near_high_pct": near_high_pct, "desk_verdicts_note": desk_note,
             "candidates": cands, "not_shown": not_shown, "not_shown_calls": not_shown_calls, "placed_orders": 0,
             "how_to_read": [
+                "`top` (at most 5) is the list's own order with the rows the owner would drop left out: see `top_rule`. "
+                "Each row carries below_52w_high_pct, desk_verdict, swing and next_earnings, and `left_out_of_top` with the "
+                "reasons. The near-high limit is a starting value, not a tested one.",
                 "PASS means the owner's price rule only: credit ≥ 1.5× the average historical loss at this distance, "
                 "in the full record and each half; ≥ 10% of width and ≥ $1; max loss ≤ £3,000.",
                 "The pair shown per name is the one with the highest credit ÷ break-even, not the largest credit. "

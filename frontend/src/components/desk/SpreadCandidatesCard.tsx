@@ -56,6 +56,9 @@ type Art = {
       not_priced?: Array<{ symbol: string; kind: string; reason: string }> } };
   not_shown_calls?: Array<{ symbol: string; kind: string; not_shown: string }>;
   market?: Trend | null;
+  top?: Array<{ symbol: string; side?: "P" | "C"; expiry: string; short_strike: number; long_strike: number; credit_mid: number }>;
+  top_note?: string;
+  nearest_misses?: Array<{ symbol: string; expiry: string; short_strike: number; long_strike: number; credit_needed: number }>;
   candidates: Cand[]; not_shown: Array<{ symbol: string; kind: string; not_shown: string }>;
   placed_orders: number;
 };
@@ -490,6 +493,21 @@ export function SpreadCandidatesCard() {
       ) : a.coverage.owner_names.note ? (
         <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>Your names: {a.coverage.owner_names.note}.</div>
       ) : null)}
+      {a.top && (
+        <div style={{ fontSize: 12.5, marginTop: 6, lineHeight: 1.55 }}
+          title="The list's own order, leaving out a put near its 52-week high, in a daily downtrend, with earnings before expiry or with its short strike above the nearest swing low (calls: earnings, or a strike below the nearest swing high). Labels, not the price rule. Rows left out stay in the list below.">
+          <strong>Top {a.top.length > 0 ? a.top.length : ""}:</strong>{" "}
+          {a.top.length > 0
+            ? a.top.map((t, i) => (
+              <span key={`${t.symbol}${t.side}`}>{i ? " · " : ""}{t.symbol} {t.short_strike}/{t.long_strike}{t.side === "C" ? "C" : "P"} {day(t.expiry)} for {t.credit_mid.toFixed(2)}</span>
+            ))
+            : <span style={{ color: WARN }}>{a.top_note ?? "nothing passes today"}.
+              {(a.nearest_misses?.length ?? 0) > 0 && <> Nearest: {a.nearest_misses!.map((m, i) => (
+                <span key={m.symbol}>{i ? "; " : ""}{m.symbol} {m.short_strike}/{m.long_strike} {day(m.expiry)} needs {m.credit_needed.toFixed(2)}</span>
+              ))}.</>}
+            </span>}
+        </div>
+      )}
       <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 4, lineHeight: 1.55 }}>
         One spread per name — the one with the highest credit ÷ break-even, not the largest credit — whose credit is at least {a.rule.expectancy_multiple}× what that distance has cost
         on that stock (full history and each half), at least {pct(a.rule.min_credit_share)} of width and ${a.rule.min_credit_usd.toFixed(2)},
