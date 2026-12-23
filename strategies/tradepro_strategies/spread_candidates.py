@@ -530,13 +530,24 @@ def _quotes(base: str, token: str, sym: str) -> list[dict]:
     return (r.json() or {}).get("quotes") or []
 
 
-def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 8) -> dict[str, Any]:
+def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 8,
+         names: list[str] | None = None, quotes_of=None, bars_of=None, settled_as: date | None = None,
+         row_guard=None) -> dict[str, Any]:
+    """The list. With no extra arguments: every name, from the stored closing quotes.
+
+    The live run (spread_candidates_live) passes its own pieces and reuses everything else:
+    `names` (exactly these, in this order), `quotes_of(sym)` (store-shaped rows read live; it may
+    raise an exception carrying `.kind` to name why a name has no row), `bars_of(sym)` (daily bars
+    with the live price as an added bar), `settled_as` (the session those quotes belong to) and
+    `row_guard(sym, side, row)` (a reason to drop a passing row, or None)."""
     from . import income_spreads as I
     from .daily_bars import load_bars
     syms, uni_note = universe()
-    if only:
+    if names is not None:
+        syms, uni_note = list(names), f"{len(names)} names chosen by the caller"
+    elif only:
         syms = [s for s in syms if s in only] + sorted(only - set(syms))
-    settled = I.last_settled_session()
+    settled = settled_as or I.last_settled_session()
     try:
         raw = I._kv_get(base, token, "spread_rule") or {}
         raw = raw.get("value", raw) if isinstance(raw, dict) else raw
@@ -631,17 +642,22 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
     def one(sym: str) -> list[dict]:
         """[put-side result, call-side result] for one name."""
         try:
-            q = _quotes(base, token, sym)
+            q = quotes_of(sym) if quotes_of else _quotes(base, token, sym)
         except Exception as exc:  # noqa: BLE001 — one name's failure is named, never hidden
-            return [{"symbol": sym, "side": r, "kind": "error", "not_shown": f"error: {str(exc)[:160]}"} for r in "PC"]
+            kind = getattr(exc, "kind", "error")
+            why = str(exc)[:200] if kind != "error" else f"error: {str(exc)[:160]}"
+            return [{"symbol": sym, "side": r, "kind": kind, "not_shown": why} for r in "PC"]
         outs, bars = [], None
         for right in "PC":
             try:
                 cap, chains = latest_put_chains(q, right)
                 if bars is None and cap and chains and not (settled and cap < settled.isoformat()):
-                    bars = load_bars(sym, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
+                    bars = bars_of(sym) if bars_of else load_bars(sym, "1d", lookback_days=365 * 12, fetched_by=STRATEGY)
                 out = judge_symbol(sym, q, bars, settled=settled, rule=rule, fx=fx, held=sym in held,
                                    right=right, short_calls=sym in short_calls)
+                dropped = row_guard(sym, right, out["candidate"]) if row_guard and out.get("candidate") else None
+                if dropped:
+                    out = {"symbol": sym, "kind": dropped.split(":")[0], "not_shown": dropped}
                 if out.get("candidate"):
                     dress(sym, out["candidate"], bars["close"].to_numpy(float), bars)
             except Exception as exc:  # noqa: BLE001
@@ -670,7 +686,7 @@ def scan(base: str, token: str, *, only: set[str] | None = None, workers: int = 
                        else {"names": 0, "note": f"settings {OWNER_NAMES_KEY} is empty or absent: the owner's names are not checked"})
     except Exception as exc:  # noqa: BLE001 — named; the list itself is still published
         owner_names = {"names": 0, "note": f"owner names not read: {str(exc)[:100]}"}
-    if only:
+    if only and names is None:
         owner_names = {"names": 0, "note": "a run for named symbols: the owner's full list is checked by the nightly list"}
     caps = sorted({c["capture_date"] for c in cands})
     return {"strategy": STRATEGY, "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
