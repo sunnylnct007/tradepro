@@ -129,6 +129,15 @@ def test_a_pair_that_passes_the_price_rule_and_the_similar_movers_is_ready_only_
     side, asked = movers.asked[0]
     px = row["price_now"]
     assert side == "P" and abs(asked["distance"] - (px - 90) / px) < 1e-3 and abs(asked["width"] - 5 / px) < 1e-3
+    five = row["min_credit_by_price"]                                    # Part C: checks 3 and 4 at five share prices
+    assert [round(p / px, 2) for p, _ in five] == [0.98, 0.99, 1.0, 1.01, 1.02]
+    assert all(need is None for _, need in five)                         # this fixture's 90 strike is above the price: no answer, not a guess
+    m2 = FakeMovers(avg_loss=0.10)
+    below = _judge(monkeypatch, passing=[_pair(short_strike=60.0, long_strike=55.0)], movers=m2)
+    needs = [need for _, need in below["min_credit_by_price"]]
+    assert all(n is not None and n >= 0.75 for n in needs) and needs == sorted(needs, reverse=True)   # a put needs less as the share rises
+    assert len(m2.asked) == 6 and needs[2] >= below["min_credit_similar_movers"]
+    assert {k: v for k, v in below.items() if k != "min_credit_by_price"}["result"] == T.CHECK
     live = _judge(monkeypatch, passing=[_pair()], live=True, quote_time="2026-12-04T15:00:00+00:00")
     assert live["result"] == T.READY and live["quote_time"]
     assert _judge(monkeypatch, passing=[_pair(quote_source="Yahoo")], live=True)["result"] == T.CHECK

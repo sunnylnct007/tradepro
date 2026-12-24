@@ -46,6 +46,11 @@ CLOSE_CREDIT = 0.80                    # CLOSE: credit at least this share of wh
 PAIRS_TRIED = 25                       # passing pairs put through check 4, best-ranked first
 SCREEN_OLD_DAYS = 7
 RECORD_KEEP = 3000
+SHORTLIST_MAX = 15
+SHORTLIST_REASON = 40
+SHORTLIST_PRICE_STEPS = (-0.02, -0.01, 0.0, 0.01, 0.02)   # the reference price, and 1% and 2% either side
+SHORTLIST_KEYS = ("symbol", "side", "expiry", "short_strike", "long_strike", "result", "reason", "credit_now", "min_credit",
+                  "quote_time", "quote_source", "earnings_date", "max_loss_gbp", "take_profit")
 READY, CLOSE, CHECK, NO = "READY", "CLOSE", "CHECK", "NO"
 ORDER = {READY: 0, CLOSE: 1, CHECK: 2, NO: 3}
 STORED_PASS = "passes on last night's prices"
@@ -275,6 +280,32 @@ def judge(sym: str, side: str, *, bars, settled: date | None, quotes: list[dict]
         need = round(MOVERS_MULTIPLE * sm["avg_loss"] * width, 2) if sm.get("enough") else None
         return sm, need
 
+    def credit_needed_at(short: float, long: float, expiry: str) -> list[list[float | None]]:
+        """The credit checks 3 and 4 need (the higher of the two) on this pair if the share stood
+        at the reference price and 1% and 2% either side of it: [[price, credit], ...]. Same two
+        checks, with only the distance from the price changed. None where a check has no answer."""
+        width = abs(short - long)
+        sess = SC.sessions_between(as_of_d, date.fromisoformat(expiry))
+        sign = 1.0 if side == "P" else -1.0
+        mid_i = len(c) // 2
+        out = []
+        for step in SHORTLIST_PRICE_STEPS:
+            px = spot * (1 + step)
+            sd, ld = sign * (px - short) / px, sign * (px - long) / px
+            need = None
+            if sd > 0:
+                bes = []
+                for a, b in ((0, len(c)), (0, mid_i), (mid_i, len(c))):
+                    o = SC.history_odds(c[a:b], h[a:b], l[a:b], right=side, short_dist=sd, long_dist=ld, sessions=sess)
+                    if o.get("n"):
+                        bes.append(float(o["avg_loss_share_of_width"]))
+                sm = (movers.loss(side, hv_now=hv_now, distance=sd, width=width / px, sessions=sess) if movers is not None else {})
+                if bes and sm.get("enough"):
+                    need = max(min_credit(float(rule["expectancy_multiple"]) * max(bes), width, rule),
+                               round(MOVERS_MULTIPLE * sm["avg_loss"] * width, 2))
+            out.append([round(px, 2), need])
+        return out
+
     def fill(p: dict, sm: dict, need3: float, need4: float | None) -> None:
         width = abs(p["short_strike"] - p["long_strike"])
         credit = p["credit_mid"]
@@ -283,6 +314,10 @@ def judge(sym: str, side: str, *, bars, settled: date | None, quotes: list[dict]
                    max_loss_gbp=p.get("max_loss_gbp", round((width - credit) * 100 * fx, 0)),
                    take_profit=round(credit / 2, 2), quote_source=p.get("quote_source"), similar_movers=sm,
                    credit_over_similar_loss=(round(credit / (sm["avg_loss"] * width), 2) if sm.get("avg_loss") else None))
+        try:                                            # for the shortlist: it never passes, rejects or ranks this row
+            row["min_credit_by_price"] = credit_needed_at(p["short_strike"], p["long_strike"], p["expiry"])
+        except Exception:  # noqa: BLE001
+            row["min_credit_by_price"] = None
         dist_pct = abs(spot - p["short_strike"]) / spot * 100
         if isinstance(row["info"], dict):
             row["info"]["strike_distance_in_normal_moves"] = normal_moves(c, dist_pct, sm.get("sessions") or SC.sessions_between(as_of_d, date.fromisoformat(p["expiry"])))
@@ -356,6 +391,40 @@ def sort_rows(rows: list[dict]) -> list[dict]:
     """READY first, then by credit ÷ the similar-mover average loss. Nothing in `info` is read."""
     return sorted(rows, key=lambda r: (ORDER[r["result"]], 0 if STORED_PASS in r["reason"] else 1,
                                        -(r.get("credit_over_similar_loss") or 0), r["symbol"], r["side"]))
+
+
+def shortlist(rows: list[dict], contracts: dict[str, list[dict]], limit: int = SHORTLIST_MAX) -> list[dict]:
+    """LIVE_QUOTES_FAST_READ_V1 Part C: the pairs an assistant can price on its own. At most
+    `limit` pairs, the most credit over the minimum credit first, each with its two option
+    contract IDs and the underlying's from the stored contracts (`contracts`: symbol → the rows
+    of GET /api/options/contracts/{symbol}). A pair with an earnings date on or before its
+    expiry is never included. It reads the published list and judges nothing."""
+    have = []
+    for r in rows:
+        if not (r.get("short_strike") and r.get("long_strike") and r.get("expiry") and r.get("credit_now") and r.get("min_credit")):
+            continue
+        e = r.get("earnings_date")
+        if (e and str(e)[:10] <= str(r["expiry"])[:10]) or r.get("failed_check") == 2:
+            continue
+        have.append((float(r["credit_now"]) / float(r["min_credit"]), r))
+    have.sort(key=lambda t: -t[0])
+    out = []
+    for ratio, r in have[:limit]:
+        ids = {(str(x.get("expiry"))[:10], float(x.get("strike")), str(x.get("right"))): x for x in contracts.get(r["symbol"]) or []}
+        sh, lg = (ids.get((str(r["expiry"])[:10], float(r[k]), r["side"])) for k in ("short_strike", "long_strike"))
+        any_row = next(iter(contracts.get(r["symbol"]) or []), None)
+        row = {k: r.get(k) for k in SHORTLIST_KEYS}
+        row["reason"] = str(row.get("reason") or "")[:SHORTLIST_REASON]      # the full reason is on the main list
+        row.update(credit_over_min_credit=round(ratio, 2),
+                   short_conid=sh.get("conid") if sh else None, long_conid=lg.get("conid") if lg else None,
+                   underlying_conid=(sh or lg or any_row or {}).get("underlying_conid"),
+                   ids_confirmed_utc=min(str(x.get("resolved_at_utc"))[:16] for x in (sh, lg)) if sh and lg else None,
+                   min_credit_by_price=r.get("min_credit_by_price"))
+        if not (sh and lg):
+            row["ids_note"] = "contract ID not stored for " + " and ".join(
+                n for n, x in (("the short leg", sh), ("the long leg", lg)) if not x)
+        out.append(row)
+    return out
 
 
 def priority_names(art: dict | None) -> list[str]:
