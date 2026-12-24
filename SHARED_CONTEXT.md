@@ -3617,3 +3617,10 @@ are judged: the trade list checks stay frozen until 29 Jan 2027.
 - Daily evaluation "exited 1" (22 Dec, and earlier): the record built and published; the mail step failed
   because `resolve_smtp_creds` read Secrets Manager only on Lambda. It now reads it on Fargate too
   (`in_the_cloud`). The Fargate task already has `TRADEPRO_EMAIL_SECRET` and the permission.
+
+## 23 Dec 2026 (late) — fresh chain reads timed out in the first nightly capture; retry added
+
+- The first capture with `fresh=true` (22:15 UTC) hit the load balancer's 60 seconds on 10 of its first 76 names (SNDK, WDC, DIA, EEM, GDX, GLD, HYG, KRE, TLT, XLE); each side that timed out was filled from Yahoo. The night before had 1 timeout in 128.
+- Fix: `chains_g3._get_chain` reads again once, without `fresh`, when a fresh read times out. The API stores each contract as it resolves it, so the second read asks IBKR only for the rest.
+- The capture is also slower with fresh reads: 76 names in 78 minutes against 33 minutes the night before.
+- `harvest_daily` on 23 Dec: "all steps ok" — the daily-evaluation mail step no longer exits 1.

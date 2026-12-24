@@ -66,6 +66,31 @@ def _month_to_date(month: str) -> str | None:
 _MIN_MONTHLY_LEGS = 6
 
 
+
+def _get_chain(http, url, params, headers, timeout, symbol=""):
+    """One chain read. A read that asks IBKR for every contract afresh can
+    run past the load balancer's 60 seconds (10 of the first 76 names on
+    23 Dec 2026, each then filled from Yahoo). The API stores each contract
+    as it resolves it, so a second read without `fresh` picks those up and
+    asks IBKR only for the rest. One retry, only for a timeout, only when
+    the first read was a fresh one."""
+    def _timed_out(resp=None, exc=None):
+        if exc is not None:
+            return isinstance(exc, http.Timeout)
+        return resp is not None and resp.status_code == 504
+    fresh = "fresh" in params
+    try:
+        resp = http.get(url, params=params, headers=headers, timeout=timeout)
+    except http.RequestException as e:
+        if not (fresh and _timed_out(exc=e)):
+            raise
+        resp = None
+    if fresh and (resp is None or _timed_out(resp=resp)):
+        log.warning("%s: fresh chain read timed out; reading again with the stored contract IDs", symbol)
+        again = {k: v for k, v in params.items() if k != "fresh"}
+        return http.get(url, params=again, headers=headers, timeout=timeout)
+    return resp
+
 def _fetch_chain_g3_once(
     symbol: str,
     *,
@@ -209,12 +234,9 @@ def _fetch_chain_g3_once(
             # calls and guarantees every leg describes ONE contract inside the
             # intended DTE band.
             _params["targetDte"] = target_dte
-        chain_resp = requests.get(
-            f"{base}/api/ibkr/chain/{symbol}",
-            params=_params,
-            headers={"Authorization": f"Bearer {token}"} if token else {},
-            timeout=timeout,
-        )
+        chain_resp = _get_chain(requests, f"{base}/api/ibkr/chain/{symbol}", _params,
+                                {"Authorization": f"Bearer {token}"} if token else {},
+                                timeout, symbol)
         chain_resp.raise_for_status()
         data = chain_resp.json()
     except (requests.RequestException, ValueError) as e:
