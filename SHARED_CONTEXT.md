@@ -3624,3 +3624,10 @@ are judged: the trade list checks stay frozen until 29 Jan 2027.
 - Fix: `chains_g3._get_chain` reads again once, without `fresh`, when a fresh read times out. The API stores each contract as it resolves it, so the second read asks IBKR only for the rest.
 - The capture is also slower with fresh reads: 76 names in 78 minutes against 33 minutes the night before.
 - `harvest_daily` on 23 Dec: "all steps ok" — the daily-evaluation mail step no longer exits 1.
+
+## 24 Dec 2026 — LIVE_QUOTES_FAST_READ_V1 Part C: `trade_list(shortlist=true)`
+
+- Part A check after one night: 140 symbols, 26,552 contracts in `option_contract`; 58 of 58 owner names on both sides. One owner name has no January put IDs (IBKR "No Contracts retrieved").
+- New: every trade-list row with a pair carries `min_credit_by_price` (checks 3 and 4 at the reference price and 1% and 2% either side). Information only.
+- New: MCP `trade_list(shortlist=true)` returns at most 15 pairs with short, long and underlying contract IDs, under 10 KB, from the last published list; it answers when the live run has failed.
+- Parts B, E and D are not started. Part D waits on the owner's choice of a smaller harvest list.

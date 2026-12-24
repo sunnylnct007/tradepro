@@ -594,7 +594,7 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
 
     @mcp.tool()
     @instrumented("trade_list")
-    def trade_list(symbols: str = "", all_rows: bool = False) -> str:
+    def trade_list(symbols: str = "", all_rows: bool = False, shortlist: bool = False) -> str:
         """THE one list for credit spreads: every name on the owner's lists (then the scan's
         other names and the stored IBKR screen names), a put row and a call row each, with ONE
         result (READY / CLOSE / CHECK / NO) and ONE reason. Four ordered checks: data, earnings
@@ -603,8 +603,11 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         read in the current session; CLOSE gives the credit needed. Chart readings, the desk
         verdict and news sit under `info` and never change a result or the order. Read this
         first, before spread_candidates, desk_verdicts or levels_board. Checks frozen until
-        the 29 Jan 2027 review. Screening rules, not a proven edge. Places nothing."""
-        return _json(t.trade_list(symbols or None, all_rows))
+        the 29 Jan 2027 review. Screening rules, not a proven edge. Places nothing. shortlist=true: at most 15 pairs, best credit over minimum credit first, each with the
+        short, long and underlying contract IDs and the minimum credit at five share prices,
+        for pricing elsewhere when TradePro's prices are dark; it answers even when the live
+        run has failed. """
+        return _json(t.trade_list(symbols or None, all_rows, shortlist))
 
     @mcp.tool()
     @instrumented("spread_candidates")

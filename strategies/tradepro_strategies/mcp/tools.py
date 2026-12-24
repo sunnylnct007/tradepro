@@ -595,6 +595,44 @@ def _trade_list_reply(art: dict, now, session_open: bool, symbols: set[str] | No
             "rows": rows, "placed_orders": 0}
 
 
+def _trade_list_shortlist(art: dict, now, session_open: bool, symbols: set[str] | None = None, get=None) -> dict:
+    """The shortlist reply: the published list's best pairs with their stored contract IDs.
+    The pairs are chosen before any contract read, so a contract read that fails costs the
+    IDs of that name only and never the list."""
+    from datetime import datetime, timedelta
+    from .. import trade_list as _t
+    get = get or _get
+    age = now - datetime.fromisoformat(str(art["as_of_utc"]).replace("Z", "+00:00"))
+    fresh = art.get("mode") == "live" and session_open and age <= timedelta(hours=3)
+    rows = [r for r in art.get("rows") or [] if not symbols or r.get("symbol") in symbols]
+    picked = _t.shortlist(rows, {})
+    contracts, faults = {}, []
+    for sym in sorted({r["symbol"] for r in picked}):
+        try:
+            out = get(f"/api/options/contracts/{sym}", {"minDte": 14, "maxDte": 60})
+            contracts[sym] = (out or {}).get("contracts") or [] if isinstance(out, dict) else []
+        except Exception as exc:  # noqa: BLE001
+            faults.append(f"{sym}: {str(exc)[:60]}")
+    pairs = _t.shortlist(rows, contracts)
+    for r in pairs:
+        if r.get("result") == _t.READY and not fresh:
+            r.update(result=_t.CHECK, reason=f"was READY at {str(art['as_of_utc'])[11:16]} UTC on {str(art['as_of_utc'])[:10]}: needs a quote from the session")
+    import json as _json_size
+    if len(_json_size.dumps(pairs, default=str)) > 8_800:     # the reply stays under 10 KB: reasons go first, never a pair
+        for r in pairs:
+            r["reason"] = None
+    return {"version": art.get("version"), "mode": art.get("mode"), "session": art.get("session"),
+            "as_of_utc": art.get("as_of_utc"),
+            "freshness_note": (f"LIVE: built {str(art['as_of_utc'])[11:16]} UTC from quotes read in this session" if fresh
+                               else f"NOT LIVE (built {str(art['as_of_utc'])[:16]} UTC, {art.get('mode')}): credits are as last read; price the IDs before relying on any"),
+            "shortlist_note": ("most credit over minimum credit first; min_credit_by_price = [share price, credit needed] at the "
+                               "reference price and 1% and 2% either side (null = no answer there); reasons are cut short, "
+                               "the full ones are on the main list; IDs are from the nightly store, not prices"),
+            "pairs_with_both_ids": sum(1 for r in pairs if r.get("short_conid") and r.get("long_conid")),
+            "contract_read_faults": (f"{len(faults)} name(s) not read, e.g. {faults[0]}" if faults else None),
+            "pairs": pairs, "placed_orders": 0}
+
+
 def option_contracts(symbol: str | None = None) -> dict:
     """Stored IBKR option contract IDs (LIVE_QUOTES_FAST_READ_V1 Part A). The chain reads
     keep every contract IBKR resolves in `option_contract`, so a live read does not look
@@ -633,7 +671,7 @@ def option_contracts(symbol: str | None = None) -> dict:
         return _err("option_contracts", str(e)[:200])
 
 
-def trade_list(symbols: str | None = None, all_rows: bool = False) -> dict:
+def trade_list(symbols: str | None = None, all_rows: bool = False, shortlist: bool = False) -> dict:
     """The one trade list for credit spreads (TRADE_LIST_V2, frozen until the 29 Jan
     2027 review): every name on the owner's two lists, then the rest of the spread
     scan's names, then the stored IBKR screen names, each with a put row and a call
@@ -657,7 +695,17 @@ def trade_list(symbols: str | None = None, all_rows: bool = False) -> dict:
     then credit over the similar-mover loss. Built after the nightly scan and after
     each live spread run (10:00 and 13:00 New York). `sources` names any source that
     was down. `record` counts the rows stored for grading at expiry. Screening
-    rules, not a proven edge. `symbols` = only those names. Places nothing."""
+    rules, not a proven edge. `symbols` = only those names. `shortlist=true`
+    (LIVE_QUOTES_FAST_READ_V1 Part C) returns instead at most 15 pairs an
+    assistant can price on its own when TradePro's prices are dark: the most
+    credit over the minimum credit first, each with short_conid, long_conid and
+    underlying_conid from the stored contract IDs, the result and reason as last
+    built, the last credit with its quote time and source, earnings date, max
+    loss, take-profit, and `min_credit_by_price`: the credit checks 3 and 4 need
+    (the higher of the two) at the reference price and 1% and 2% either side,
+    as [price, credit] pairs. It reads the last published list, so it answers
+    when the live run has failed; `freshness_note` says how old that list is.
+    No pair with earnings on or before expiry is included. Places nothing."""
     from datetime import datetime, timezone
     from .. import trade_list as _t
     try:
@@ -675,6 +723,9 @@ def trade_list(symbols: str | None = None, all_rows: bool = False) -> dict:
             from ..spread_candidates import us_session_open
             is_open = us_session_open(now)
         want = {x.strip().upper() for x in (symbols or "").split(",") if x.strip()} or None
+        if shortlist:
+            return {"_source": f"live://today-setups/{_t.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
+                    **_trade_list_shortlist(art, now, is_open, want)}
         return {"_source": f"live://today-setups/{_t.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
                 **_trade_list_reply(art, now, is_open, want, all_rows)}
     except Exception as e:  # noqa: BLE001

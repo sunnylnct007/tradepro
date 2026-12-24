@@ -232,3 +232,28 @@ Recorded from the run log and the published board:
   waits, which is why the board still showed 15:15 UTC at 18:33. Part E's "publish something within 20
   minutes" closes that.
 - Not found: why the paper feed was dark at 18:00 UTC. It was also dark before the 15:00 UTC run.
+
+## 24 Dec 2026: Part A table checked after one night; Part C built
+
+**Part A, the morning after.** `option_contract` held 140 symbols and 26,552 contracts; all 58 owner names
+held IDs on both sides at some expiry 14 to 60 days out. Two faults:
+
+- The first capture with fresh reads timed out at the gateway (60 seconds) on 10 of its first 76 names, and
+  those sides were filled from Yahoo. A timed-out fresh read is now read again with the stored IDs (#718).
+- One owner name holds no January put IDs: IBKR answered "No Contracts retrieved" for them. "Both sides
+  held" counts any expiry 14 to 60 days out, so it did not show this. The shortlist says so on the row.
+
+**Part C.** `trade_list(shortlist=true)`:
+
+- Each row with a pair now carries `min_credit_by_price`: the credit checks 3 and 4 need, the higher of the
+  two, at the reference price and 1% and 2% either side. Same two checks, only the distance from the price
+  changes. Where a check has no answer (the strike is through the price, or too little history) the value is
+  null. It never passes, rejects or ranks a row; a test holds the result unchanged.
+- The shortlist takes the last published list, drops any pair with earnings on or before expiry, ranks by
+  credit over minimum credit and keeps 15. It then reads the stored contract IDs for those names. A contract
+  read that fails costs that name's IDs and never the list.
+- Under 10 KB: reasons are cut to 40 characters (the full ones are on the main list) and dropped altogether
+  before the reply would pass the limit. Measured on the 24 Dec nightly list: 15 pairs, 14 with both IDs,
+  9.5 KB, 0.9 seconds.
+- Not built: the shortlist does not re-rank on a new share price; the assistant reads the five prices.
+  Until the next list is built, rows built before this change carry no five-price table.
