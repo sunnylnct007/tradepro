@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-24 (18:30 UTC) — WHY THE AWS 5-MINUTE HARVEST REACHED 50 OF 247 NAMES
+- Fargate log, 17:50 UTC run: one held London fund answered "Chart data unavailable" and its retries ran 17:51:45–17:57:17, 5 min 30 s of the 7-minute run. Held names are read first, so every run paid it. The other names took 1.75 s each (1 s is the pause), which is 432 s for 247: over the 420 s limit even with no failure.
+- NOT the cause: the Mac copy (unloaded 17:49–17:59 UTC on the owner's word, AWS still got 48) or the shared request limit (212 IBKR requests in that run, 34 waited). The Mac copy is loaded again.
+- `fix/aws-harvest-5m`: in the session lane a name is asked once with one 5 s wait, pause 0.25 s. The repair run after the close is unchanged.
+- IBKR "too many requests": 36 at 16:55 → 450 at 17:49 UTC, flat while the Mac copy was off. Not explained.
+- To check Monday 28 Dec: AWS runs finish all names. Only then may the Mac copy be unloaded for good.
 ### 2026-12-24 (17:10 UTC) — PAPER FEED DARK IN SESSION AGAIN; LIVE SCAN NOW RETRIES HARDER
 - Feed dark 15:00–15:31 and at 16:00 UTC, fine at 14:00–14:45, 15:45, 16:30, 16:45. Status said authenticated, `established:false`, 0 of 80 lines, one 401 "No valid lb criteria" at 16:07. Same fault as 14 and 23 Dec.
 - Ruled out for the 15:00 spell: the Mac news Gateway (it held the login at 13:31 and 16:15 UTC only). Not proven: the owner's live login sharing the data subscriptions; IBKR blocking us after "too many requests" (36 by 16:55, about 28,000 requests sent, most by the AWS 5-minute harvest).
