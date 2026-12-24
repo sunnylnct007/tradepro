@@ -355,6 +355,13 @@ the bucket is not yet a faithful mirror of canonical.
   memory); no new stores, no local durable files.
 
 ## Update log
+
+### 2026-12-24 — FAST LIVE RUN: FIRST SESSION NUMBERS, TEST 1 NOT MET (LIVE_QUOTES_FAST_READ_V1 Part B)
+- Dry run 14:33–14:45 UTC (Mac, not published): 80 of 80 names priced by stored ID, 0 lookups, 536 contracts in 22 requests, **678 s against the 300 s target** (share prices + ID and bar loads 131, option prices 229, judging 336).
+- Fixed on `fix/fast-read-owner-names-never-cut`: the 80-name limit cut 14 owner names.
+- Scheduled 15:00 UTC run published "no live prices" at 15:31: the paper feed served no SPY price 15:00–15:31, back 15:36. Cause not known. No scheduled fast run is measured yet; 24 Dec was a half-day with one run.
+- AWS 5-minute harvest finished 0–13 of 247 symbols a run from 14:42 UTC; IBKR "too many requests" count 21 by 15:36. **The Mac 5-minute harvest stays loaded.**
+- Run time not changed: the spec says report first. Part E not started. Detail in `strategies/LIVE_QUOTES_FAST_READ_V1.md`.
 - 2026-08-23 evening (DATA): **cache.py retirement — the stated blocker was WRONG,
   and the real one is worse.**
   - "UK symbols cannot seed until Yahoo's throttle on this Mac clears" (22 Aug
