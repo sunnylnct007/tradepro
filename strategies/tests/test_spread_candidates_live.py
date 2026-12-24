@@ -124,9 +124,13 @@ def test_a_prior_close_price_is_not_a_live_read():
 
 def test_ibkr_dark_publishes_no_live_prices_and_nothing_from_last_night():
     naps = []
-    art = _run(read=_read(default=_reply(source="prior_close")), sleep=naps.append)
+    resets = []
+    art = _run(read=_read(default=_reply(source="prior_close")), sleep=naps.append,
+               reset_session=lambda: resets.append(len(naps)) or "done")
     assert art["status"] == "no live prices" and art["candidates"] == [] and art["not_shown"] == []
     assert naps == [L.DARK_WAIT_S] * (L.DARK_TRIES - 1) and art["tried"] == L.DARK_TRIES
+    assert L.DARK_WAIT_S * (L.DARK_TRIES - 1) == 30 * 60                      # the same half hour, asked every 2 minutes
+    assert resets == [L.RESET_AFTER_TRY - 1] and art["session_reset"] == "done"   # once, after the second dark try
     assert "OLD" not in str(art) and "no live prices at 15:00 UTC" in art["headline"]
 
 

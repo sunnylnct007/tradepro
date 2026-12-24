@@ -356,6 +356,13 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-24 (17:10 UTC) — PAPER FEED DARK IN SESSION AGAIN; LIVE SCAN NOW RETRIES HARDER
+- Feed dark 15:00–15:31 and at 16:00 UTC, fine at 14:00–14:45, 15:45, 16:30, 16:45. Status said authenticated, `established:false`, 0 of 80 lines, one 401 "No valid lb criteria" at 16:07. Same fault as 14 and 23 Dec.
+- Ruled out for the 15:00 spell: the Mac news Gateway (it held the login at 13:31 and 16:15 UTC only). Not proven: the owner's live login sharing the data subscriptions; IBKR blocking us after "too many requests" (36 by 16:55, about 28,000 requests sent, most by the AWS 5-minute harvest).
+- `fix/live-scan-dark-retry`: the live spread run asks every 2 minutes (was 5) for the same 30 minutes, and after the second dark try signs the API's IBKR session out and in once (pause 1 minute, resume after 25 s; skipped when another job holds a pause). The artifact carries `session_reset`.
+- AWS 5-minute harvest: 0–48 of 247 names a run all session, also when the feed was fine. The shared 5-a-second limit makes it too slow for its 420 s. NOT fixed. Mac copy stays.
+- AWS sign-in expired again mid-afternoon: API and Fargate logs not read.
+
 ### 2026-12-24 — FAST LIVE RUN: FIRST SESSION NUMBERS, TEST 1 NOT MET (LIVE_QUOTES_FAST_READ_V1 Part B)
 - Dry run 14:33–14:45 UTC (Mac, not published): 80 of 80 names priced by stored ID, 0 lookups, 536 contracts in 22 requests, **678 s against the 300 s target** (share prices + ID and bar loads 131, option prices 229, judging 336).
 - Fixed on `fix/fast-read-owner-names-never-cut`: the 80-name limit cut 14 owner names.

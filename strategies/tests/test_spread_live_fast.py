@@ -168,7 +168,7 @@ def _run_fast(api, names=("AAA",), **kw):
 
 def test_a_prior_close_is_not_a_live_price_and_the_run_says_no_live_prices():
     naps = []
-    art = _run_fast(_api(spot_source="prior_close"), sleep=naps.append)
+    art = _run_fast(_api(spot_source="prior_close"), sleep=naps.append, reset_session=lambda: "done")
     assert art["status"] == "no live prices" and naps == [L.DARK_WAIT_S] * (L.DARK_TRIES - 1)
 
 

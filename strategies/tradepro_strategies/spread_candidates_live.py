@@ -28,7 +28,9 @@ NEAR_MISS = 0.70               # last night's credit was at least this share of 
 TARGET_DTES = (35, 21)         # two expiries a name, the nightly capture's own targets
 WINDOW = {"P": (-0.27, 0.05), "C": (-0.05, 0.27)}      # the nightly capture's strike window
 MAX_STRIKES = 40
-DARK_WAIT_S, DARK_TRIES = 300, 7                        # at once, then every 5 minutes for 30 minutes
+DARK_WAIT_S, DARK_TRIES = 120, 16                       # at once, then every 2 minutes for 30 minutes
+RESET_AFTER_TRY = 2            # still dark on the second try: sign the API's IBKR session out and in again, once
+RESET_PAUSE_S = 25             # 23 Dec 2026: a pause and a resume 25 seconds apart brought the feed back in 2 minutes
 PROBE = "SPY"
 FRESH_HOURS = 3
 WORKERS = 1                    # 23 Dec 2026: three at once earned "Too Many Requests" after six names
@@ -53,6 +55,25 @@ class NoRow(Exception):
 
 
 # ── which names (pure) ────────────────────────────────────────────────────
+
+
+def reset_ibkr_session(base: str, token: str, sleep: Callable = time.sleep) -> str:
+    """Sign the API's IBKR session out and in again: a one-minute pause, then a resume. Not done
+    while something else (the news read on the Gateway) already holds a pause."""
+    import requests
+
+    root = f"{base.rstrip('/')}/api/integrations/ibkr"
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    held = requests.get(f"{root}/pause", headers=headers, timeout=30)
+    if held.status_code == 200 and (held.json() or {}).get("paused"):
+        return "not done: the IBKR session was already paused by another job"
+    r = requests.post(f"{root}/pause", headers=headers, timeout=60,
+                      params={"minutes": 1, "reason": "live spread run: the feed is dark, one sign-out and sign-in"})
+    if r.status_code != 200:
+        return f"not done: the pause was refused (HTTP {r.status_code})"
+    sleep(RESET_PAUSE_S)
+    rr = requests.post(f"{root}/resume", headers=headers, timeout=30)
+    return "done" if rr.status_code == 200 else f"paused, and the resume answered HTTP {rr.status_code}: the pause ends by itself after a minute"
 
 
 def pick_names(owner: list[str], nightly: dict | None, moves: dict[str, float | None], cap: int = MAX_NAMES,
@@ -264,7 +285,8 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         moves: dict | None = None, stored_of: Callable | None = None, bars_loader: Callable | None = None,
         clock: Callable | None = None, first: list[str] | None = None, asked: list[str] | None = None, trade_list: Callable | None = None,
         full_chains: bool = False, post: Callable | None = None, on_group: Callable | None = None,
-        rule_fx: tuple[dict, float] | None = None, keep_pairs: dict | None = None) -> dict[str, Any] | None:
+        rule_fx: tuple[dict, float] | None = None, keep_pairs: dict | None = None,
+        reset_session: Callable | None = None) -> dict[str, Any] | None:
     """One live run → the artifact to publish; status "skipped" (publish nothing) when there is
     no run to make now (closed session, holiday, past the last slot). `force` runs past the last
     slot, never outside the session. Everything that reads is injectable.
@@ -311,7 +333,7 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
             return get(f"/api/ibkr/chain/{sym}", right=right, targetDte=dte, maxStrikes=MAX_STRIKES, minPct=lo, maxPct=hi)
 
     # 1. Is IBKR serving in-session prices at all? Probe before reading 45 names.
-    tries, dark_why = 0, ""
+    tries, dark_why, reset_note = 0, "", None
     while True:
         tries += 1
         try:
@@ -329,7 +351,14 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         except NoRow as exc:
             dark_why = str(exc)
         if tries >= DARK_TRIES or not session_of(clock()).get("open"):
-            return no_live_prices(clock(), session, dark_why, tries)
+            art = no_live_prices(clock(), session, dark_why, tries)
+            art["session_reset"] = reset_note
+            return art
+        if tries == RESET_AFTER_TRY and reset_note is None:
+            try:
+                reset_note = (reset_session or (lambda: reset_ibkr_session(base, token, sleep)))()
+            except Exception as exc:  # noqa: BLE001 — a failed reset never stops the probing
+                reset_note = f"not done: {type(exc).__name__}: {str(exc)[:80]}"
         sleep(DARK_WAIT_S)
 
     # 2. Which names.
