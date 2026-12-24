@@ -24,6 +24,7 @@ wins with the same data.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from datetime import date, timedelta
 
@@ -114,6 +115,26 @@ def max_seconds_for(window_days: int) -> int:
     return REPAIR_MAX_SECONDS if window_days > WINDOW_DAYS else SESSION_MAX_SECONDS
 
 
+#: ONE NAME MUST NOT COST THE RUN (24 Dec 2026). The harvester's retries were
+#: set for a background run with no deadline: 3 attempts a name, each asking 3
+#: slices with 5 s + 10 s waits. On 24 Dec IBKR answered "Chart data
+#: unavailable" for one held London fund all session; it is read early (held
+#: names go first) and took 5 min 30 s of every 7-minute run, so each run
+#: reached about 50 of 247 names. The other names took 1.75 s each, 1 s of it
+#: the pause between names, which alone put 247 names past 420 s. In the
+#: session lane a name is asked once with one short wait, and the pause is
+#: 0.25 s: the API's own request limit (5 a second, all jobs) does the pacing.
+#: The post-close repair run keeps the generous settings. Each value only
+#: fills in when the environment has not set it.
+SESSION_ENV = {"TRADEPRO_HARVEST_RETRIES": "1",
+               "TRADEPRO_IBKR_WARMUP_BACKOFF": "5",
+               "TRADEPRO_HARVEST_PACE_S": "0.25"}
+
+
+def session_env(window_days: int) -> dict[str, str]:
+    return dict(SESSION_ENV) if window_days <= WINDOW_DAYS else {}
+
+
 def harvest_argv(symbols: list[str], today: date | None = None, window_days: int = WINDOW_DAYS) -> list[str]:
     today = today or date.today()
     return ["--resolution", "5m", "--asset", "us_etf", "--allow-partial", "--verbose",
@@ -164,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
     base = base.rstrip("/")
     syms = scope(base, token)
     log.info("window: %d day(s)", a.window_days)
+    for k, v in session_env(a.window_days).items():
+        os.environ.setdefault(k, v)
     rc = _run_cli("tradepro-bar-cache-harvest", "tradepro_strategies.cli.bar_cache_harvest",
                   harvest_argv(syms, window_days=a.window_days))
     results = {"harvest": rc}

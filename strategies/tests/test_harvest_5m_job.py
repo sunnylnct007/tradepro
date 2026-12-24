@@ -81,3 +81,13 @@ def test_session_runs_carry_a_time_limit_shorter_than_the_10_minute_cadence():
     assert 0 < float(a[a.index("--max-seconds") + 1]) < 600
     r = J.harvest_argv(["QQQ"], today=date(2026, 11, 21), window_days=J.REPAIR_WINDOW_DAYS)
     assert float(r[r.index("--max-seconds") + 1]) == J.REPAIR_MAX_SECONDS
+
+
+def test_in_the_session_one_failing_name_cannot_take_the_run():
+    """24 Dec 2026: one name's retries took 5 min 30 s of each 7-minute run."""
+    from tradepro_strategies.cli import harvest_5m as H
+    env = H.session_env(H.WINDOW_DAYS)
+    assert env["TRADEPRO_HARVEST_RETRIES"] == "1" and env["TRADEPRO_IBKR_WARMUP_BACKOFF"] == "5"
+    # 247 names at the measured 0.75 s a fetch plus the pause must fit the 420 s limit
+    assert 247 * (0.75 + float(env["TRADEPRO_HARVEST_PACE_S"])) < H.SESSION_MAX_SECONDS
+    assert H.session_env(H.REPAIR_WINDOW_DAYS) == {}          # the repair run after the close keeps its retries
