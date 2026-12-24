@@ -257,3 +257,51 @@ held IDs on both sides at some expiry 14 to 60 days out. Two faults:
   9.5 KB, 0.9 seconds.
 - Not built: the shortlist does not re-rank on a new share price; the assistant reads the five prices.
   Until the next list is built, rows built before this change carry no five-price table.
+
+## 24 Dec 2026: Part B built (the fast live run)
+
+**What the run does now.**
+
+1. Share prices: one batched snapshot request for every owner name and every READY or CLOSE name, by the
+   underlying's stored contract ID. A closing price that IBKR writes into the last-trade field (marked "C")
+   is filed as a prior close and is never an in-session price.
+2. Choosing: last night's stored implied volatility and the live share price give an estimate for each
+   stored strike. The price rule's own pair search runs on those estimates and keeps at most two pairs a
+   name and side. The pair a READY or CLOSE row already shows is always read again. The estimate is never
+   published and never sets a result.
+3. Option prices: only those legs, by stored contract ID, at most 50 to a request, with one repeat for a
+   name whose side came back with no two-sided leg.
+4. Judging: the list's and the trade list's existing code, unchanged, on the rows read.
+5. The list and the trade list are published after each group of 20 names, then once more at the end.
+
+**New API route.** `POST /api/ibkr/live-quotes` takes up to 50 stock and 50 option contract IDs and returns
+their snapshots. It looks nothing up. `GET /api/ibkr/request-counts` gives the requests, waits and "Too Many
+Requests" replies since the API started.
+
+**Limits kept.**
+
+- No contract lookup during the session. A name or side with no stored ID gets the reason "contract ID
+  missing" and is named in `contract_ids_to_resolve`. The nightly pass already asks for every owner name.
+- After a "Too Many Requests" reply the run waits 10 minutes once and continues with what is left. A second
+  one stops the reading; the names left say so. Nothing already read is read again.
+- Line leases and unsubscribes are the client's, per batch, as for a chain read.
+
+**Logged on every run** (run log and `read` on the list): names priced, contract lookups (0), "Too Many
+Requests" replies, snapshot requests, contracts asked, the API's IBKR request count during the run, and the
+seconds spent on share prices, choosing, option prices and judging.
+
+**Rehearsal before the session, on stored data:** 58 owner names, 265 legs chosen, 6 option requests. The
+full-chain run asked for about 230 chain reads for the same names.
+
+**The name limit** is 80 for the fast read (it was 45).
+
+**Switch.** Setting `spread_live_full_chains` = true, or `--full-chains`, reads whole chains as before.
+
+**Not built or not yet known:**
+
+- Not measured in a session yet. The first fast run is 15:00 UTC on 24 Dec.
+- A stored ID that IBKR no longer accepts is not detected: its leg comes back with no quote.
+- The API's request count covers every job on the IBKR login during the run, not this run alone.
+- A name with no stored implied volatility has no legs chosen and says so.
+- The early publish and the final publish each rebuild the trade list.
+- Part E (the LIVE / PARTIAL / NOT LIVE status) and Part D are not started.

@@ -38,6 +38,8 @@ LAST_SLOT_NY = (13, 0)
 HALF_DAY_LAST_NY = (10, 0)
 SLOT_GRACE_MIN = 45
 BUDGET_S = 25 * 60             # the 10:00 run must be published by 10:30 New York
+FAST_MAX_NAMES = 80            # the fast read prices every owner name, then the other READY and CLOSE names
+GROUP_NAMES = 20               # the fast read publishes after each group of names, so a late failure loses nothing read
 READ_FIRST_KEY = "spread_live_read_first"   # settings: names read before all others, in the owner's order
 COLD_RETRY_S = 3.0             # a first read of a cold name can come back with no two-sided leg
 
@@ -260,10 +262,17 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         read: Callable | None = None, sleep: Callable = time.sleep, scan: Callable | None = None,
         session_of: Callable | None = None, nightly: dict | None = None, owner: list[str] | None = None,
         moves: dict | None = None, stored_of: Callable | None = None, bars_loader: Callable | None = None,
-        clock: Callable | None = None, first: list[str] | None = None, asked: list[str] | None = None, trade_list: Callable | None = None) -> dict[str, Any] | None:
+        clock: Callable | None = None, first: list[str] | None = None, asked: list[str] | None = None, trade_list: Callable | None = None,
+        full_chains: bool = False, post: Callable | None = None, on_group: Callable | None = None,
+        rule_fx: tuple[dict, float] | None = None, keep_pairs: dict | None = None) -> dict[str, Any] | None:
     """One live run → the artifact to publish; status "skipped" (publish nothing) when there is
     no run to make now (closed session, holiday, past the last slot). `force` runs past the last
-    slot, never outside the session. Everything that reads is injectable."""
+    slot, never outside the session. Everything that reads is injectable.
+
+    The fast read (LIVE_QUOTES_FAST_READ_V1 Part B) is the default: share prices in batched
+    snapshots, then only the chosen legs by stored contract ID, with no contract lookup. Passing
+    `read` or `full_chains=True` reads whole chains as before 24 Dec 2026. `on_group(art)` is
+    called with a publishable artifact after each group of names but the last."""
     import requests
 
     from . import income_spreads as I
@@ -284,6 +293,18 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         r = requests.get(f"{base.rstrip('/')}{path}", headers=h, params=params, timeout=150)
         return r.json() if r.status_code == 200 else {"error": f"HTTP {r.status_code}"}
 
+    fast = read is None and not full_chains
+    reader = None
+    if fast:
+        from . import spread_live_fast as F
+        if post is None:
+            def post(path: str, body: dict) -> dict:
+                r = requests.post(f"{base.rstrip('/')}{path}", headers=h, json=body, timeout=150)
+                return r.json() if r.status_code == 200 else {"error": f"HTTP {r.status_code}"}
+        reader = F.Reader(get, post, session, sleep=sleep, clock=clock, rate_wait_s=RATE_WAIT_S,
+                          cold_retry_s=COLD_RETRY_S, budget_s=BUDGET_S)
+    counts_before = (get("/api/ibkr/request-counts") or {}) if fast else {}
+
     if read is None:
         def read(sym: str, right: str, dte: int) -> dict:
             lo, hi = WINDOW[right]
@@ -294,7 +315,16 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
     while True:
         tries += 1
         try:
-            live_quotes(PROBE, session, read)
+            if fast:
+                reader.load_contracts([PROBE])
+                reader.spots.pop(PROBE, None)
+                reader.fail.pop(PROBE, None)
+                reader.stopped, reader._waited = None, False
+                reader.read_spots([PROBE])
+                if PROBE not in reader.spots:
+                    raise NoRow(*reader.fail.get(PROBE, ("no_live_price", "IBKR served no in-session price")))
+            else:
+                live_quotes(PROBE, session, read)
             break
         except NoRow as exc:
             dark_why = str(exc)
@@ -313,20 +343,35 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
     if bars_loader is None:
         from .daily_bars import load_bars
         bars_loader = lambda s: load_bars(s, "1d", lookback_days=365 * 12, fetched_by=ARTIFACT_UNIVERSE)  # noqa: E731
-    if moves is None:
-        moves = live_moves(owner, get, bars_loader)
+    tl_art = None
     if first is None:
         try:
             from . import trade_list as T
-            first = T.priority_names((get(f"/api/today-setups/{T.ARTIFACT_UNIVERSE}/latest") or {}).get("artifact"))
+            tl_art = (get(f"/api/today-setups/{T.ARTIFACT_UNIVERSE}/latest") or {}).get("artifact")
+            first = T.priority_names(tl_art)
         except Exception:  # noqa: BLE001 — without it the order is the spread spec's own
             first = []
+    if fast and keep_pairs is None:
+        # The pair each READY or CLOSE row shows is read again, whatever the estimate picks.
+        keep_pairs = {}
+        for r in (tl_art or {}).get("rows") or []:
+            if r.get("result") in ("READY", "CLOSE") and r.get("short_strike") and r.get("long_strike") and r.get("expiry"):
+                keep_pairs[(r["symbol"], r["side"])] = (str(r["expiry"])[:10], float(r["short_strike"]), float(r["long_strike"]))
+    t_spots = clock() if fast else None
+    if fast:
+        # Step 1: every owner name's share price, then the READY and CLOSE names', in batched snapshots.
+        early = list(dict.fromkeys([*owner, *first]))
+        reader.load_contracts(early)
+        reader.read_spots(early)
+    if moves is None:
+        moves = fast_moves(owner, reader.spots, bars_loader) if fast else live_moves(owner, get, bars_loader)
     if asked is None:
         try:
             asked = C.parse_owner_names(I._kv_get(base, token, READ_FIRST_KEY))
         except Exception:  # noqa: BLE001 — no such setting is the usual case
             asked = []
-    picked, left = pick_names(owner, nightly, moves, first=first, asked=asked)
+    cap = FAST_MAX_NAMES if fast else MAX_NAMES
+    picked, left = pick_names(owner, nightly, moves, cap=cap, first=first, asked=asked)
 
     # 3. Read and judge, with the nightly list's own code.
     spots: dict[str, float] = {}
@@ -340,6 +385,14 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
     started = clock()
 
     def quotes_of(sym: str) -> list[dict]:
+        if fast:
+            if sym not in reader.rows:
+                raise NoRow(*reader.fail.get(sym, ("not_read", "not read yet: in a later group of this run")))
+            rows = reader.rows[sym]
+            spots[sym], times[sym] = reader.spots[sym], reader.times[sym]
+            live_q[sym] = earlier_quotes(rows, None)
+            live_rows[sym] = rows
+            return rows
         if (clock() - started).total_seconds() > BUDGET_S:
             raise NoRow("not_read", f"not read: the run's {BUDGET_S // 60}-minute limit was reached first")
         rows, spot = live_quotes(sym, session, read, sleep)
@@ -359,43 +412,121 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
                 earlier[sym] = {}
         return held_pair(row, live_q.get(sym) or {}, earlier[sym])
 
-    art = (scan or C.scan)(base, token, names=[p["symbol"] for p in picked], quotes_of=quotes_of, bars_of=bars_of,
-                           settled_as=date.fromisoformat(session), row_guard=row_guard, workers=WORKERS)
-    why_of = {p["symbol"]: p["why"] for p in picked}
-    for c in art.get("candidates") or []:
-        c.update(quote_time_utc=times.get(c["symbol"]), quotes="IBKR, read in this session", picked_because=why_of.get(c["symbol"]))
-    results = ([{"symbol": c["symbol"], "side": c["side"], "candidate": c} for c in art.get("candidates") or []]
-               + [{**r, "side": "P"} for r in art.get("not_shown") or []])
-    cov = C.owner_coverage(owner, [p["symbol"] for p in picked], results) if owner else {"names": 0}
-    for r in cov.get("not_priced") or []:
-        if r["kind"] == "not_scanned":
-            r["reason"] = "not read in this run: left out by the 45-name limit"
-    art.setdefault("coverage", {})["owner_names"] = cov
-    n = len(art.get("candidates") or [])
-    stamp = clock().isoformat(timespec="seconds")
-    art.update(strategy=ARTIFACT_UNIVERSE, status="live", session=session, as_of_utc=stamp,
-               headline=(f"live at {stamp[11:16]} UTC: {n} spread{'s' if n != 1 else ''} pass on {len(picked)} names read"
-                         + (f"; {len(left)} left out by the {MAX_NAMES}-name limit" if left else "")),
-               names_read=picked, left_out_by_the_limit=left, quote_times_utc=times,
-               run_seconds=round((clock() - now).total_seconds()),
-               moves_since_last_close_pct={s: v for s, v in moves.items() if v is not None},
-               nightly_list_as_of=nightly.get("as_of_utc"))
-    art["how_to_read"] = ["Live list: every price, distance, credit and verdict is from IBKR quotes read in this session "
-                          "(quote_time_utc on each row), with the live price as the last close. Same price rule as the nightly list.",
-                          "Only the names in names_read were read; left_out_by_the_limit names the rest.",
-                          "A quote identical to an earlier session's capture, a one-sided leg or a prior-close price gives no row.",
-                          *[x for x in art.get("how_to_read") or [] if not x.startswith("Quotes are the nightly capture")]]
-    # The one trade list, rebuilt with this run's quotes. Names dropped by a quote guard are not live.
-    try:
-        if trade_list is None:
-            from . import trade_list as T
-            trade_list = lambda live: T.build(base, token, live=live)  # noqa: E731
-        held = {r["symbol"] for r in (art.get("not_shown") or []) + (art.get("not_shown_calls") or []) if r.get("kind") == "held_quotes"}
-        art["trade_list"] = trade_list({"session": session, "rows": {s: v for s, v in live_rows.items() if s not in held},
-                                        "spots": spots, "times": times})
-    except Exception as exc:  # noqa: BLE001 — the live spread list still publishes
-        art["trade_list_note"] = f"trade list not rebuilt: {type(exc).__name__}: {str(exc)[:120]}"
+    names = [p["symbol"] for p in picked]
+    phase: dict[str, float] = {}
+
+    def read_stats() -> dict:
+        after = get("/api/ibkr/request-counts") or {}
+        d = lambda k: (int(after[k]) - int(counts_before[k])) if k in after and k in counts_before else None  # noqa: E731
+        return {**reader.stats, "names_priced": len(reader.rows), "names_asked": len(names),
+                "ibkr_requests_by_the_api_in_this_run": d("sent"), "ibkr_too_many_replies_in_this_run": d("tooMany"),
+                "seconds": {k: round(v) for k, v in phase.items()},
+                "note": ("contract_lookups is 0 by construction: the fast read asks for prices by stored ID only. "
+                         "The API's request count covers every job on the IBKR login during the run, not this run alone.")}
+
+    def assemble(partial: str | None = None) -> dict:
+        art = (scan or C.scan)(base, token, names=names, quotes_of=quotes_of, bars_of=bars_of,
+                               settled_as=date.fromisoformat(session), row_guard=row_guard, workers=WORKERS)
+        why_of = {p["symbol"]: p["why"] for p in picked}
+        for c in art.get("candidates") or []:
+            c.update(quote_time_utc=times.get(c["symbol"]), quotes="IBKR, read in this session", picked_because=why_of.get(c["symbol"]))
+        results = ([{"symbol": c["symbol"], "side": c["side"], "candidate": c} for c in art.get("candidates") or []]
+                   + [{**r, "side": "P"} for r in art.get("not_shown") or []])
+        cov = C.owner_coverage(owner, names, results) if owner else {"names": 0}
+        for r in cov.get("not_priced") or []:
+            if r["kind"] == "not_scanned":
+                r["reason"] = f"not read in this run: left out by the {cap}-name limit"
+        art.setdefault("coverage", {})["owner_names"] = cov
+        n = len(art.get("candidates") or [])
+        stamp = clock().isoformat(timespec="seconds")
+        art.update(strategy=ARTIFACT_UNIVERSE, status="live", session=session, as_of_utc=stamp,
+                   headline=(f"live at {stamp[11:16]} UTC: {n} spread{'s' if n != 1 else ''} pass on {len(picked)} names read"
+                             + (f"; {len(left)} left out by the {cap}-name limit" if left else "")
+                             + (f"; {partial}" if partial else "")),
+                   names_read=picked, left_out_by_the_limit=left, quote_times_utc=times,
+                   run_seconds=round((clock() - now).total_seconds()),
+                   moves_since_last_close_pct={s: v for s, v in moves.items() if v is not None},
+                   nightly_list_as_of=nightly.get("as_of_utc"))
+        if fast:
+            art["read"] = read_stats()
+            art["contract_ids_to_resolve"] = sorted(s for s, (kind, _) in reader.fail.items() if kind == "contract_id_missing")
+            art["how_to_read"] = ["Fast read: only the legs chosen from last night's volatility and the live share price were "
+                                  "priced, by stored contract ID; no contract was looked up during the session. "
+                                  "`read` counts the requests; `contract_ids_to_resolve` names what tonight's capture must fill.",
+                                  *(art.get("how_to_read") or [])]
+        art["how_to_read"] = ["Live list: every price, distance, credit and verdict is from IBKR quotes read in this session "
+                              "(quote_time_utc on each row), with the live price as the last close. Same price rule as the nightly list.",
+                              "Only the names in names_read were read; left_out_by_the_limit names the rest.",
+                              "A quote identical to an earlier session's capture, a one-sided leg or a prior-close price gives no row.",
+                              *[x for x in art.get("how_to_read") or [] if not x.startswith("Quotes are the nightly capture")]]
+        # The one trade list, rebuilt with this run's quotes. Names dropped by a quote guard are not live.
+        try:
+            build_list = trade_list
+            if build_list is None:
+                from . import trade_list as T
+                build_list = lambda live: T.build(base, token, live=live)  # noqa: E731
+            held = {r["symbol"] for r in (art.get("not_shown") or []) + (art.get("not_shown_calls") or []) if r.get("kind") == "held_quotes"}
+            art["trade_list"] = build_list({"session": session, "rows": {s: v for s, v in live_rows.items() if s not in held},
+                                            "spots": spots, "times": times})
+        except Exception as exc:  # noqa: BLE001 — the live spread list still publishes
+            art["trade_list_note"] = f"trade list not rebuilt: {type(exc).__name__}: {str(exc)[:120]}"
+        return art
+
+    if not fast:
+        return assemble()
+
+    # Steps 1 to 3 of the fast read, then the list's own judging on what was read.
+    reader.load_contracts(names)
+    reader.read_spots(names)
+    phase["share_prices"] = (clock() - t_spots).total_seconds()
+    t0 = clock()
+    if rule_fx is None:
+        from . import spread_check as SC
+        try:
+            import json as _json
+            raw = I._kv_get(base, token, "spread_rule") or {}
+            raw = raw.get("value", raw) if isinstance(raw, dict) else raw
+            rule = SC.rule_from_kv(_json.loads(raw) if isinstance(raw, str) else (raw or {}))[0]
+        except Exception:  # noqa: BLE001 — the estimate only chooses what to read: the defaults will do
+            rule = SC.rule_from_kv({})[0]
+        try:
+            fx = I._fx_gbp_per_usd(base, token, I.settings(base, token))[0]
+        except Exception:  # noqa: BLE001
+            fx = float(I.DEFAULTS["fx_gbp_per_usd_fallback"])
+        rule_fx = (rule, fx)
+    reader.choose(names, stored_of=stored_of, bars_of=lambda s: with_live_bar(bars_loader(s), reader.spots[s], session),
+                  rule=rule_fx[0], fx=rule_fx[1], keep=keep_pairs)
+    phase["choosing_legs"] = (clock() - t0).total_seconds()
+    groups = [names[i:i + GROUP_NAMES] for i in range(0, len(names), GROUP_NAMES)]
+    for i, group in enumerate(groups):
+        t0 = clock()
+        reader.read_options(group, started)
+        phase["option_prices"] = phase.get("option_prices", 0.0) + (clock() - t0).total_seconds()
+        if on_group is not None and i < len(groups) - 1:
+            t0 = clock()
+            try:
+                on_group(assemble(f"group {i + 1} of {len(groups)}: the rest is still being read"))
+            except Exception:  # noqa: BLE001 — a failed early publish must not stop the reading
+                pass
+            phase["judging_and_publishing_early"] = phase.get("judging_and_publishing_early", 0.0) + (clock() - t0).total_seconds()
+    t0 = clock()
+    art = assemble()
+    phase["judging"] = (clock() - t0).total_seconds()
+    art["read"] = read_stats()
     return art
+
+
+def fast_moves(owner: list[str], spots: dict[str, float], bars_loader: Callable) -> dict[str, float | None]:
+    """Each owner name's move since its last settled close, from the batched share prices."""
+    out: dict[str, float | None] = {}
+    for sym in owner:
+        try:
+            bars = bars_loader(sym)
+            close = float(bars["close"].iloc[-1]) if bars is not None and len(bars) else None
+            out[sym] = round(100 * (spots[sym] / close - 1), 2) if sym in spots and close else None
+        except Exception:  # noqa: BLE001 — an unread move only changes the order names are read in
+            out[sym] = None
+    return out
 
 
 def live_moves(owner: list[str], get: Callable, bars_loader: Callable) -> dict[str, float | None]:

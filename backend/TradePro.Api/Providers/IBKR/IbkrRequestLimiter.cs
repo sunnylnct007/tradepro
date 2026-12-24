@@ -38,6 +38,13 @@ public sealed class IbkrRequestLimiter
     /// <summary>How many of those had to wait for their turn.</summary>
     public long Waited => Interlocked.Read(ref _waited);
 
+    private long _tooMany;
+
+    /// <summary>"Too Many Requests" (HTTP 429) replies from IBKR since the API started.</summary>
+    public long TooMany => Interlocked.Read(ref _tooMany);
+
+    public void NoteTooMany() => Interlocked.Increment(ref _tooMany);
+
     /// <summary>Take the next free slot. Returns how long the caller must wait for it.</summary>
     public TimeSpan Reserve(DateTime nowUtc)
     {

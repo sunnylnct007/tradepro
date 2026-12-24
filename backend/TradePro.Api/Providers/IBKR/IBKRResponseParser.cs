@@ -691,6 +691,38 @@ public static class IBKRResponseParser
     /// <summary>Parse the single-conid raw snapshot body returned by
     /// <c>IBKRClient.GetSnapshotRawAsync</c> for field 31 (last price) — used to
     /// find an underlying's spot price for near-the-money strike filtering.</summary>
+    /// <summary>A batched stock snapshot as one row per conid: last (31), mark
+    /// (7635) and prior close (7741). A field IBKR has not served yet is null.</summary>
+    public static IReadOnlyList<IBKRStockSnapshot> ParseStockSnapshots(string? json)
+    {
+        var list = new List<IBKRStockSnapshot>();
+        if (string.IsNullOrWhiteSpace(json)) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return list;
+            foreach (var it in doc.RootElement.EnumerateArray())
+            {
+                if (it.ValueKind != JsonValueKind.Object || !it.TryGetProperty("conid", out var c)) continue;
+                long conId;
+                if (c.ValueKind == JsonValueKind.Number && c.TryGetInt64(out var n)) conId = n;
+                else if (c.ValueKind == JsonValueKind.String && long.TryParse(c.GetString(), out var m)) conId = m;
+                else continue;
+                decimal? Pos(string tag) => DecLoose(it, tag) is > 0 and var v ? v : null;
+                // IBKR writes a CLOSING price into field 31 with a 'C' in front
+                // when there has been no trade this session. That is a prior
+                // close, and it is filed as one: it must never read as live.
+                var closed = it.TryGetProperty("31", out var raw) && raw.ValueKind == JsonValueKind.String
+                             && (raw.GetString() ?? "").TrimStart().StartsWith('C');
+                list.Add(closed
+                    ? new IBKRStockSnapshot(conId, null, Pos("7635"), Pos("7741") ?? Pos("31"))
+                    : new IBKRStockSnapshot(conId, Pos("31"), Pos("7635"), Pos("7741")));
+            }
+        }
+        catch (JsonException) { }
+        return list;
+    }
+
     public static decimal? ParseSnapshotLast(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -1034,6 +1066,9 @@ public sealed record IBKROptionQuote(
     // "last available premium" between sessions. Serve it LABELED as
     // indicative; never as a live quote.
     decimal? PriorClose = null);
+
+/// <summary>One stock conid's snapshot prices. Null = not served yet.</summary>
+public sealed record IBKRStockSnapshot(long ConId, decimal? Last, decimal? Mark, decimal? PriorClose);
 
 /// <summary>Result of step 4 (marketdata/snapshot, batched/chunked).</summary>
 public sealed record IBKROptionQuotesResult(
