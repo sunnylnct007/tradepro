@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-24 (late) — OWNER REQUEST "ALL CLEAR MUST MEAN THE DESK CAN BE USED" (8 items); ITEM 1 DONE
+- Item 1, half day read as missing data. Cause confirmed: `desk_verdict.thirty_minute` counted a session complete at 60 or more 5-minute bars; 24 Dec closed 13:00 New York and has 42. Now `bars_needed(session)` takes the count from the exchange calendar that already existed (`UsEtfPlugin.expected_bar_count`): 60 of 78 on a full day, 33 of 42 on an early close. Dry rebuild of 24 Dec: 0 BUY, 36 WAIT, 26 NO, 0 cannot tell (was 36 cannot tell).
+- Same assumption found and fixed: `intraday_setups` called a session final only on a 15:55 bar (now the session's own last bar, the helper `intraday_shadow.last_bar_start` already existed). Added 26 Nov 2027 to the early-close list.
+- Same assumption found, NOT changed: `paper/market_hours.py` treats an early close as open to 16:00 (documented as deliberate); `news_ibkr_gateway` assumes a 16:00 New York close for its allowed windows. Already correct: live spread run (10:00 run only), paper spread book (ran 17:05 UTC on 24 Dec).
+- Items 2–8 not started. Already existing for them: price-level watcher (item 3), desk verdict record and backtest (item 4), `fix/live-scan-dark-retry` #722 (item 5, retry), #723 names the failing harvest symbol's cost (item 8). Item 6 needs the owner's word: it reads the live book, against the 19 Dec ruling.
+
 ### 2026-12-24 (18:30 UTC) — WHY THE AWS 5-MINUTE HARVEST REACHED 50 OF 247 NAMES
 - Fargate log, 17:50 UTC run: one held London fund answered "Chart data unavailable" and its retries ran 17:51:45–17:57:17, 5 min 30 s of the 7-minute run. Held names are read first, so every run paid it. The other names took 1.75 s each (1 s is the pause), which is 432 s for 247: over the 420 s limit even with no failure.
 - NOT the cause: the Mac copy (unloaded 17:49–17:59 UTC on the owner's word, AWS still got 48) or the shared request limit (212 IBKR requests in that run, 34 waited). The Mac copy is loaded again.
