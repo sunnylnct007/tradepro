@@ -17,17 +17,52 @@ from .. import spread_candidates_live as L
 PROCESS = "spread-candidates-live"
 
 
+FULL_CHAINS_KEY = "spread_live_full_chains"   # settings: "true" switches the fast read off without a deploy
+
+
+def full_chains_setting(base: str, token: str) -> bool:
+    try:
+        from .. import income_spreads as I
+        v = I._kv_get(base, token, FULL_CHAINS_KEY)
+        v = v.get("value", v) if isinstance(v, dict) else v
+        return str(v).strip().strip('"').lower() in ("1", "true", "yes", "on")
+    except Exception:  # noqa: BLE001 — no such setting is the usual case: the fast read
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--push", action="store_true")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--full-chains", action="store_true", help="read whole chains, as before 24 Dec 2026")
     a = ap.parse_args(argv)
     from .push_to_api import load_credentials
     base, token = load_credentials()
     status, line, rc = "fail", "", 0
+
+    def publish(art: dict) -> int:
+        """One artifact and its trade list. Used for each early group and for the final list."""
+        tl = art.pop("trade_list", None)
+        if art.get("trade_list_note"):
+            print("  " + art["trade_list_note"])
+        if tl and a.push:
+            from .trade_list import publish as publish_trade_list
+            publish_trade_list(base, token, tl)
+        elif tl:
+            print("  trade list: " + tl["headline"])
+        if a.push:
+            from .income_spreads import _publish
+            return _publish(base, token, L.ARTIFACT_UNIVERSE, art, "tradepro-spread-candidates-live")
+        return 0
+
+    def early(art: dict) -> None:
+        print("  early: " + str(art.get("headline")))
+        publish(art)
+
     try:
-        art = L.run(base, token, force=a.force)
+        full = a.full_chains or full_chains_setting(base, token)
+        art = L.run(base, token, force=a.force, full_chains=full, on_group=early)
         line = "spread candidates live: " + str(art.get("headline"))
         print(line)
         if art["status"] == "skipped":
@@ -41,26 +76,27 @@ def main(argv: list[str] | None = None) -> int:
         if a.json:
             print(json.dumps(art, indent=1, default=str))
         status = "ok" if art["status"] == "live" else "warn"
-        tl = art.pop("trade_list", None)
-        if art.get("trade_list_note"):
-            print("  " + art["trade_list_note"])
-        if tl and a.push:
-            from .trade_list import publish as publish_trade_list
-            publish_trade_list(base, token, tl)
-        elif tl:
-            print("  trade list: " + tl["headline"])
-        if a.push:
-            from .income_spreads import _publish
-            rc = _publish(base, token, L.ARTIFACT_UNIVERSE, art, "tradepro-spread-candidates-live")
-            if rc:
-                status, line = "fail", line + " (publish failed)"
+        rd = art.get("read")
+        if rd:
+            # Every run logs these (LIVE_QUOTES_FAST_READ_V1, done-when 2).
+            stats = (f" | fast read: {rd['names_priced']} of {rd['names_asked']} names priced, {rd['contract_lookups']} contract lookups, "
+                     f"{rd['too_many_requests']} 'too many requests', {rd['snapshot_requests']} snapshot requests for "
+                     f"{rd['contracts_asked']} contracts, {rd.get('ibkr_requests_by_the_api_in_this_run')} IBKR requests by the API, "
+                     f"{art.get('run_seconds')}s ({', '.join(f'{k} {v}s' for k, v in (rd.get('seconds') or {}).items())})")
+            print(" " + stats)
+            line += stats
+        elif art["status"] == "live":
+            line += " | whole chains read (fast read switched off)"
+        rc = publish(art)
+        if rc:
+            status, line = "fail", line + " (publish failed)"
     except Exception as exc:  # noqa: BLE001 — named in the run log, never silent
         status, line, rc = "fail", f"spread candidates live FAILED: {type(exc).__name__}: {str(exc)[:200]}", 1
         print(line)
     if a.push:
         try:
             from ..run_log import log_run
-            log_run(PROCESS, "scan", status, summary=line[:300], error=(line[:300] if status != "ok" else None))
+            log_run(PROCESS, "scan", status, summary=line[:600], error=(line[:300] if status != "ok" else None))
         except Exception:  # noqa: BLE001 — the log is extra
             pass
     return rc

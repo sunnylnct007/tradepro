@@ -428,6 +428,7 @@ api.MapOmsEndpoints();
 api.MapVerdictsEndpoints();
 api.MapCounterfactualsEndpoints();
 api.MapChainEndpoints();
+api.MapLiveQuoteEndpoints();
 // Data-trust P&L / position reconciliation report (GET /api/pnl/reconciliation)
 // — invariants checked against the broker (golden source); fails loudly on drift.
 api.MapReconciliationEndpoints();

@@ -3631,3 +3631,11 @@ are judged: the trade list checks stay frozen until 29 Jan 2027.
 - New: every trade-list row with a pair carries `min_credit_by_price` (checks 3 and 4 at the reference price and 1% and 2% either side). Information only.
 - New: MCP `trade_list(shortlist=true)` returns at most 15 pairs with short, long and underlying contract IDs, under 10 KB, from the last published list; it answers when the live run has failed.
 - Parts B, E and D are not started. Part D waits on the owner's choice of a smaller harvest list.
+
+## 24 Dec 2026 — LIVE_QUOTES_FAST_READ_V1 Part B: the live spread run reads by stored contract ID
+
+- `spread_candidates_live` no longer reads chains. It reads share prices in batched snapshots, chooses at most two pairs a name and side from last night's volatility, and prices only those legs through the new `POST /api/ibkr/live-quotes` (50 IDs a request, no lookup).
+- Module `spread_live_fast.py`; judging is unchanged. The list and the trade list publish after each group of 20 names.
+- Every run logs names priced, contract lookups (0), "Too Many Requests" replies, requests and seconds by phase.
+- Name limit 80 (was 45). Switch back: setting `spread_live_full_chains` = true.
+- First run in a session: 15:00 UTC 24 Dec. Parts E and D not started.

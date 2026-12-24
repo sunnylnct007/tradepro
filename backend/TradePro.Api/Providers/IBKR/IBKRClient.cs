@@ -69,7 +69,9 @@ public sealed class IBKRClient
             lock (_limiterGate)
                 _limiter ??= new IbkrRequestLimiter(_options.MaxRequestsPerSecond);
         await _limiter.WaitAsync(ct);
-        return await _http.SendAsync(req, ct);
+        var resp = await _http.SendAsync(req, ct);
+        if ((int)resp.StatusCode == 429) _limiter.NoteTooMany();
+        return resp;
     }
     // strikes keys already re-primed once this TTL — bounds the re-prime to ONE
     // extra search + strikes per (conid, month), never a loop.
