@@ -372,6 +372,11 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
             asked = []
     cap = FAST_MAX_NAMES if fast else MAX_NAMES
     picked, left = pick_names(owner, nightly, moves, cap=cap, first=first, asked=asked)
+    if fast:
+        # The limit never cuts an owner name: the fast read prices all of them (24 Dec 2026: last
+        # night's other candidates came first in the order and pushed 14 owner names past the limit).
+        own = set(owner)
+        picked, left = picked + [r for r in left if r["symbol"] in own], [r for r in left if r["symbol"] not in own]
 
     # 3. Read and judge, with the nightly list's own code.
     spots: dict[str, float] = {}

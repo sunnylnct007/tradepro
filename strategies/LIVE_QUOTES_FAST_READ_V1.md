@@ -305,3 +305,25 @@ full-chain run asked for about 230 chain reads for the same names.
 - A name with no stored implied volatility has no legs chosen and says so.
 - The early publish and the final publish each rebuild the trade list.
 - Part E (the LIVE / PARTIAL / NOT LIVE status) and Part D are not started.
+
+## 24 Dec 2026: first session numbers for Part B (test 1 not met)
+
+**Dry run from the Mac, 14:33 to 14:45 UTC, nothing published.** 80 of 80 names got option prices, 0
+contract lookups, 0 "too many requests" seen by the run, 22 snapshot requests for 536 contracts, 1,346 IBKR
+requests by the API. It took 678 seconds against the 300-second target: share prices 131 (this includes
+loading stored IDs and daily bars), choosing legs 19, option prices 229, judging and publishing each group
+234, final judging 102. The first group of 20 was ready 4 minutes in. 15 of 58 owner names produced a priced
+spread; 24 had quotes too wide (3 to 10 minutes after the open), 4 no quotes, 1 open interest too low, and
+14 were not read.
+
+**Fault fixed:** those 14 owner names were cut by the 80-name limit, because last night's other candidates
+come before the remaining owner names in the read order. The limit no longer cuts an owner name.
+
+**Scheduled run on AWS, 15:00 UTC:** published "no live prices" at 15:31 UTC. IBKR served no in-session
+share price for SPY from 15:00 to 15:31 (the health probe says the same at 15:00, 15:15 and 15:30); it was
+back at 15:36. The cause is not known. So there is no scheduled fast run measured in a session yet.
+
+**Also seen:** the AWS 5-minute harvest finished 0 to 13 of 247 symbols a run from 14:42 UTC on, and the
+API's count of "too many requests" replies from IBKR went from 0 before the open to 21 by 15:36.
+
+**Not changed, per section "If test 1 fails":** the run time. Where the time goes is above.

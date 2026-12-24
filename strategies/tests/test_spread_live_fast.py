@@ -291,3 +291,11 @@ def test_a_setting_switches_the_fast_read_off_without_a_deploy(monkeypatch):
         raise RuntimeError("settings unreadable")
     monkeypatch.setattr(I, "_kv_get", down)
     assert CLI.full_chains_setting("http://x", "") is False
+
+
+def test_the_name_limit_never_cuts_an_owner_name(monkeypatch):
+    monkeypatch.setattr(L, "FAST_MAX_NAMES", 1)
+    api = _api(names=("AAA", "BBB", "CCC"))
+    art = _run_fast(api, names=("AAA", "BBB", "CCC"))
+    assert sorted(art["trade_list"]["live"]["rows"]) == ["AAA", "BBB", "CCC"]
+    assert "left out" not in art["headline"]
