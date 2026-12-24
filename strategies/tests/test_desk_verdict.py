@@ -333,3 +333,26 @@ def test_a_no_is_logged_and_graded_and_the_downtrend_no_is_reported_on_its_own()
     assert g["no"]["logged"] == 2 and g["no_daily_downtrend"]["logged"] == 1
     assert g["no"]["sessions_5"]["graded"] == 2 and g["no"]["sessions_5"]["mean_vs_spy_pts"] == 50.0
     assert g["buy"]["logged"] == 0 and "review" in g
+
+
+def _five_minute(days_and_closes):
+    idx = pd.DatetimeIndex([t for d, close in days_and_closes
+                            for t in pd.date_range(f"{d} 09:30", f"{d} {close}", freq="5min", tz="America/New_York")]).tz_convert("UTC")
+    return pd.DataFrame({"high": range(len(idx))}, index=idx)
+
+
+def test_an_early_close_is_a_complete_session_and_a_short_day_with_bars_missing_is_not():
+    """24 Dec 2026 closed at 13:00 New York: 42 five-minute bars. The fixed 60 made all 36 names CANNOT TELL."""
+    week = ["2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"]
+    assert D.bars_needed("2026-12-23") == 60 and D.bars_needed("2026-12-24") == 33
+    half = _five_minute([(d, "15:55") for d in week] + [("2026-12-24", "12:55")])
+    out = D.thirty_minute(half, "2026-12-24")
+    assert out[-1]["t"] == "2026-12-24 12:30" and sum(r["t"].startswith("2026-12-24") for r in out) == 7
+    full = _five_minute([(d, "15:55") for d in ["2026-12-17"] + week])           # a full day still passes
+    assert len(D.thirty_minute(full, "2026-12-23")) == 65
+    gap = _five_minute([(d, "15:55") for d in week] + [("2026-12-24", "11:55")])  # 30 of 42 bars: really missing
+    with pytest.raises(D.Missing, match="4 of 5 sessions to 2026-12-24"):
+        D.thirty_minute(gap, "2026-12-24")
+    short_full_day = _five_minute([(d, "15:55") for d in week[:3]] + [("2026-12-23", "12:55"), ("2026-12-24", "12:55")])
+    with pytest.raises(D.Missing):                                                # 42 bars on a full day is not complete
+        D.thirty_minute(short_full_day, "2026-12-24")

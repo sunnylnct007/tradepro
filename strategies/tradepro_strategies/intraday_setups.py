@@ -123,7 +123,8 @@ def build(symbols: list[str] | None = None) -> dict:
     if not qss:
         raise RuntimeError("QQQ has no 5m bars; the session cannot be read")
     q_date, qg = qss[-1]
-    final = qg.index[-1].strftime("%H:%M") == "15:55"
+    # the session's own last bar: 12:55 on an early close (24 Dec 2026 read "in progress" all evening)
+    final = qg.index[-1].strftime("%H:%M") == S.last_bar_start(qg.index[-1].date())
     rows, missing, stale = [], [], []
     for s in syms:
         ss = S._sessions(s, LOOKBACK_DAYS)

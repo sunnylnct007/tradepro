@@ -512,6 +512,21 @@ def paper_lane(prev: dict | None, rows: list[dict], bars_of: Callable[[str], lis
                       "account": "IBKR PAPER only; strategy id desk_verdict_ibkr; orders at the next open"}}
 
 
+COMPLETE_SHARE = 60 / 78       # a session counts as complete with this share of its 5-minute bars (60 of a full day's 78)
+
+
+def bars_needed(session: str) -> int:
+    """5-minute bars a session needs to count as complete, from the exchange calendar. A
+    full day has 78 and needs 60. An early close (13:00 New York) has 42 and needs 33: on
+    24 Dec 2026 the fixed 60 made every desk name CANNOT TELL."""
+    import math
+    from datetime import date as _date
+
+    from .bar_cache.asset_classes.us_etf import UsEtfPlugin
+    expected = UsEtfPlugin().expected_bar_count("5m", _date.fromisoformat(session))
+    return math.ceil(expected * COMPLETE_SHARE)
+
+
 def thirty_minute(df5, as_of: str) -> list[dict]:
     """5-minute bars -> 30-minute highs for the last INTRADAY_SESSIONS regular
     sessions ending on `as_of`. Raises Missing when they are not all there."""
@@ -520,7 +535,7 @@ def thirty_minute(df5, as_of: str) -> list[dict]:
     x = df5.tz_convert("America/New_York").between_time("09:30", "15:55")
     x = x[[str(d) <= as_of for d in x.index.date]]
     days = sorted({str(d) for d in x.index.date})[-INTRADAY_SESSIONS:]
-    full = [d for d in days if int((x.index.date.astype(str) == d).sum()) >= 60]
+    full = [d for d in days if int((x.index.date.astype(str) == d).sum()) >= bars_needed(d)]
     if not days or days[-1] != as_of or len(full) < INTRADAY_SESSIONS:
         raise Missing(f"{len(full)} of {INTRADAY_SESSIONS} sessions to {as_of} are complete in the 5-minute store")
     x = x[[str(d) in days for d in x.index.date]]

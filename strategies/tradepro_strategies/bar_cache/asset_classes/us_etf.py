@@ -98,6 +98,7 @@ _NYSE_HALF_DAYS = frozenset({
     date(2025, 12, 24),
     date(2026, 11, 27),
     date(2026, 12, 24),
+    date(2027, 11, 26),
 })
 
 
