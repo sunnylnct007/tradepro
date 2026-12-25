@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — SPY CASH-SECURED PUTS: PASS AS REGISTERED, BUT ONLY ON A LUCKY START DAY. NOT A RESULT TO ACT ON
+- Owner asked: one-month SPY puts at 0.20 and 0.30 delta, sold at the bid, cash in T-bills, held to expiry; always against only above the 200-day; against holding SPY. Registered first (37d0e660). `strategies/SPY_CASH_SECURED_PUTS_V1_RESULT.md`.
+- As registered (2020 to Nov 2026): 0.20 always 7.98% a year, 0.30 always 8.17%, SPY 13.11%. Return for the risk by half: 1.33 / 1.51 and 1.00 / 0.90 against SPY 0.40 / 0.89: both pass. Both 200-day versions fail the second half.
+- **The pass is the start day.** The registered cycle lost 4.6% in March 2020; started on other January 2020 quote days, 5 of 10 paths pass at 0.20, 3 of 10 at 0.30, none gated, and one put loses up to 28% of the account. Worst fall on daily values 18% to 28% (SPY 34%); the month-end figure showed 4.45%.
+- The second half (from mid-2023) holds on every path for 0.20 always. The 200-day rule does not help: SPY was above it when the 2020 fall began. No rule changed.
+
 ### 2026-12-25 — ONE ACCOUNT, FINAL VERSION: THE LIVE $1,500 MAXIMUM-LOSS LIMIT (REPORT ONLY, NO FURTHER VARIATIONS)
 - Owner: "This is the final version: no further variations, whatever it shows." Registered first (17bbeabd). Addendum in `strategies/PUT_SPREADS_ONE_ACCOUNT_V1_RESULT.md`. Limit 5, one a day, one a sector, held to expiry.
 - Live limit (skip a maximum loss above $1,500, 73 of 350; one contract): 74 trades, $2,158, t 1.97, worst fall $3,066, worst month Sep 2022 −$1,619.
