@@ -2643,6 +2643,27 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "put_spreads_one_account_v1",
+   "date": "2026-12-25",
+   "title": "The 350 bid/ask-judged put spreads run as one account: one a day, one a sector, 3, 5, 10 or no limit open",
+   "gatesFile": "strategies/PUT_SPREADS_ONE_ACCOUNT_GATES_V1.md",
+   "gatesCommit": "da42aca8",
+   "resultFile": "strategies/PUT_SPREADS_ONE_ACCOUNT_V1_RESULT.md",
+   "question": "What do the 350 put spreads make as one account, one contract each, taking at most one new spread a day and one a sector, the highest bid credit over past loss first?",
+   "prediction": "None registered. Report only.",
+   "headline": "Held to expiry: limit 3 takes 69 trades for $2,162 (worst fall from a peak $5,824, worst month Jul 2026 -$5,383); limit 5: 82 for $2,978 (fall $5,397); limit 10 and no limit: 84 for $3,369 (fall $5,006, worst month -$4,257). All 350 with no rules: $50,204, fall $9,931, up to 35 open. Closing at half the credit could not be tested: 3 early closes.",
+   "verdict": "REPORT ONLY - THE ACCOUNT RULES KEEP 84 OF 350 AND THE FALL FROM A PEAK EXCEEDS THE PROFIT. NO CHANGE",
+   "why": "The 350 are the same few names repeated (282 in 2022 and 2026, 8 sector groups): one a sector removes 204 and one a day 62. The 84 taken made +4.59% of width against +9.76 for those skipped (t -1.7, could be chance). The credit-over-past-loss ranking has no relation to the result (rank correlation -0.06). One $4,432 loss on a $5,500-wide spread exceeds the whole profit. The quotes hold a spread's strikes on under one later day a trade, so the half-credit exit is untested.",
+   "gates": [
+    {
+     "id": "report",
+     "test": "report only, no pass mark",
+     "result": "84 trades, $3,369, worst fall $5,006 (no limit)",
+     "pass": true
+    }
+   ]
   }
  ]
 }
