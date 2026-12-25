@@ -2664,6 +2664,45 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "spy_cash_secured_puts_v1",
+   "date": "2026-12-25",
+   "title": "One-month cash-secured SPY puts at 0.20 and 0.30 delta, always or only above the 200-day, against holding SPY",
+   "gatesFile": "strategies/SPY_CASH_SECURED_PUTS_GATES_V1.md",
+   "gatesCommit": "37d0e660",
+   "resultFile": "strategies/SPY_CASH_SECURED_PUTS_V1_RESULT.md",
+   "question": "On real SPY chains 2020-2026, does selling a one-month put at the bid, fully backed by T-bills and held to expiry, give a better return for the risk than holding SPY in both halves?",
+   "prediction": "None registered.",
+   "headline": "As registered: 0.20 always 7.98% a year (return for the risk 1.33 / 1.51 by half), 0.30 always 8.17% (1.00 / 0.90), against SPY 13.11% (0.40 / 0.89): both pass; both 200-day versions fail the second half (0.88, 0.80). Started on the other January 2020 quote days: 5 of 10 paths pass at 0.20, 3 of 10 at 0.30, 0 of 10 gated; return 3.45% to 8.17% a year; worst fall on daily values 18% to 28% against SPY's 34%.",
+   "verdict": "PASS AS REGISTERED FOR THE TWO ALWAYS VERSIONS, BUT THE PASS DEPENDS ON THE START DAY (MARCH 2020). THE 200-DAY RULE FAILS. NOT A RESULT TO ACT ON",
+   "why": "The registered cycle sold its puts on 3 Feb and 2 Mar 2020 and lost 4.6% while SPY fell 34%; a start three weeks later loses 27.8% on one put. The second half (from mid-2023, no large fall) holds on every path for 0.20 always (1.51 to 1.69 against 0.89). SPY was above its 200-day when the 2020 fall began, so the gate sold into it. Month-end values hid a fall of about 20%; open puts are marked without time value.",
+   "gates": [
+    {
+     "id": "delta_20_always",
+     "test": "return for the risk above SPY and return above T-bills, in both halves",
+     "result": "1.33 / 1.51 against SPY 0.4 / 0.89; 5 of 10 start days pass",
+     "pass": true
+    },
+    {
+     "id": "delta_20_spy_above_200d",
+     "test": "return for the risk above SPY and return above T-bills, in both halves",
+     "result": "1.31 / 0.88 against SPY 0.4 / 0.89; 0 of 10 start days pass",
+     "pass": false
+    },
+    {
+     "id": "delta_30_always",
+     "test": "return for the risk above SPY and return above T-bills, in both halves",
+     "result": "1.0 / 0.9 against SPY 0.4 / 0.89; 3 of 10 start days pass",
+     "pass": true
+    },
+    {
+     "id": "delta_30_spy_above_200d",
+     "test": "return for the risk above SPY and return above T-bills, in both halves",
+     "result": "1.18 / 0.8 against SPY 0.4 / 0.89; 0 of 10 start days pass",
+     "pass": false
+    }
+   ]
   }
  ]
 }
