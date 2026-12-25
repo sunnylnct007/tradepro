@@ -60,7 +60,7 @@ def half_close(k: pd.DataFrame, q: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     return k, {"closed_early": early, "quote_days_seen": seen, "quote_days_skipped_a_leg_unquoted": skipped}
 
 
-def account(k: pd.DataFrame, limit, exit_col: str, pnl_col: str, rules: bool = True) -> dict:
+def account(k: pd.DataFrame, limit, exit_col: str, pnl_col: str, rules: bool = True, scale_to: float | None = None) -> dict:
     taken, open_ = [], []                          # open_: (exit date, sector, max loss $)
     peak_open, peak_risk = 0, 0.0
     for d, day in k.groupby("date"):
@@ -76,13 +76,18 @@ def account(k: pd.DataFrame, limit, exit_col: str, pnl_col: str, rules: bool = T
         peak_open, peak_risk = max(peak_open, len(open_)), max(peak_risk, sum(o[2] for o in open_))
     t = k.loc[taken]
     usd = (t[pnl_col] * t.w * 100).rename("usd")
+    if scale_to:
+        usd = usd * scale_to / ((1 - t.w5_nat) * t.w * 100)
+    mm = usd.groupby(t.date.dt.to_period("M")).mean()
+    tval = float(mm.mean() / (mm.std(ddof=1) / np.sqrt(len(mm)))) if len(mm) > 5 and mm.std(ddof=1) > 0 else None
     led = pd.DataFrame({"exit": t[exit_col], "usd": usd}).sort_values("exit")
     eq = led.groupby("exit").usd.sum().cumsum()
     dd = eq - np.maximum(eq.cummax(), 0.0)
     m = led.groupby(led.exit.dt.to_period("M")).usd.sum()
     trough = dd.idxmin() if len(dd) else None
     return {"trades": int(len(t)), "names": int(t.sym.nunique()), "total_profit_usd": round(float(usd.sum())),
-            "win_pct": round(100 * float((usd > 0).mean()), 1), "average_usd": round(float(usd.mean()), 1),
+            "win_pct": round(100 * float((usd > 0).mean()), 1),
+            "t_monthly_block": None if tval is None else round(tval, 2), "entry_months": int(len(mm)), "average_usd": round(float(usd.mean()), 1),
             "worst_trade_usd": round(float(usd.min())),
             "worst_fall_from_peak_usd": round(float(dd.min())), "fall_ended": str(trough.date()) if trough is not None else None,
             "fall_began": str(eq[:trough].idxmax().date()) if trough is not None and dd.min() < 0 else None,
@@ -108,11 +113,21 @@ def main() -> int:
     for name, ex, pn in (("held_to_expiry", "expiry", "pnl_nat"), ("closed_at_half_credit", "exit_half", "pnl_half_close")):
         out[name] = {lab: account(k, lim, ex, pn) for lab, lim in LIMITS.items()}
         out[name]["all_350_no_rules"] = account(k, None, ex, pn, rules=False)
+    cap = 1500.0
+    ml = (1 - k.w5_nat) * k.w * 100
+    out["addendum_1"] = {"max_loss_limit_usd": cap, "of_350_above_the_limit": int((ml > cap).sum()),
+                         "names_above_the_limit": sorted(k[ml > cap].sym.unique()),
+                         "A_live_limit_one_contract": account(k[ml <= cap], 5, "expiry", "pnl_nat"),
+                         "B_every_trade_scaled": account(k, 5, "expiry", "pnl_nat", scale_to=cap),
+                         "C_live_limit_scaled": account(k[ml <= cap], 5, "expiry", "pnl_nat", scale_to=cap)}
     f = Path(__file__).resolve().parents[1] / "put_spreads_one_account_v1_result.json"
     f.write_text(json.dumps(out, indent=1, default=str) + "\n")
-    print(json.dumps({a: b for a, b in out.items() if a not in ("held_to_expiry", "closed_at_half_credit")}, default=str))
-    for name in ("held_to_expiry", "closed_at_half_credit"):
+    print(json.dumps({a: b for a, b in out.items() if a not in ("held_to_expiry", "closed_at_half_credit", "addendum_1")}, default=str))
+    for name in ("held_to_expiry", "closed_at_half_credit", "addendum_1"):
         for lab, x in out[name].items():
+            if not isinstance(x, dict):
+                print(name, lab, x)
+                continue
             print(name, lab, {a: b for a, b in x.items() if a != "by_year_usd"})
             print("   ", x["by_year_usd"])
     return 0

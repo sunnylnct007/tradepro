@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — ONE ACCOUNT, FINAL VERSION: THE LIVE $1,500 MAXIMUM-LOSS LIMIT (REPORT ONLY, NO FURTHER VARIATIONS)
+- Owner: "This is the final version: no further variations, whatever it shows." Registered first (17bbeabd). Addendum in `strategies/PUT_SPREADS_ONE_ACCOUNT_V1_RESULT.md`. Limit 5, one a day, one a sector, held to expiry.
+- Live limit (skip a maximum loss above $1,500, 73 of 350; one contract): 74 trades, $2,158, t 1.97, worst fall $3,066, worst month Sep 2022 −$1,619.
+- Every trade scaled to $1,500 of maximum loss: 82 trades, $6,405, t 2.91, worst fall $3,984, worst month Sep 2022 −$2,190. Fractions of a contract: a sizing reference only.
+- Both lose in 2026 (−$902, −$583). No rule changed. Do not run more variations of this account.
+
 ### 2026-12-25 — THE 350 PUT SPREADS AS ONE ACCOUNT: 84 TRADES, $3,369, FALL FROM A PEAK $5,006 (REPORT ONLY)
 - Owner asked: the 350 bid/ask-judged put spreads in date order, one contract each, one new a day, one a sector, limits of 3, 5, 10 and none. Registered first (da42aca8). `strategies/PUT_SPREADS_ONE_ACCOUNT_V1_RESULT.md`. No rule changed.
 - Held to expiry: limit 3: 69 trades, $2,162, worst fall from a peak $5,824, worst month Jul 2026 −$5,383. Limit 5: 82, $2,978, fall $5,397. Limit 10 and no limit: 84, $3,369, fall $5,006, worst month −$4,257. All 350 with no rules: $50,204, fall $9,931, up to 35 open.
