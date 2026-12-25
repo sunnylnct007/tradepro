@@ -96,8 +96,8 @@ The month-end figure of −4.45% hid a fall of about 20% inside March 2020.
 ## What it means
 
 - Selling cash-secured SPY puts made less than holding SPY on every path
-  (3.5% to 8.2% a year against 13.1%), with smaller falls (18% to 28% at
-  worst against 34%).
+  (2.8% to 8.5% a year across all versions against 13.1%), with smaller
+  falls (7% to 30% at worst on daily values against 34%).
 - Whether that is "a better return for the risk" depends on where a
   monthly cycle happened to fall in February and March 2020. As
   registered: PASS for the two "always" versions. Across start days: half
