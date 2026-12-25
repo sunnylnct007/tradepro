@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — CALL SPREADS: THE TWO PUT LEADS DO NOT CARRY OVER (TOO FEW, AND LOSING)
+- Owner asked for the bid/ask-judged test and the 2-times band on single-stock call spreads, same pass mark, rising and falling markets apart. Registered first (278eaff2). `strategies/CALL_SPREADS_PRICE_RULE_V1_RESULT.md`.
+- 27,270 call spreads, 38 names. Bid/ask-judged: 52 kept, −2.48% of width at the bid/ask. 2 times: 87 kept, −5.74. Both under the 100 needed. Unfiltered −9.19 (t −8.72); the rule as it stands 266 at −8.74.
+- SPY above its 200-day at entry: +5.91 (35) and −2.35 (62). At or below: −19.75 (17) and −14.13 (25). Small cells, no t of 2.
+- Kept calls cost about twice what their past record said. Names are today's survivors (they rose), which cuts against calls. Review list item 8. Nothing changed.
+
 ### 2026-12-25 — BID-CREDIT PAPER RECORD (owner): EVERY PAIR THAT PASSES AT THE BID/ASK CREDIT, FROM MON 28 DEC
 - Owner, 25 Dec: "Leave the live rule unchanged until 29 January, and keep the bid-price version first on the review list. From Monday, record on paper every spread that passes at the bid credit, with its similar-movers result."
 - `strategies/BID_CREDIT_RECORD_V1.md`. Each trade list build (two live runs and the nightly one) lists the pairs that pass every part of the price rule when the credit is the bid/ask credit, with the similar-movers reading, and stores them in settings `bid_credit_record`, settled at expiry. **It changes no row and no check.** No orders.
