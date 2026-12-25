@@ -356,6 +356,11 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — PRICE RULE ON REAL QUOTES, ADDENDUM 1: THE LOSS IS IN THE 1.5–2 BAND
+- Asked by the owner's assistant after the first result; registered before running (01046d92); **no verdict, the FAIL stands, rule unchanged.** Same result file.
+- Quote check (midpoint credit over 5 points outside the two legs' deltas) removed 8 of 1,213.
+- Credit 2 times or more the average past loss: 452 trades, +4.96% of width at the bid/ask, t 4.72, halves +7.74 / +2.94. Credit 1.5 to 2 times: 753 trades, −1.17 at the bid/ask, negative in both halves. On the 29 Jan review list as a lead (fifth cut of the same quotes, surviving names).
+
 ### 2026-12-25 — PRICE RULE ON REAL QUOTES: FAILS AT THE BID/ASK, PAYS ONLY WITH A BETTER FILL
 - Owner asked: of the real-chain stock put spreads (2019–2026, 29,470 trades), keep those that passed the price rule on the entry day with no earnings to expiry. Pass mark registered first (a5bd4c83). `strategies/PRICE_RULE_ON_REAL_CHAINS_V1_RESULT.md`.
 - 1,213 kept. At the bid/ask +1.11% of width, t 1.77, halves +2.48 / +0.07: FAIL (t under 2). Halfway +3.70 (t 3.63) and midpoint +6.29 (t 5.21) meet the mark, which is not a pass: the source cannot show those fills. 2026 is −2.39 at the bid/ask. Unfiltered: −3.48.

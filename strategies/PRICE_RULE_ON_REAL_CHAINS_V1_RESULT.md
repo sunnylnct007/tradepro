@@ -111,3 +111,65 @@ did not offer.
 
 The rule was not changed. The trade list checks stay frozen until
 29 Jan 2027.
+
+---
+
+# Addendum 1 (25 Dec 2026): a quote check and two bands of the rule
+
+Registered before it was run: `PRICE_RULE_ON_REAL_CHAINS_ADDENDUM_1.md`
+(01046d92). Asked for after the result above was read, so **these cuts
+carry no verdict and the verdict above stands.** The rule is not changed.
+
+## The quote check removed 8 of 1,213 trades
+
+A trade is left out when its midpoint credit as a share of width is more
+than 5 points above the short leg's delta or more than 5 points below the
+long leg's. All 8 removed were above the short delta; none was below the
+long delta and every long leg had a delta. The 8 show why the check is
+fair: +22.91 at the midpoint and −1.65 at the bid/ask.
+
+## The two bands (1,205 trades), % of width a trade after costs
+
+| Band | Fill | Trades | Win rate | Average | t | First half | Second half | Worst month | Meets the original mark |
+|---|---|---|---|---|---|---|---|---|---|
+| 1.5 to 2 times | bid/ask | 753 | 81.4% | −1.17 | 0.67 | −0.52 | −1.69 | Aug 2022: −38.12 (25) | no |
+| 1.5 to 2 times | halfway | 753 | 81.5% | +1.14 | 2.09 | +1.37 | +0.96 | Aug 2022: −37.01 | yes |
+| 1.5 to 2 times | midpoint | 753 | 81.7% | +3.45 | 3.39 | +3.26 | +3.61 | Aug 2022: −35.91 | yes |
+| 2 times or more | bid/ask | 452 | 89.2% | +4.96 | 4.72 | +7.74 | +2.94 | Feb 2026: −23.47 (22) | yes |
+| 2 times or more | halfway | 452 | 89.4% | +7.84 | 7.18 | +9.84 | +6.39 | Feb 2026: −18.94 | yes |
+| 2 times or more | midpoint | 452 | 89.6% | +10.72 | 9.21 | +11.94 | +9.83 | Feb 2026: −14.41 | yes |
+| Both | bid/ask | 1,205 | 84.3% | +1.13 | 1.62 | +2.48 | +0.09 | Aug 2022: −34.67 (27) | no |
+| Both | halfway | 1,205 | 84.5% | +3.65 | 3.37 | +4.45 | +3.04 | Aug 2022: −33.58 | yes |
+| Both | midpoint | 1,205 | 84.6% | +6.18 | 4.93 | +6.41 | +6.00 | Aug 2022: −32.49 | yes |
+
+Halves: 333 and 420 trades in the lower band, 190 and 262 in the upper.
+No past loss was zero. In the lower band at the bid/ask the pooled average
+is negative while the t is positive: the average month gains a little and
+the busy months lose.
+
+## Each year at the bid/ask (trades, win rate, average)
+
+| Year | 1.5 to 2 times | 2 times or more |
+|---|---|---|
+| 2020 | 20, 100.0%, +7.28 | 18, 100.0%, +10.75 |
+| 2021 | 33, 100.0%, +8.95 | 17, 94.1%, +8.54 |
+| 2022 | 271, 79.7%, −1.99 | 154, 92.9%, +7.29 |
+| 2023 | 31, 80.6%, +3.25 | 7, 57.1%, −2.47 |
+| 2024 | 13, 100.0%, +13.15 | 3, 100.0%, +13.49 |
+| 2025 | 147, 85.7%, +2.29 | 44, 95.5%, +10.65 |
+| 2026 | 238, 75.6%, −5.86 | 209, 84.7%, +1.37 |
+
+Halfway and midpoint figures by year are in the result JSON
+(`addendum_1`).
+
+## Reading it
+
+- The loss sits in the 1.5 to 2 band. At the bid/ask it loses in both
+  halves, and in 2022 and 2026, the two years with most trades.
+- Two times or more is positive at the bid/ask in both halves with a t of
+  4.72. It is 452 trades, 363 of them in 2022 and 2026, and 2023 is
+  negative on 7 trades.
+- This band was looked at after the first result and on quotes now tested
+  five ways, on surviving names. It is a lead for the 29 Jan 2027 review
+  beside the bid/ask-judged cut above (350 trades, +8.52), which overlaps
+  it. Neither is a pass.
