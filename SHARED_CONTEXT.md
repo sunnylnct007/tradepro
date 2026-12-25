@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — TWO HOLIDAY STUDIES: PULLBACK "FELL ALONE" FAILS; THE 350 PUT SPREADS ARE POSITIVE IN EVERY MARKET SPLIT
+- Asked for by the owner's assistant. Both registered first (8169f843). No live rule, lane or trade-list check changed.
+- **Pullback, fell alone** (`strategies/PULLBACK_FELL_ALONE_V1_RESULT.md`): members on the day, 2008 to 2026, 5,734 trades. +0.31% a trade after cost (t 4.88) but +0.08 points over the average member bought the same day (t 1.47), and 2026 carries 46.9% of the excess. FAIL. Fell with the market: −0.09. The cache lacks 33% of member-days in 2008 (2% in 2026), which flatters the rule.
+- Against `quality_shock_context_v1` the sign differs (there, stock-specific 3% days did worse). Graded that study's way the sign still differs, so it is the event (a one-day 3% fall against the sector fund, against a five-session slide against SPY), not the grading. Which part of the event carries it was not tested.
+- **Put spreads by market** (`strategies/PUT_SPREADS_BY_MARKET_V1_RESULT.md`): the 350 bid/ask-judged trades are positive in all nine groups and both halves of each, +7.20 to +10.21% of width. 267 of 350 had VIX above its one-year median. SPY at or below its 200-day: +9.17, t 1.92, mostly 2022. Fell alone: 49 trades. No verdict; review list item 9.
+
 ### 2026-12-25 — CALL SPREADS: THE TWO PUT LEADS DO NOT CARRY OVER (TOO FEW, AND LOSING)
 - Owner asked for the bid/ask-judged test and the 2-times band on single-stock call spreads, same pass mark, rising and falling markets apart. Registered first (278eaff2). `strategies/CALL_SPREADS_PRICE_RULE_V1_RESULT.md`.
 - 27,270 call spreads, 38 names. Bid/ask-judged: 52 kept, −2.48% of width at the bid/ask. 2 times: 87 kept, −5.74. Both under the 100 needed. Unfiltered −9.19 (t −8.72); the rule as it stands 266 at −8.74.

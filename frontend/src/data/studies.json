@@ -2577,6 +2577,72 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "pullback_fell_alone_v1",
+   "date": "2026-12-25",
+   "title": "A pullback in an uptrend where the stock fell and the market did not, on S&P 500 members on the day",
+   "gatesFile": "strategies/PULLBACK_FELL_ALONE_GATES_V1.md",
+   "gatesCommit": "8169f843",
+   "resultFile": "strategies/PULLBACK_FELL_ALONE_V1_RESULT.md",
+   "question": "Above the 200-day with a rising 50-day, after a 5-session fall of a normal move that is 5 points worse than SPY and three down closes: does buying the next close and selling on the first close above the 5-day average (or the fifth close) beat buying the average member the same day?",
+   "prediction": "None registered.",
+   "headline": "5,734 trades 2008-2026: +0.31% a trade after cost (t 4.88, won 63.9%), but +0.08 points over the same-day all-member average (t 1.47); 2026 carries 46.9% of the excess. Fell with the market: -0.09 points (t -2.22).",
+   "verdict": "FAIL",
+   "why": "The gain is the general bounce after a weak week: the average member bought the same days made about +0.23%. Falling alone adds about 0.17 points over falling with the market, not enough to grade. The sign differs from quality_shock_context_v1 (stock-specific 3% days did worse); graded that study's way the sign still differs, so the events differ, not the grading. The cache lacks 33% of member-days in 2008 and 2% in 2026, which flatters the rule.",
+   "gates": [
+    {
+     "id": "P1",
+     "test": "at least 300 trades",
+     "result": "5734 trades",
+     "pass": true
+    },
+    {
+     "id": "P2",
+     "test": "mean return after cost above 0, t at least 2.0",
+     "result": "0.31%, t 4.88",
+     "pass": true
+    },
+    {
+     "id": "P3",
+     "test": "excess over the same-day all-member average above 0, t at least 2.0",
+     "result": "0.08 pts, t 1.47",
+     "pass": false
+    },
+    {
+     "id": "P4",
+     "test": "P3's mean above 0 in both halves",
+     "result": "0.17 / 0.05 pts",
+     "pass": true
+    },
+    {
+     "id": "P5",
+     "test": "no calendar year above 40% of the summed P3 excess",
+     "result": "largest year 2026: 46.9%",
+     "pass": false
+    }
+   ]
+  },
+  {
+   "id": "put_spreads_by_market_v1",
+   "date": "2026-12-25",
+   "title": "The 350 bid/ask-judged put spreads split by the market on the entry day",
+   "gatesFile": "strategies/PUT_SPREADS_BY_MARKET_GATES_V1.md",
+   "gatesCommit": "8169f843",
+   "resultFile": "strategies/PUT_SPREADS_BY_MARKET_V1_RESULT.md",
+   "question": "Does the result of the 350 put spreads kept by the bid/ask-judged price rule depend on SPY against its 200-day, VIX against its one-year median, SPY over 5 sessions, or whether the stock fell alone or with the market?",
+   "prediction": "None registered. No verdict by design.",
+   "headline": "Positive in all nine groups and in both halves of each: +7.20 to +10.21% of width at the bid/ask. SPY above its 200-day 180 at +7.91 (t 5.78), at or below 170 at +9.17 (t 1.92). VIX above its median 267 at +7.99, at or below 83 at +10.21. SPY up over 5 sessions 123 at +7.20, flat or down 227 at +9.24. Stock did not fall 144 at +7.27, fell with the market 157 at +9.60, fell alone 49 at +8.74.",
+   "verdict": "NO VERDICT (DESCRIPTION) - NO MARKET CONDITION TURNS THE RESULT NEGATIVE. NO CHANGE, TRADE LIST FROZEN TO 29 JAN",
+   "why": "The rule judged on the bid/ask credit mostly passes spreads when option prices are high (267 of 350 with VIX above its median). SPY at or below its 200-day is the one large group short of the mark: 146 of its 170 trades are from 2022. Nine groups on trades already found; differences between them are within noise.",
+   "gates": [
+    {
+     "id": "split",
+     "test": "description only; a group is a lead only if it alone meets the original mark",
+     "result": "six of nine groups meet it; the three that do not are positive (two under 100 trades, one at t 1.92)",
+     "pass": true
+    }
+   ]
   }
  ]
 }

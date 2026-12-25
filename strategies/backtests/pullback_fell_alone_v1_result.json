@@ -1,0 +1,512 @@
+{
+ "study": "PULLBACK_FELL_ALONE_V1",
+ "gates_file": "strategies/PULLBACK_FELL_ALONE_GATES_V1.md",
+ "verdict": "FAIL",
+ "gates": [
+  {
+   "id": "P1",
+   "test": "at least 300 trades",
+   "result": "5734 trades",
+   "pass": true
+  },
+  {
+   "id": "P2",
+   "test": "mean return after cost above 0, t at least 2.0",
+   "result": "0.31%, t 4.88",
+   "pass": true
+  },
+  {
+   "id": "P3",
+   "test": "excess over the same-day all-member average above 0, t at least 2.0",
+   "result": "0.08 pts, t 1.47",
+   "pass": false
+  },
+  {
+   "id": "P4",
+   "test": "P3's mean above 0 in both halves",
+   "result": "0.17 / 0.05 pts",
+   "pass": true
+  },
+  {
+   "id": "P5",
+   "test": "no calendar year above 40% of the summed P3 excess",
+   "result": "largest year 2026: 46.9%",
+   "pass": false
+  }
+ ],
+ "period": {
+  "from": "2008-01-04",
+  "to": "2026-11-30"
+ },
+ "names_with_bars": 660,
+ "skipped": {
+  "no_bar_next_session": 1,
+  "not_finished_at_last_bar": 6
+ },
+ "graded": {
+  "n": 5734,
+  "names": 572,
+  "months": 222,
+  "mean_return_pct": 0.31,
+  "t_return": 4.88,
+  "won_pct": 63.9,
+  "excess_vs_all_members_pts": 0.08,
+  "t_excess": 1.47,
+  "first_half": [
+   1648,
+   0.45,
+   0.17
+  ],
+  "second_half": [
+   4086,
+   0.26,
+   0.05
+  ],
+  "average_hold_sessions": 2.79,
+  "worst_pct": -22.04,
+  "down_more_than_10pct_share": 1.3,
+  "ended_by": {
+   "close above 5-day average": 4805,
+   "fifth close": 929
+  }
+ },
+ "by_year": {
+  "2008": [
+   75,
+   68.0,
+   0.64,
+   0.61
+  ],
+  "2009": [
+   286,
+   64.0,
+   0.55,
+   0.31
+  ],
+  "2010": [
+   236,
+   64.0,
+   0.86,
+   0.45
+  ],
+  "2011": [
+   195,
+   65.1,
+   0.52,
+   0.24
+  ],
+  "2012": [
+   192,
+   66.1,
+   0.4,
+   0.1
+  ],
+  "2013": [
+   233,
+   62.7,
+   0.2,
+   -0.12
+  ],
+  "2014": [
+   150,
+   58.0,
+   0.02,
+   0.07
+  ],
+  "2015": [
+   112,
+   67.9,
+   0.55,
+   -0.13
+  ],
+  "2016": [
+   169,
+   63.9,
+   0.27,
+   0.08
+  ],
+  "2017": [
+   259,
+   65.6,
+   0.18,
+   -0.01
+  ],
+  "2018": [
+   253,
+   56.9,
+   -0.75,
+   -0.17
+  ],
+  "2019": [
+   258,
+   68.2,
+   0.27,
+   -0.03
+  ],
+  "2020": [
+   309,
+   67.3,
+   0.68,
+   0.27
+  ],
+  "2021": [
+   667,
+   64.9,
+   0.49,
+   0.15
+  ],
+  "2022": [
+   234,
+   59.0,
+   -0.01,
+   -0.28
+  ],
+  "2023": [
+   339,
+   58.7,
+   -0.06,
+   -0.19
+  ],
+  "2024": [
+   532,
+   64.7,
+   0.13,
+   -0.15
+  ],
+  "2025": [
+   481,
+   64.2,
+   0.32,
+   0.09
+  ],
+  "2026": [
+   754,
+   64.7,
+   0.52,
+   0.29
+  ]
+ },
+ "reported": {
+  "spy_above_200d": {
+   "n": 5259,
+   "names": 569,
+   "months": 191,
+   "mean_return_pct": 0.25,
+   "t_return": 1.13,
+   "won_pct": 63.4,
+   "excess_vs_all_members_pts": 0.07,
+   "t_excess": 0.8,
+   "first_half": [
+    1454,
+    0.31,
+    0.07
+   ],
+   "second_half": [
+    3805,
+    0.23,
+    0.06
+   ],
+   "average_hold_sessions": 2.81,
+   "worst_pct": -22.04,
+   "down_more_than_10pct_share": 1.3,
+   "ended_by": {
+    "close above 5-day average": 4378,
+    "fifth close": 881
+   }
+  },
+  "spy_at_or_below_200d": {
+   "n": 475,
+   "names": 254,
+   "months": 61,
+   "mean_return_pct": 1.02,
+   "t_return": 4.58,
+   "won_pct": 69.7,
+   "excess_vs_all_members_pts": 0.25,
+   "t_excess": 1.25,
+   "first_half": [
+    194,
+    1.5,
+    0.92
+   ],
+   "second_half": [
+    281,
+    0.69,
+    -0.21
+   ],
+   "average_hold_sessions": 2.67,
+   "worst_pct": -18.84,
+   "down_more_than_10pct_share": 1.5,
+   "ended_by": {
+    "close above 5-day average": 427,
+    "fifth close": 48
+   }
+  },
+  "fell_with_the_market": {
+   "n": 15980,
+   "names": 549,
+   "months": 223,
+   "mean_return_pct": 0.25,
+   "t_return": 1.16,
+   "won_pct": 65.9,
+   "excess_vs_all_members_pts": -0.09,
+   "t_excess": -2.22,
+   "first_half": [
+    7101,
+    0.47,
+    -0.05
+   ],
+   "second_half": [
+    8879,
+    0.07,
+    -0.11
+   ],
+   "average_hold_sessions": 2.59,
+   "worst_pct": -41.64,
+   "down_more_than_10pct_share": 0.8,
+   "ended_by": {
+    "close above 5-day average": 13849,
+    "fifth close": 2131
+   }
+  },
+  "condition_4_dropped": {
+   "n": 20137,
+   "names": 580,
+   "months": 225,
+   "mean_return_pct": 0.27,
+   "t_return": 1.7,
+   "won_pct": 65.6,
+   "excess_vs_all_members_pts": -0.04,
+   "t_excess": -1.33,
+   "first_half": [
+    8241,
+    0.47,
+    -0.02
+   ],
+   "second_half": [
+    11896,
+    0.13,
+    -0.05
+   ],
+   "average_hold_sessions": 2.64,
+   "worst_pct": -41.64,
+   "down_more_than_10pct_share": 0.9,
+   "ended_by": {
+    "close above 5-day average": 17332,
+    "fifth close": 2805
+   }
+  },
+  "without_three_down_closes": {
+   "n": 11416,
+   "names": 578,
+   "months": 225,
+   "mean_return_pct": 0.2,
+   "t_return": 2.47,
+   "won_pct": 62.5,
+   "excess_vs_all_members_pts": 0.02,
+   "t_excess": 1.05,
+   "first_half": [
+    3413,
+    0.29,
+    0.08
+   ],
+   "second_half": [
+    8003,
+    0.16,
+    -0.0
+   ],
+   "average_hold_sessions": 2.77,
+   "worst_pct": -40.1,
+   "down_more_than_10pct_share": 1.5,
+   "ended_by": {
+    "close above 5-day average": 9553,
+    "fifth close": 1863
+   }
+  },
+  "volatility_before_the_window": {
+   "n": 5669,
+   "names": 571,
+   "months": 222,
+   "mean_return_pct": 0.34,
+   "t_return": 5.42,
+   "won_pct": 64.3,
+   "excess_vs_all_members_pts": 0.09,
+   "t_excess": 1.91,
+   "first_half": [
+    1646,
+    0.49,
+    0.18
+   ],
+   "second_half": [
+    4023,
+    0.28,
+    0.06
+   ],
+   "average_hold_sessions": 2.79,
+   "worst_pct": -32.78,
+   "down_more_than_10pct_share": 1.2,
+   "ended_by": {
+    "close above 5-day average": 4765,
+    "fifth close": 904
+   }
+  },
+  "one_day_move_over_35pct_in_hold": 0,
+  "without_those": {
+   "n": 5734,
+   "names": 572,
+   "months": 222,
+   "mean_return_pct": 0.31,
+   "t_return": 4.88,
+   "won_pct": 63.9,
+   "excess_vs_all_members_pts": 0.08,
+   "t_excess": 1.47,
+   "first_half": [
+    1648,
+    0.45,
+    0.17
+   ],
+   "second_half": [
+    4086,
+    0.26,
+    0.05
+   ],
+   "average_hold_sessions": 2.79,
+   "worst_pct": -22.04,
+   "down_more_than_10pct_share": 1.3,
+   "ended_by": {
+    "close above 5-day average": 4805,
+    "fifth close": 929
+   }
+  },
+  "bars_ended_inside_hold": 0,
+  "member_days_without_a_price_pct_by_year": {
+   "2008": 32.7,
+   "2009": 32.0,
+   "2010": 30.6,
+   "2011": 29.1,
+   "2012": 27.5,
+   "2013": 26.2,
+   "2014": 25.4,
+   "2015": 23.5,
+   "2016": 21.3,
+   "2017": 19.2,
+   "2018": 17.9,
+   "2019": 15.6,
+   "2020": 12.7,
+   "2021": 10.8,
+   "2022": 8.4,
+   "2023": 6.4,
+   "2024": 5.2,
+   "2025": 3.8,
+   "2026": 2.4
+  },
+  "graded_as_quality_shock_context_v1": {
+   "all_signals_10_sessions_vs_own_ordinary": {
+    "n": 8754,
+    "names": 571,
+    "months": 222,
+    "mean_return_pct": 0.64,
+    "t_return": 3.77,
+    "won_pct": 53.7,
+    "excess_vs_all_members_pts": 0.19,
+    "t_excess": 1.47,
+    "first_half": [
+     2464,
+     0.55,
+     0.06
+    ],
+    "second_half": [
+     6290,
+     0.68,
+     0.24
+    ],
+    "average_hold_sessions": 10.0,
+    "worst_pct": -34.74,
+    "down_more_than_10pct_share": 5.3,
+    "ended_by": {
+     "10 sessions": 8754
+    }
+   },
+   "added_after_the_result_fell_with_the_market_10_sessions_vs_own_ordinary": {
+    "n": 24057,
+    "names": 549,
+    "months": 223,
+    "mean_return_pct": 0.37,
+    "t_return": 2.83,
+    "won_pct": 54.8,
+    "excess_vs_all_members_pts": -0.04,
+    "t_excess": 1.06,
+    "first_half": [
+     10700,
+     0.71,
+     0.29
+    ],
+    "second_half": [
+     13357,
+     0.11,
+     -0.3
+    ],
+    "average_hold_sessions": 10.0,
+    "worst_pct": -57.79,
+    "down_more_than_10pct_share": 3.3,
+    "ended_by": {
+     "10 sessions": 24057
+    }
+   },
+   "this_rule_fall_2pts_worse_than_spy_on_signal_day": {
+    "n": 2599,
+    "names": 529,
+    "months": 217,
+    "mean_return_pct": 0.48,
+    "t_return": 4.65,
+    "won_pct": 64.3,
+    "excess_vs_all_members_pts": 0.25,
+    "t_excess": 2.6,
+    "first_half": [
+     732,
+     0.52,
+     0.25
+    ],
+    "second_half": [
+     1867,
+     0.47,
+     0.24
+    ],
+    "average_hold_sessions": 2.94,
+    "worst_pct": -22.04,
+    "down_more_than_10pct_share": 1.4,
+    "ended_by": {
+     "close above 5-day average": 2161,
+     "fifth close": 438
+    }
+   },
+   "this_rule_other": {
+    "n": 3135,
+    "names": 549,
+    "months": 218,
+    "mean_return_pct": 0.17,
+    "t_return": 2.51,
+    "won_pct": 63.6,
+    "excess_vs_all_members_pts": -0.05,
+    "t_excess": -0.27,
+    "first_half": [
+     916,
+     0.4,
+     0.11
+    ],
+    "second_half": [
+     2219,
+     0.08,
+     -0.12
+    ],
+    "average_hold_sessions": 2.67,
+    "worst_pct": -21.91,
+    "down_more_than_10pct_share": 1.2,
+    "ended_by": {
+     "close above 5-day average": 2644,
+     "fifth close": 491
+    }
+   }
+  }
+ },
+ "cost_pct_round_trip": 0.1
+}
