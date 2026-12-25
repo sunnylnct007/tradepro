@@ -589,6 +589,11 @@ def _trade_list_reply(art: dict, now, session_open: bool, symbols: set[str] | No
             "version": art.get("version"), "frozen": art.get("frozen"), "similar_movers": art.get("similar_movers"), "names": art.get("names"),
             "your_names_returned": len(mine), "sources": art.get("sources"), "record": art.get("record"),
             "record_note": art.get("record_note"),
+            "bid_credit_record": art.get("bid_credit_record"),
+            "bid_credit_passes": [x for x in art.get("bid_credit_passes") or [] if not symbols or x.get("symbol") in symbols],
+            "bid_credit_note": ("paper record only (BID_CREDIT_RECORD_V1): pairs that pass the price rule at the bid/ask credit, "
+                                "each with its similar-movers reading. It does not change any row's result; the live rule "
+                                "still judges the midpoint credit until the 29 Jan 2027 review"),
             "rows_note": ("every row" if all_rows or symbols else
                           "every row for the names on your lists, and every READY, CLOSE and CHECK row for the rest; "
                           "all_rows=true adds the other names' NO rows"),
@@ -694,7 +699,10 @@ def trade_list(symbols: str | None = None, all_rows: bool = False, shortlist: bo
     information only: it never passes, rejects or ranks a row. Order: READY first,
     then credit over the similar-mover loss. Built after the nightly scan and after
     each live spread run (10:00 and 13:00 New York). `sources` names any source that
-    was down. `record` counts the rows stored for grading at expiry. Screening
+    was down. `record` counts the rows stored for grading at expiry.
+    `bid_credit_passes` / `bid_credit_record` (BID_CREDIT_RECORD_V1, paper only):
+    the pairs that pass the price rule at the bid/ask credit, each with its
+    similar-movers reading, and the settled count; they change no row. Screening
     rules, not a proven edge. `symbols` = only those names. `shortlist=true`
     (LIVE_QUOTES_FAST_READ_V1 Part C) returns instead at most 15 pairs an
     assistant can price on its own when TradePro's prices are dark: the most
