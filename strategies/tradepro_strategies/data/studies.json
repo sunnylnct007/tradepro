@@ -2550,6 +2550,33 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "call_spreads_price_rule_v1",
+   "date": "2026-12-25",
+   "title": "Do the two put-spread leads (rule judged on the bid/ask credit; credit 2 times the past loss) hold for single-stock call spreads?",
+   "gatesFile": "strategies/CALL_SPREADS_PRICE_RULE_GATES_V1.md",
+   "gatesCommit": "278eaff2",
+   "resultFile": "strategies/CALL_SPREADS_PRICE_RULE_V1_RESULT.md",
+   "question": "On real end-of-day call quotes 2019-2026 (38 names, 27,270 call spreads), do call spreads that pass the price rule on the bid/ask credit, or at 2 times the average past loss, make money after costs?",
+   "prediction": "None registered. On puts the two cuts made +8.52 and +4.96% of width at the bid/ask.",
+   "headline": "Too few to grade: 52 trades judged on the bid/ask credit (-2.48% of width at the bid/ask, t 0.02) and 87 at 2 times (-5.74, t -2.14). Unfiltered call spreads lose 9.19 (t -8.72); the rule as it stands keeps 266 at -8.74. SPY above its 200-day: +5.91 (35) and -2.35 (62); at or below: -19.75 (17) and -14.13 (25)",
+   "verdict": "TOO FEW ON BOTH — NEITHER LEAD CARRIES OVER TO CALLS. NO CHANGE, TRADE LIST FROZEN TO 29 JAN",
+   "why": "The rule seldom lets a call through, and the calls it kept then cost about twice what their past record said (15% of width against 7%). The live price rule did not help calls on these quotes. The 38 names are today's survivors, which are names that rose, so the list cuts against call selling.",
+   "gates": [
+    {
+     "id": "A",
+     "test": "rule judged on the bid/ask credit: 100 trades, average above zero, monthly-block t of 2 or more, above zero in each half, at the bid/ask",
+     "result": "52 trades; -2.48, t 0.02; halves -27.82, +4.32",
+     "pass": false
+    },
+    {
+     "id": "B",
+     "test": "credit 2 times or more the past loss with the quote check: same marks",
+     "result": "87 trades; -5.74, t -2.14; halves -16.70, -2.67",
+     "pass": false
+    }
+   ]
   }
  ]
 }
