@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — THE 350 PUT SPREADS AS ONE ACCOUNT: 84 TRADES, $3,369, FALL FROM A PEAK $5,006 (REPORT ONLY)
+- Owner asked: the 350 bid/ask-judged put spreads in date order, one contract each, one new a day, one a sector, limits of 3, 5, 10 and none. Registered first (da42aca8). `strategies/PUT_SPREADS_ONE_ACCOUNT_V1_RESULT.md`. No rule changed.
+- Held to expiry: limit 3: 69 trades, $2,162, worst fall from a peak $5,824, worst month Jul 2026 −$5,383. Limit 5: 82, $2,978, fall $5,397. Limit 10 and no limit: 84, $3,369, fall $5,006, worst month −$4,257. All 350 with no rules: $50,204, fall $9,931, up to 35 open.
+- Why so much less: the 350 are the same few names repeated (8 sector groups); one a sector removes 204, one a day 62. The 84 taken made +4.59% of width against +9.76 for the skipped (t −1.7). The ranking has no relation to the result. One $4,432 loss exceeds the whole profit.
+- **Closing at half the credit is untested:** the quotes hold a spread's strikes on under one later day a trade (3 early closes). Needs daily quotes of open strikes. Review list item 10.
+
 ### 2026-12-25 — TWO HOLIDAY STUDIES: PULLBACK "FELL ALONE" FAILS; THE 350 PUT SPREADS ARE POSITIVE IN EVERY MARKET SPLIT
 - Asked for by the owner's assistant. Both registered first (8169f843). No live rule, lane or trade-list check changed.
 - **Pullback, fell alone** (`strategies/PULLBACK_FELL_ALONE_V1_RESULT.md`): members on the day, 2008 to 2026, 5,734 trades. +0.31% a trade after cost (t 4.88) but +0.08 points over the average member bought the same day (t 1.47), and 2026 carries 46.9% of the excess. FAIL. Fell with the market: −0.09. The cache lacks 33% of member-days in 2008 (2% in 2026), which flatters the rule.

@@ -1,0 +1,332 @@
+{
+ "gates_file": "PUT_SPREADS_ONE_ACCOUNT_GATES_V1.md",
+ "trades_available": 350,
+ "entry_days": 192,
+ "days_with_more_than_one": 83,
+ "sectors": {
+  "SOXX": [
+   "MU",
+   "NVDA"
+  ],
+  "XLE": [
+   "XOM"
+  ],
+  "XLF": [
+   "JPM",
+   "MA",
+   "V"
+  ],
+  "XLI": [
+   "CAT"
+  ],
+  "XLK": [
+   "ACN",
+   "GOOGL",
+   "IBM",
+   "MSFT"
+  ],
+  "XLP": [
+   "PEP",
+   "PG"
+  ],
+  "XLV": [
+   "ABBV",
+   "JNJ",
+   "MRK",
+   "UNH"
+  ],
+  "XLY": [
+   "HD"
+  ]
+ },
+ "average_width_usd_a_contract": 1604,
+ "half_credit_close": {
+  "closed_early": 3,
+  "quote_days_seen": 283,
+  "quote_days_skipped_a_leg_unquoted": 86
+ },
+ "held_to_expiry": {
+  "limit_3": {
+   "trades": 69,
+   "names": 14,
+   "total_profit_usd": 2162,
+   "win_pct": 84.1,
+   "average_usd": 31.3,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5824,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-05-22",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -5383
+   },
+   "losing_months": 6,
+   "months": 36,
+   "most_open_at_once": 3,
+   "most_at_risk_usd": 6505,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -365,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3240,
+    "2026": -2554
+   }
+  },
+  "limit_5": {
+   "trades": 82,
+   "names": 15,
+   "total_profit_usd": 2978,
+   "win_pct": 85.4,
+   "average_usd": 36.3,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5397,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-03-20",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -4257
+   },
+   "losing_months": 7,
+   "months": 36,
+   "most_open_at_once": 5,
+   "most_at_risk_usd": 7249,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -21,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3289,
+    "2026": -2132
+   }
+  },
+  "limit_10": {
+   "trades": 84,
+   "names": 15,
+   "total_profit_usd": 3369,
+   "win_pct": 85.7,
+   "average_usd": 40.1,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5006,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-03-20",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -4257
+   },
+   "losing_months": 7,
+   "months": 36,
+   "most_open_at_once": 6,
+   "most_at_risk_usd": 8374,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -21,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3289,
+    "2026": -1741
+   }
+  },
+  "no_limit": {
+   "trades": 84,
+   "names": 15,
+   "total_profit_usd": 3369,
+   "win_pct": 85.7,
+   "average_usd": 40.1,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5006,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-03-20",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -4257
+   },
+   "losing_months": 7,
+   "months": 36,
+   "most_open_at_once": 6,
+   "most_at_risk_usd": 8374,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -21,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3289,
+    "2026": -1741
+   }
+  },
+  "all_350_no_rules": {
+   "trades": 350,
+   "names": 18,
+   "total_profit_usd": 50204,
+   "win_pct": 90.0,
+   "average_usd": 143.4,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -9931,
+   "fall_ended": "2026-07-31",
+   "fall_began": "2026-06-12",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -8105
+   },
+   "losing_months": 6,
+   "months": 38,
+   "most_open_at_once": 35,
+   "most_at_risk_usd": 57307,
+   "by_year_usd": {
+    "2020": 478,
+    "2021": 1617,
+    "2022": 19830,
+    "2023": 1018,
+    "2024": 4712,
+    "2025": 7967,
+    "2026": 14583
+   }
+  }
+ },
+ "closed_at_half_credit": {
+  "limit_3": {
+   "trades": 69,
+   "names": 14,
+   "total_profit_usd": 2162,
+   "win_pct": 84.1,
+   "average_usd": 31.3,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5824,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-05-22",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -5383
+   },
+   "losing_months": 6,
+   "months": 36,
+   "most_open_at_once": 3,
+   "most_at_risk_usd": 6505,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -365,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3240,
+    "2026": -2554
+   }
+  },
+  "limit_5": {
+   "trades": 82,
+   "names": 15,
+   "total_profit_usd": 2978,
+   "win_pct": 85.4,
+   "average_usd": 36.3,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5397,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-03-20",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -4257
+   },
+   "losing_months": 7,
+   "months": 36,
+   "most_open_at_once": 5,
+   "most_at_risk_usd": 7249,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -21,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3289,
+    "2026": -2132
+   }
+  },
+  "limit_10": {
+   "trades": 84,
+   "names": 15,
+   "total_profit_usd": 3369,
+   "win_pct": 85.7,
+   "average_usd": 40.1,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5006,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-03-20",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -4257
+   },
+   "losing_months": 7,
+   "months": 36,
+   "most_open_at_once": 6,
+   "most_at_risk_usd": 8374,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -21,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3289,
+    "2026": -1741
+   }
+  },
+  "no_limit": {
+   "trades": 84,
+   "names": 15,
+   "total_profit_usd": 3369,
+   "win_pct": 85.7,
+   "average_usd": 40.1,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -5006,
+   "fall_ended": "2026-07-24",
+   "fall_began": "2026-03-20",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -4257
+   },
+   "losing_months": 7,
+   "months": 36,
+   "most_open_at_once": 6,
+   "most_at_risk_usd": 8374,
+   "by_year_usd": {
+    "2020": 271,
+    "2021": 258,
+    "2022": -21,
+    "2023": 432,
+    "2024": 881,
+    "2025": 3289,
+    "2026": -1741
+   }
+  },
+  "all_350_no_rules": {
+   "trades": 350,
+   "names": 18,
+   "total_profit_usd": 49973,
+   "win_pct": 90.0,
+   "average_usd": 142.8,
+   "worst_trade_usd": -4432,
+   "worst_fall_from_peak_usd": -10172,
+   "fall_ended": "2026-07-31",
+   "fall_began": "2026-06-12",
+   "worst_month": {
+    "month": "2026-07",
+    "usd": -8105
+   },
+   "losing_months": 6,
+   "months": 38,
+   "most_open_at_once": 35,
+   "most_at_risk_usd": 57307,
+   "by_year_usd": {
+    "2020": 478,
+    "2021": 1617,
+    "2022": 19701,
+    "2023": 1018,
+    "2024": 4712,
+    "2025": 7967,
+    "2026": 14481
+   }
+  }
+ }
+}
