@@ -27,6 +27,48 @@ namespace TradePro.Api.Endpoints;
 /// </summary>
 public static class DataReadinessEndpoints
 {
+    public sealed record DeskCheckRow(string Key, string Label, string Status, string Reason, string[] Names);
+
+    /// <summary>The desk checks out of the published artifact. Pure.</summary>
+    public static (List<DeskCheckRow> checks, string? headline) ParseDeskChecks(string? artifactJson)
+    {
+        var outp = new List<DeskCheckRow>();
+        if (string.IsNullOrWhiteSpace(artifactJson)) return (outp, null);
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(artifactJson);
+            var root = doc.RootElement;
+            string? Str(System.Text.Json.JsonElement e, string k) =>
+                e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+            if (root.TryGetProperty("checks", out var arr) && arr.ValueKind == System.Text.Json.JsonValueKind.Array)
+                foreach (var c in arr.EnumerateArray())
+                {
+                    var names = c.TryGetProperty("names", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.Array
+                        ? n.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+                        : Array.Empty<string>();
+                    outp.Add(new DeskCheckRow(Str(c, "key") ?? "", Str(c, "label") ?? "", Str(c, "status") ?? "unknown",
+                        Str(c, "reason") ?? "", names));
+                }
+            return (outp, Str(root, "headline"));
+        }
+        catch
+        {
+            return (outp, null);
+        }
+    }
+
+    /// <summary>The headline: a red or unverified desk check outranks "all data current". Pure.</summary>
+    public static string DeskVerdict(string datasetsVerdict, IReadOnlyList<DeskCheckRow> checks, string? headline)
+    {
+        var red = checks.Where(c => c.Status == "red").ToList();
+        if (red.Count > 0)
+            return "NOT READY — " + string.Join("; ", red.Select(c => c.Label + ": " + c.Reason));
+        var unknown = checks.Where(c => c.Status == "unknown").ToList();
+        if (unknown.Count > 0)
+            return "NOT VERIFIED — " + string.Join("; ", unknown.Select(c => c.Label + ": " + c.Reason));
+        return datasetsVerdict;
+    }
+
     // A dataset is judged against the cadence it is SUPPOSED to have, not
     // against a generic timeout — daily bars may legitimately be ~3 days old
     // over a long weekend, while a 30-minute intraday lane is broken after 2h
@@ -610,10 +652,21 @@ public static class DataReadinessEndpoints
                 : usableCount >= total - 1 ? "USABLE WITH GAPS"
                 : "DEGRADED — CHECK BEFORE TRADING";
 
+            // DESK CHECKS (24 Dec 2026). The six rows above say a file arrived. On 24 Dec they
+            // read "ALL DATA CURRENT, 6 of 6" while 36 of 62 desk names could not be rated and the
+            // day's only live spread scan had no prices. The nightly `tradepro-desk-decisions` job
+            // publishes whether the desk's DECISIONS could be made; a red one there is the headline.
+            var datasetsVerdict = verdict;
+            var (deskChecks, deskHeadline, deskAsOf) = await ReadDeskChecksAsync(conn);
+            verdict = DeskVerdict(verdict, deskChecks, deskHeadline);
+
             return Results.Ok(new
             {
                 generatedAtUtc = now,
                 verdict,
+                datasetsVerdict,
+                deskChecks,
+                deskChecksAsOfUtc = deskAsOf,
                 usable = usableCount,
                 total,
                 datasets = rows,
@@ -624,6 +677,25 @@ public static class DataReadinessEndpoints
         });
 
         return app;
+
+        static async Task<(List<DeskCheckRow> checks, string? headline, DateTime? asOf)> ReadDeskChecksAsync(
+            System.Data.Common.DbConnection conn)
+        {
+            try
+            {
+                var r = await conn.QueryFirstOrDefaultAsync(@"
+                    SELECT artifact::text AS artifact_text, as_of_utc
+                    FROM today_setups_results
+                    WHERE universe = 'desk-decisions' AND label = 'latest' LIMIT 1;");
+                if (r is null) return (new List<DeskCheckRow>(), null, null);
+                var (checks, headline) = ParseDeskChecks((string)r.artifact_text);
+                return (checks, headline, (DateTime?)r.as_of_utc);
+            }
+            catch
+            {
+                return (new List<DeskCheckRow>(), null, null);
+            }
+        }
 
         static string Trim(string? s)
             => string.IsNullOrWhiteSpace(s) ? "(no summary)"

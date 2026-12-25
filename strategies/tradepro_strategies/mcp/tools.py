@@ -5160,7 +5160,10 @@ def get_data_readiness() -> dict:
     """Is the data there or not, and since when — one row per DATASET rather
     than per job. Call this BEFORE presenting any screen output as tradeable:
     a dataset marked unusable means figures derived from it are stale or
-    absent, and `brokenSince` says when that started."""
+    absent, and `brokenSince` says when that started. `deskChecks` says whether
+    the desk's decisions could be made (names rated, live scan priced, levels
+    checked); a red one is the `verdict`, and `datasetsVerdict` keeps the
+    six-row answer."""
     try:
         d = _get("/api/data-readiness")
     except ApiUnreachable as exc:

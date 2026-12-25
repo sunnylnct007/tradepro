@@ -446,6 +446,25 @@ def owner_levels_step(base: str, token: str | None, *, dry_run: bool = False, no
         events = PL.evaluate(doc, quotes, now=now)
         for e in events:
             print(f"  LEVEL: {e['text']}")
+        if not dry_run:
+            # What was checked and when, for the nightly "levels checked" desk check (24 Dec 2026).
+            try:
+                import datetime as _dw
+                fresh = _decoded(kv_get(PL.KEY)) or doc
+                stamped = {**fresh, "watch": {
+                    "last_checked_utc": (now or _dw.datetime.now(_dw.timezone.utc)).isoformat(timespec="seconds"),
+                    "checked_ids": sorted(k for k, v in live.items() if v["symbol"] in quotes),
+                    "no_quote": out["no_quote"],
+                    "sources": {s: q.get("source") for s, q in sorted(quotes.items())}}}
+                if kv_put is None:
+                    import requests as _rq
+                    _rq.put(f"{base.rstrip('/')}/api/settings-kv/{PL.KEY}", headers=_kv_headers(token),
+                            json=stamped, timeout=20).raise_for_status()
+                else:
+                    kv_put(PL.KEY, stamped)
+                doc = stamped
+            except Exception as exc:  # noqa: BLE001 — the check itself already ran
+                log.warning("price-level watch stamp not stored: %s", exc)
         if events and not dry_run:
             subj = "[LEVEL] " + ", ".join(f"{e['symbol']} {e['op']} {e['level']:g}" for e in events)[:90]
             text = "\n".join(["TradePro price levels", "",

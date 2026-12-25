@@ -126,6 +126,7 @@ tradepro-spread-candidates-live = "tradepro_strategies.cli.spread_candidates_liv
 tradepro-put-floors = "tradepro_strategies.cli.put_floors:main"
 tradepro-core-candidates = "tradepro_strategies.cli.core_candidates:main"
 tradepro-desk-verdicts = "tradepro_strategies.cli.desk_verdicts:main"
+tradepro-desk-decisions = "tradepro_strategies.cli.desk_decisions:main"
 tradepro-news-ibkr-retest = "tradepro_strategies.cli.news_ibkr_retest:main"
 tradepro-news-ibkr-gateway = "tradepro_strategies.cli.news_ibkr_gateway:main"
 tradepro-news-score = "tradepro_strategies.cli.news_score:main"
