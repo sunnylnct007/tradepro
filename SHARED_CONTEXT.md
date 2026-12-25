@@ -356,6 +356,15 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — POST-EARNINGS PUTS FORWARD RECORD GRADED: MIXED. WON 85%, MADE ALMOST NOTHING. FEED STAYS PARKED
+- Claude asked for the live signals of 30 Aug to 4 Dec to be graded without changing the rule. Method registered first (020c0a2e). `strategies/POST_EARNINGS_PUTS_FORWARD_V1_RESULT.md`.
+- 136 published rows = 57 reports, 56 companies. 55 graded, 1 open (expires 31 Dec), 1 without later prices. Premium: 11 at the bid the screen recorded, 26 at a DoltHub end-of-day bid, 18 estimated.
+- As published: 85.5% won, +0.24% on cash weighted by size (+0.08% unweighted, t 0.09), fifth-worst percentile −9.88%, worst −41.66% (a stock that halved; premium estimated, fall real). History test: 89.5%, +1.29%, −4.72%, −23.40%. Scored as the history test scores it: 83.6%, +0.32%.
+- SPY over the same dates fell 3.74% on average (down in 53 of 55). 46 of 55 entries were 3 to 9 November. SPY was above its 200-day on every entry day.
+- **Screen fault seen, not fixed (feed is parked):** 52 of 55 signals were published a session or more after the close they were calculated from; only 16 strikes were 8% to 12% below the entry-day price.
+- **Store gap seen:** daily bars for about 40 of these names stop on 9–10 November (dropped from the daily load). Yahoo closes were used for 42 names, labelled in the result.
+- No rule changed. Reviving the feed is the owner's decision.
+
 ### 2026-12-25 — SPY CASH-SECURED PUTS: PASS AS REGISTERED, BUT ONLY ON A LUCKY START DAY. NOT A RESULT TO ACT ON
 - Owner asked: one-month SPY puts at 0.20 and 0.30 delta, sold at the bid, cash in T-bills, held to expiry; always against only above the 200-day; against holding SPY. Registered first (37d0e660). `strategies/SPY_CASH_SECURED_PUTS_V1_RESULT.md`.
 - As registered (2020 to Nov 2026): 0.20 always 7.98% a year, 0.30 always 8.17%, SPY 13.11%. Return for the risk by half: 1.33 / 1.51 and 1.00 / 0.90 against SPY 0.40 / 0.89: both pass. Both 200-day versions fail the second half.
