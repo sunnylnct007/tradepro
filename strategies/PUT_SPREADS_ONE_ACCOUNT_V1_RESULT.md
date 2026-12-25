@@ -83,3 +83,46 @@ if strikes are stored daily (ONE_SIGNAL_V1, not built).
   now used seven times. Which trades an account takes depends on order, so
   the totals move with small changes in the rules.
 - 84 trades over seven years, 59 of them entered in 2022 and 2026, is a thin record.
+
+## Addendum 1 (25 Dec 2026): the live maximum-loss limit. Final version
+
+Method: `PUT_SPREADS_ONE_ACCOUNT_ADDENDUM_1.md` (registered 17bbeabd, before
+the run). The owner: "This is the final version: no further variations,
+whatever it shows." Limit of 5 open, one new spread a day, one a sector,
+held to expiry. Report only.
+
+73 of the 350 have a maximum loss above $1,500 for one contract
+(10 names). Line A skips them and takes the next qualifying spread. Line B
+skips nothing and sizes every trade to $1,500 of maximum loss (a fraction
+of a contract for wide spreads, more than one for narrow ones); at most
+$7,500 is at risk at once. t uses one observation a month of entry.
+
+| Line | Trades | Total profit | Win rate | t | Worst fall from a peak | Worst month | Worst trade |
+|---|---|---|---|---|---|---|---|
+| A: live limit, one contract | 74 | $2,158 | 83.8% | 1.97 | −$3,066 (2026-03-20 to 2026-06-05) | 2022-09: −$1,619 | −$1,266 |
+| B: every trade scaled to $1,500 of maximum loss | 82 | $6,405 | 85.4% | 2.91 | −$3,984 (2026-03-20 to 2026-07-24) | 2022-09: −$2,190 | −$1,507 |
+| C: line A's trades, scaled | 74 | $3,615 | 83.8% | 2.01 | −$4,893 (2026-03-20 to 2026-06-05) | 2022-09: −$2,190 | −$1,507 |
+
+Profit by the year a spread ended:
+
+| Line | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|
+| A | 271 | 258 | 949 | 432 | 0 | 1,149 | -902 |
+| B | 460 | 547 | 980 | 647 | 366 | 3,987 | -583 |
+| C | 460 | 547 | 1,651 | 647 | 0 | 1,885 | -1,576 |
+
+- **Line A (the live limit) makes $2,158 on 74 trades, t 1.97**, just under
+  2. Its worst fall is $3,066 against $5,397 without the limit: the limit
+  removes the $4,432 loss and cuts the worst trade to $1,266. The fall from
+  a peak is still larger than seven years of profit. It takes no trade in
+  2024.
+- **Line B (every trade scaled) makes $6,405 on 82 trades, t 2.91**, with a
+  worst fall of $3,984. Equal risk a trade roughly doubles the profit of
+  one contract each ($2,978) and lowers the fall, because no single wide
+  spread dominates and narrow spreads carry more than one contract.
+- **Both lines lose in 2026** (−$902 and −$583), the year with the most
+  trades, and the worst fall in every line runs from 20 Mar 2026.
+- Equal risk does better than the cap on these trades, but that is one
+  comparison on 74 to 82 trades from 18 surviving names, read after six
+  earlier uses of the same quotes. Fractions of a contract cannot be
+  traded: B is a sizing reference, not an account that could have been run.
