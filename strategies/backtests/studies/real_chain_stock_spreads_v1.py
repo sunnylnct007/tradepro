@@ -124,7 +124,7 @@ def trades(q: pd.DataFrame, earn: dict) -> tuple[pd.DataFrame, dict]:
             sh = s.iloc[(s.delta.abs() - 0.25).abs().argsort()[:1]].iloc[0]
             r = {"sym": sym, "date": d, "expiry": e, "dte": (e - d).days, "S": S, "chain_spot": use_chain,
                  "stock_ret": float(px.adj.iloc[j] / px.adj.iloc[i] - 1), "delta": sh.delta,
-                 "pullback": bool(px.pullback.iloc[i])}
+                 "pullback": bool(px.pullback.iloc[i]), "i": i, "short_strike": float(sh.strike)}
             if len(ed):
                 since = i - rep_idx
                 r["earn_cov"] = bool(ed.min() <= d <= ed.max() + pd.Timedelta(days=100))
@@ -140,7 +140,7 @@ def trades(q: pd.DataFrame, earn: dict) -> tuple[pd.DataFrame, dict]:
                 nat = (sh.bid - lg.ask) / w
                 mid = ((sh.bid + sh.ask) / 2 - (lg.bid + lg.ask) / 2) / w
                 cost = min(max(sh.strike - ST, 0.0), w) / w
-                r.update({f"{tag}_nat": nat, f"{tag}_mid": mid, f"{tag}_cost": cost, f"{tag}_width": w / S})
+                r.update({f"{tag}_nat": nat, f"{tag}_mid": mid, f"{tag}_cost": cost, f"{tag}_width": w / S, f"{tag}_long": float(lg.strike)})
                 if nat > 0:
                     r[f"{tag}_pnl"] = nat - cost - FEE - (FEE if cost > 0 else 0.0)
                     r[f"{tag}_pnl_f50"] = (nat + mid) / 2 - cost - FEE - (FEE if cost > 0 else 0.0)

@@ -2517,6 +2517,39 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "price_rule_on_real_chains_v1",
+   "date": "2026-12-25",
+   "title": "Does the owner's price rule make the real-chain stock put spreads pay?",
+   "gatesFile": "strategies/PRICE_RULE_ON_REAL_CHAINS_GATES_V1.md",
+   "gatesCommit": "a5bd4c83",
+   "resultFile": "strategies/PRICE_RULE_ON_REAL_CHAINS_V1_RESULT.md",
+   "question": "Of the 29,470 real-quote stock put spreads from 2019-2026, do the ones that passed the owner's price rule on the entry day (credit at least 1.5 times the average past loss in the full record and both halves, 10% of width, $1, no earnings to expiry) make money after costs?",
+   "prediction": "None registered. The unfiltered trades lose 3.5% of width at the bid/ask.",
+   "headline": "1,213 trades kept, 21 names. At the bid/ask: +1.11% of width, wins 84.3%, t 1.77, halves +2.48 and +0.07. Halfway to the midpoint: +3.70, t 3.63. At the midpoint: +6.29, t 5.21. 2026 loses 2.39 at the bid/ask on 450 trades. Worst month Aug 2022, -34.67 on 27 trades",
+   "verdict": "FAIL AT THE BID/ASK — PAYS ONLY IF FILLED BETTER THAN THE QUOTE. NO CHANGE, TRADE LIST FROZEN TO 29 JAN",
+   "why": "The rule lifts the result by about 4.6 points of width, but it judges the midpoint credit (17.0% of width) and the quote offered 11.8% against 13.3% required. Without the five best names the bid/ask result is -0.19. Reported with no verdict: the rule judged on the bid/ask credit keeps 350 trades at +8.52, t 4.61, positive in both halves and every year; that is a lead for the 29 Jan review, not a result. Fourth test on these quotes, surviving names only.",
+   "gates": [
+    {
+     "id": "bid/ask",
+     "test": "average above zero, monthly-block t of 2 or more, above zero in each half",
+     "result": "+1.11, t 1.77; halves +2.48, +0.07",
+     "pass": false
+    },
+    {
+     "id": "halfway",
+     "test": "same marks, fill halfway to the midpoint (not the verdict)",
+     "result": "+3.70, t 3.63; halves +4.45, +3.13",
+     "pass": true
+    },
+    {
+     "id": "midpoint",
+     "test": "same marks, fill at the midpoint (not the verdict)",
+     "result": "+6.29, t 5.21; halves +6.41, +6.20",
+     "pass": true
+    }
+   ]
   }
  ]
 }
