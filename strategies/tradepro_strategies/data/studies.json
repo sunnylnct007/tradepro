@@ -2703,6 +2703,39 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "post_earnings_puts_forward_v1",
+   "date": "2026-12-25",
+   "title": "Post-earnings cash-secured puts: the live signals of 30 Aug to 4 Dec 2026, graded",
+   "gatesFile": "strategies/POST_EARNINGS_PUTS_FORWARD_GATES_V1.md",
+   "gatesCommit": "020c0a2e",
+   "resultFile": "strategies/POST_EARNINGS_PUTS_FORWARD_V1_RESULT.md",
+   "question": "Did the signals post_earnings_puts published live (57 reports, 56 companies) do what its history test said: 89.5% won and +1.29% a trade on cash?",
+   "prediction": "None registered.",
+   "headline": "55 graded (1 open, 1 without prices): 85.5% won, +0.24% on cash weighted by size (+0.08% unweighted, t 0.09), fifth-worst percentile −9.88%, worst −41.66%. 37 at a real bid (+0.38% weighted), 18 estimated. Scored as the history test scores it: 83.6% won, +0.32%. SPY over the same dates: −3.74% on average, down in 53 of 55.",
+   "verdict": "MIXED: WON AS OFTEN AS THE HISTORY TEST, MADE ALMOST NOTHING. NO MEASURED EDGE ON THE FORWARD RECORD; THE FEED STAYS PARKED",
+   "why": "Eight trades lost and three took back what 47 winners made: one stock halved in a month (−41.66% on cash, worse than any trade in the history test), others −14.79% and −9.88%. 46 of the 55 were entered between 3 and 9 November, just before the market fell; SPY was above its 200-day on every entry day, so the market check stopped none. 52 of 55 signals were published a session or more after the close they were calculated from, so only 16 strikes were 8% to 12% below the entry-day price. One earnings season is one stretch of market.",
+   "gates": [
+    {
+     "id": "mean_weighted",
+     "test": "average return on cash, weighted by size, above +0.75%",
+     "result": "+0.24% (history test +1.29%)",
+     "pass": false
+    },
+    {
+     "id": "won",
+     "test": "at least 80% won",
+     "result": "85.5% (history test 89.5%)",
+     "pass": true
+    },
+    {
+     "id": "p5",
+     "test": "fifth-worst percentile no worse than −8%",
+     "result": "−9.88% (history test −4.72%)",
+     "pass": false
+    }
+   ]
   }
  ]
 }
