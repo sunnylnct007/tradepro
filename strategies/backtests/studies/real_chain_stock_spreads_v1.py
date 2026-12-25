@@ -140,7 +140,7 @@ def trades(q: pd.DataFrame, earn: dict) -> tuple[pd.DataFrame, dict]:
                 nat = (sh.bid - lg.ask) / w
                 mid = ((sh.bid + sh.ask) / 2 - (lg.bid + lg.ask) / 2) / w
                 cost = min(max(sh.strike - ST, 0.0), w) / w
-                r.update({f"{tag}_nat": nat, f"{tag}_mid": mid, f"{tag}_cost": cost, f"{tag}_width": w / S, f"{tag}_long": float(lg.strike)})
+                r.update({f"{tag}_nat": nat, f"{tag}_mid": mid, f"{tag}_cost": cost, f"{tag}_width": w / S, f"{tag}_long": float(lg.strike), f"{tag}_long_delta": float(lg.delta)})
                 if nat > 0:
                     r[f"{tag}_pnl"] = nat - cost - FEE - (FEE if cost > 0 else 0.0)
                     r[f"{tag}_pnl_f50"] = (nat + mid) / 2 - cost - FEE - (FEE if cost > 0 else 0.0)

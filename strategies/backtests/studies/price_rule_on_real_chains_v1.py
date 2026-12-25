@@ -26,6 +26,7 @@ RULE = SC.RULE_DEFAULTS
 MIN_RECORD = 250
 MAX_GAP = 110
 HALF = pd.Timestamp("2023-02-11")
+QUOTE_SLACK = 0.05
 FILLS = {"bid_ask": "pnl_nat", "halfway": "pnl_half", "midpoint": "pnl_mid"}
 
 
@@ -100,6 +101,24 @@ def report(s: pd.DataFrame) -> dict:
     return {k: line(s, c) for k, c in FILLS.items()}
 
 
+def addendum(k: pd.DataFrame) -> dict:
+    """PRICE_RULE_ON_REAL_CHAINS_ADDENDUM_1.md: the quote check and the two bands. No verdict."""
+    hi, lo = k.delta.abs() + QUOTE_SLACK, k.w5_long_delta.abs() - QUOTE_SLACK
+    above, below, blind = k.w5_mid > hi, k.w5_mid < lo, k.w5_long_delta.isna()
+    ok = k[~above & ~below & ~blind]
+    ratio = ok.w5_mid / (ok.need / float(RULE["expectancy_multiple"])).replace(0, np.nan)
+    two = ratio.isna() | (ratio >= 2.0)
+
+    def rep(s):
+        r = report(s)
+        return {**r, "meets_original_mark": {f: passes(r[f]) for f in FILLS}}
+    return {"quote_check": {"kept_before": int(len(k)), "credit_above_short_delta_plus_5": int((above & ~blind).sum()),
+                            "credit_below_long_delta_less_5": int((below & ~blind).sum()), "long_leg_has_no_delta": int(blind.sum()),
+                            "left": int(len(ok)), "removed_trades": report(k[above | below | blind])},
+            "past_loss_zero": int(ratio.isna().sum()), "both_bands": rep(ok),
+            "band_1_5_to_2": rep(ok[~two]), "band_2_or_more": rep(ok[two])}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry", action="store_true")
@@ -140,6 +159,7 @@ def main(argv=None) -> int:
            "judged_on_bid_ask_credit": line(kn, "pnl_nat"),
            "by_name_at_bid_ask": {s: [int(r["count"]), P.pct(r["mean"])] for s, r in by.iterrows()},
            "without_five_best_names": {"removed": top5, **report(k[~k.sym.isin(top5)])}}
+    out["addendum_1"] = addendum(k)
     f = Path(__file__).resolve().parents[1] / "price_rule_on_real_chains_v1_result.json"
     f.write_text(json.dumps(out, indent=1, default=str) + "\n")
     print(json.dumps(out, indent=1, default=str))

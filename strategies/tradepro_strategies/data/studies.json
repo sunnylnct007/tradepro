@@ -2529,7 +2529,7 @@
    "prediction": "None registered. The unfiltered trades lose 3.5% of width at the bid/ask.",
    "headline": "1,213 trades kept, 21 names. At the bid/ask: +1.11% of width, wins 84.3%, t 1.77, halves +2.48 and +0.07. Halfway to the midpoint: +3.70, t 3.63. At the midpoint: +6.29, t 5.21. 2026 loses 2.39 at the bid/ask on 450 trades. Worst month Aug 2022, -34.67 on 27 trades",
    "verdict": "FAIL AT THE BID/ASK — PAYS ONLY IF FILLED BETTER THAN THE QUOTE. NO CHANGE, TRADE LIST FROZEN TO 29 JAN",
-   "why": "The rule lifts the result by about 4.6 points of width, but it judges the midpoint credit (17.0% of width) and the quote offered 11.8% against 13.3% required. Without the five best names the bid/ask result is -0.19. Reported with no verdict: the rule judged on the bid/ask credit keeps 350 trades at +8.52, t 4.61, positive in both halves and every year; that is a lead for the 29 Jan review, not a result. Fourth test on these quotes, surviving names only.",
+   "why": "The rule lifts the result by about 4.6 points of width, but it judges the midpoint credit (17.0% of width) and the quote offered 11.8% against 13.3% required. Without the five best names the bid/ask result is -0.19. Reported with no verdict: the rule judged on the bid/ask credit keeps 350 trades at +8.52, t 4.61, positive in both halves and every year; that is a lead for the 29 Jan review, not a result. Fourth test on these quotes, surviving names only. Addendum 1 (no verdict): a quote check against the legs' deltas removed 8 trades; credit at 2 times or more the past loss: 452 trades, +4.96 at the bid/ask, t 4.72, halves +7.74 and +2.94; 1.5 to 2 times: 753 trades, -1.17 at the bid/ask, negative in both halves.",
    "gates": [
     {
      "id": "bid/ask",
