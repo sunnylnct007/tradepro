@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — PRICE RULE ON REAL QUOTES: FAILS AT THE BID/ASK, PAYS ONLY WITH A BETTER FILL
+- Owner asked: of the real-chain stock put spreads (2019–2026, 29,470 trades), keep those that passed the price rule on the entry day with no earnings to expiry. Pass mark registered first (a5bd4c83). `strategies/PRICE_RULE_ON_REAL_CHAINS_V1_RESULT.md`.
+- 1,213 kept. At the bid/ask +1.11% of width, t 1.77, halves +2.48 / +0.07: FAIL (t under 2). Halfway +3.70 (t 3.63) and midpoint +6.29 (t 5.21) meet the mark, which is not a pass: the source cannot show those fills. 2026 is −2.39 at the bid/ask. Unfiltered: −3.48.
+- Lead for the 29 Jan review, no verdict: the rule judged on the bid/ask credit keeps 350 trades at +8.52, t 4.61, both halves and every year positive. The rule was NOT changed; the trade list stays frozen.
+- **Section 5 of ONE_SIGNAL_V1 answered by the owner (25 Dec): "I think we shd capture trade executions".** The five paper lanes keep buying. No lane was touched.
+
 ### 2026-12-25 — ONE_SIGNAL_V1 REGISTERED: IT REPLACES THE 24 DEC "ALL CLEAR" REQUEST
 - Owner's spec of 25 Dec: one table of credit spreads on live prices, three times a day, with a record. `strategies/ONE_SIGNAL_V1.md` holds it, what already existed, and the build record. **Build only what is there until the 29 Jan 2027 review.** The trade list's checks stay frozen.
 - Of the 24 Dec request, items 1 and 2 shipped (#724, #725) before it was replaced; items 3, 4, 7 and the smaller items are dropped unless the owner brings them back. Owner said "yes make it" to the nightly ledger reconcile against the live account (Flex read): not built yet.
