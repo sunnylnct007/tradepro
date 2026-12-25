@@ -65,8 +65,12 @@ function DataReadinessBanner() {
   );
   if (!r) return null;
 
-  const allGood = r.usable === r.total;
-  const tone = allGood ? "var(--up)" : r.usable >= r.total - 1 ? "var(--warn)" : "var(--down)";
+  // Desk checks (24 Dec 2026): whether the desk's decisions could be made, not whether files arrived.
+  const desk = r.deskChecks ?? [];
+  const deskBad = desk.filter((c) => c.status === "red" || c.status === "unknown");
+  const allGood = r.usable === r.total && deskBad.length === 0;
+  const tone = deskBad.some((c) => c.status === "red") ? "var(--down)"
+    : allGood ? "var(--up)" : r.usable >= r.total - 1 ? "var(--warn)" : "var(--down)";
   const ago = (iso: string | null) => {
     if (!iso) return "never";
     const h = (Date.now() - new Date(iso.replace(" ", "T")).getTime()) / 3.6e6;
@@ -93,19 +97,47 @@ function DataReadinessBanner() {
                  font: "inherit", color: "inherit" }}
       >
         <span style={{ color: tone, fontSize: 11, width: 10, flex: "0 0 auto" }}>{open ? "▾" : "▸"}</span>
-        <strong style={{ fontSize: 15, color: tone }}>{r.verdict}</strong>
+        <strong style={{ fontSize: 15, color: tone }}>{r.verdict.split(" — ")[0]}</strong>
         <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
           {r.usable} of {r.total} datasets usable · checked {ago(r.generatedAtUtc)}
         </span>
         {/* Collapsed must still NAME what is broken — a count you have to open
             the panel to interpret is exactly the silent failure this screen
             exists to prevent. */}
+        {deskBad.length > 0 && (
+          <span style={{ fontSize: 12, color: "var(--down)", fontWeight: 600 }}>
+            ⛔ {deskBad.map((c) => c.label).join(", ")}
+          </span>
+        )}
         {!open && broken.length > 0 && (
           <span style={{ fontSize: 12, color: "var(--down)", fontWeight: 600 }}>
             ⛔ {broken.map((d) => d.label).join(", ")}
           </span>
         )}
       </button>
+      {/* A red desk check is shown whether or not the panel is open. */}
+      <div>
+        {desk.filter((c) => open || c.status === "red" || c.status === "unknown").map((c) => {
+          const bad = c.status === "red" || c.status === "unknown";
+          return (
+            <div key={c.key} style={{ display: "grid", gridTemplateColumns: "22px 210px 120px 1fr",
+                                      gap: 10, padding: "8px 14px", alignItems: "start",
+                                      borderTop: "1px solid var(--border)", fontSize: 12 }}>
+              <span style={{ color: bad ? "var(--down)" : "var(--text-muted)" }}>
+                {c.status === "ok" ? "✅" : bad ? "⛔" : "·"}
+              </span>
+              <div style={{ fontWeight: 600 }}>{c.label}</div>
+              <div style={{ color: bad ? "var(--down)" : "var(--text-dim)" }}>
+                {c.status === "red" ? "not ready" : c.status === "unknown" ? "not verified" : c.status}
+              </div>
+              <div style={{ color: bad ? "var(--text)" : "var(--text-dim)" }}>
+                {c.reason}
+                {c.names.length > 0 && <div style={{ color: "var(--text-muted)", fontSize: 11 }}>{c.names.join(", ")}</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
       <div hidden={!open}>
         {r.datasets.map((d) => (
           <div key={d.key} style={{ display: "grid", gridTemplateColumns: "22px 210px 120px 1fr",

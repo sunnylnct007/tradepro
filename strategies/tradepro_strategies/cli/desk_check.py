@@ -1327,9 +1327,25 @@ def check_option_legs_vs_book(base: str, token: str | None) -> list[Check]:
 
 
 # ── assembly ──────────────────────────────────────────────────────────────
+def check_decisions(base: str, token: str | None, read=None) -> list[Check]:
+    """Could the desk's DECISIONS be made (24 Dec 2026)? The same four checks the readiness
+    headline shows (`desk_decisions`), so this mail and that page cannot disagree."""
+    from .. import desk_decisions as DD
+    art = (read or DD.read)(base, token)
+    status = {DD.OK: OK, DD.RED: BROKEN, DD.UNKNOWN: UNKNOWN}
+    out = []
+    for r in art["checks"]:
+        if r["status"] == DD.NOT_BUILT:
+            continue
+        names = f" Names: {', '.join(r['names'])}." if r.get("names") else ""
+        out.append(Check(f"Decision · {r['label']}", status[r["status"]], r["reason"] + names))
+    return out
+
+
 def run_checks(base: str, token: str | None) -> list[Check]:
     checks: list[Check] = []
     for fn in (lambda: check_data(base, token),
+               lambda: check_decisions(base, token),
                lambda: check_boards(base, token),
                lambda: check_live_book(base, token),
                lambda: check_execution(base, token),
@@ -1372,6 +1388,10 @@ def verdict_of(checks: list[Check]) -> str:
     boards_broken = [c for c in broken if c.lane.startswith("Board")]
     trading_broken = [c for c in broken
                       if c.lane.startswith(("Execution", "Broker vs OMS"))]
+    decisions_broken = [c for c in broken if c.lane.startswith("Decision")]
+    if decisions_broken and not boards_broken:
+        return ("NOT READY — " + ", ".join(c.lane.split("·")[1].strip() for c in decisions_broken)
+                + ": the desk's decisions could not all be made")
     if boards_broken:
         return ("BROKEN — do not trade from these boards until fixed "
                 f"({len(boards_broken)} board(s) stale or wrong)")

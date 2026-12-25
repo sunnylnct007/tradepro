@@ -67,6 +67,8 @@ FOLLOW_UPS = (
     # 900 s (18 Dec run). It reads the latest published core-candidates list
     # and says on the artifact which close that list is from.
     ("tradepro-desk-verdicts", "tradepro_strategies.cli.desk_verdicts", ["--push", "--budget-seconds", "1200"]),
+    # Can the desk be used tonight (24 Dec 2026)? After the verdicts it reads. Mails only when a check is red.
+    ("tradepro-desk-decisions", "tradepro_strategies.cli.desk_decisions", ["--push"]),
     # The desk's market light and the watchlist momentum top 10 (21 Dec 2026).
     # After the desk verdicts (each top-10 row shows tonight's verdict) and after
     # the sector-washout job (it brings the S&P members' bars to the session,

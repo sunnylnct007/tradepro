@@ -356,6 +356,13 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — "ALL CLEAR" REQUEST ITEM 2: READINESS TESTS DECISIONS (desk checks)
+- Already existed and amended, not duplicated: the nightly `tradepro-desk-check` (Mac 21:45, mail + cockpit banner), `/api/data-readiness` (six dataset rows) and the Data page banner.
+- New `desk_decisions.py`: Names rated (desk verdict rows that are CANNOT TELL), Live scan priced (last `spread_candidates_live` in the last session with status live), Levels checked (watcher checked in the last session, and no active level inside that session's daily range), Positions match (NOT BUILT: reads the live account, waits for the owner's word).
+- `tradepro-desk-decisions --push` runs in the daily harvest right after the desk verdicts, publishes `today-setups/desk-decisions`, and mails only when a check is red. `/api/data-readiness` reads it: `verdict` becomes NOT READY (red) or NOT VERIFIED (a check could not look), `datasetsVerdict` keeps the six-row answer, `deskChecks` lists the four. Data page shows them. The 21:45 desk check carries the same lanes ("Decision · …").
+- The level watcher now stores what it checked (`price_levels.watch`: time, ids, names with no quote, price sources). Until its first run on Mon 28 Dec, "Levels checked" reads not verified.
+- Replay of 24 Dec as first published (36 CANNOT TELL, scan "no live prices"): red for both, in the tests. Live read now: names rated ok (62 after the half-day fix), live scan red.
+
 ### 2026-12-24 (late) — OWNER REQUEST "ALL CLEAR MUST MEAN THE DESK CAN BE USED" (8 items); ITEM 1 DONE
 - Item 1, half day read as missing data. Cause confirmed: `desk_verdict.thirty_minute` counted a session complete at 60 or more 5-minute bars; 24 Dec closed 13:00 New York and has 42. Now `bars_needed(session)` takes the count from the exchange calendar that already existed (`UsEtfPlugin.expected_bar_count`): 60 of 78 on a full day, 33 of 42 on an early close. Dry rebuild of 24 Dec: 0 BUY, 36 WAIT, 26 NO, 0 cannot tell (was 36 cannot tell).
 - Same assumption found and fixed: `intraday_setups` called a session final only on a 15:55 bar (now the session's own last bar, the helper `intraday_shadow.last_bar_start` already existed). Added 26 Nov 2027 to the early-close list.

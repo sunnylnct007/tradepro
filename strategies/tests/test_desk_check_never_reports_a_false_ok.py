@@ -163,6 +163,8 @@ def test_a_check_that_crashes_becomes_UNKNOWN_rather_than_vanishing(monkeypatch)
     # would make this assertion depend on the machine it runs on.
     monkeypatch.setattr(dc, "check_lane_schedules", lambda *a, **k: [])
     monkeypatch.setattr(dc, "check_host_power", lambda *a, **k: [])
+    # Added 24 Dec 2026 with check_decisions: it reads the network.
+    monkeypatch.setattr(dc, "check_decisions", lambda *a, **k: [])
     checks = dc.run_checks("http://x", None)
     assert [c.status for c in checks] == [UNKNOWN]
     assert "kaboom" in checks[0].detail

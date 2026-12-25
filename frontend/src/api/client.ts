@@ -752,6 +752,9 @@ export const api = {
     get<{
       generatedAtUtc: string;
       verdict: string;
+      datasetsVerdict?: string;
+      deskChecks?: Array<{ key: string; label: string; status: string; reason: string; names: string[] }>;
+      deskChecksAsOfUtc?: string | null;
       usable: number;
       total: number;
       datasets: Array<{
