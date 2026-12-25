@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — ONE_SIGNAL_V1 REGISTERED: IT REPLACES THE 24 DEC "ALL CLEAR" REQUEST
+- Owner's spec of 25 Dec: one table of credit spreads on live prices, three times a day, with a record. `strategies/ONE_SIGNAL_V1.md` holds it, what already existed, and the build record. **Build only what is there until the 29 Jan 2027 review.** The trade list's checks stay frozen.
+- Of the 24 Dec request, items 1 and 2 shipped (#724, #725) before it was replaced; items 3, 4, 7 and the smaller items are dropped unless the owner brings them back. Owner said "yes make it" to the nightly ledger reconcile against the live account (Flex read): not built yet.
+- Built: earnings dates. Funds on the scan list are all known as funds; one share class reads the other's dates; one company's next date stored as an estimate.
+- Section 5 (no new paper buys on desk verdicts, rotation, pullback, swing, playbook) NOT acted on: it reverses the 16 Dec ruling to keep rotation running and stopping a lane is the owner's action. Asked.
+
 ### 2026-12-25 — "ALL CLEAR" REQUEST ITEM 2: READINESS TESTS DECISIONS (desk checks)
 - Already existed and amended, not duplicated: the nightly `tradepro-desk-check` (Mac 21:45, mail + cockpit banner), `/api/data-readiness` (six dataset rows) and the Data page banner.
 - New `desk_decisions.py`: Names rated (desk verdict rows that are CANNOT TELL), Live scan priced (last `spread_candidates_live` in the last session with status live), Levels checked (watcher checked in the last session, and no active level inside that session's daily range), Positions match (NOT BUILT: reads the live account, waits for the owner's word).

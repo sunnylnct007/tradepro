@@ -131,7 +131,8 @@ def watchlist() -> list[str]:
 CORE = {"AAPL","MSFT","GOOGL","AMZN","V","MA","JPM","BAC","JNJ","PG","KO","XOM","CVX",
         "UNH","HD","WMT","COST","MRK","ABBV","LLY","T","VZ","DIS","CSCO","ORCL","ADBE"}
 ETFS = {"SPY","QQQ","IVV","VTI","DIA","IWM","XLK","XLF","XLI","XLE","XLV","XLP","XLU",
-        "XLB","XLY","SOXX","ITA","GDX","GLD","SLV","TLT","AGG","EEM","EFA","KRE"}
+        "XLB","XLY","SOXX","ITA","GDX","GLD","SLV","TLT","AGG","EEM","EFA","KRE",
+        "HYG","EMB","SMH"}   # 25 Dec 2026: HYG and EMB were held at "earnings date not known"; a fund has no report
 
 
 

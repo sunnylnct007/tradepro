@@ -942,6 +942,9 @@ def expected_report(past: list[str], today: str) -> tuple[str, str] | None:
     return est.isoformat(), f"last report {past[-1]}"
 
 
+EARNINGS_SAME_COMPANY = {"GOOG": "GOOGL"}   # 25 Dec 2026: GOOG held no report date, so it could never be checked
+
+
 def _earnings(base: str, token: str, sym: str, expiry: str | None = None, s: dict | None = None) -> tuple[str | None, str]:
     """Next report date. Honest answers only:
     1. a SCHEDULED date in the store → that date;
@@ -959,6 +962,8 @@ def _earnings(base: str, token: str, sym: str, expiry: str | None = None, s: dic
     import requests
     s = s or DEFAULTS
     h = {"Authorization": f"Bearer {token}"} if token else {}
+    # Two share classes of one company report on one day; the store holds the dates under one of them.
+    sym = EARNINGS_SAME_COMPANY.get(sym, sym)
     try:
         r = requests.get(f"{base.rstrip('/')}/api/earnings-calendar/{sym}", headers=h, timeout=30,
                          params={"back": 800, "ahead": 400})
