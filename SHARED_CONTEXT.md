@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-25 — BID-CREDIT PAPER RECORD (owner): EVERY PAIR THAT PASSES AT THE BID/ASK CREDIT, FROM MON 28 DEC
+- Owner, 25 Dec: "Leave the live rule unchanged until 29 January, and keep the bid-price version first on the review list. From Monday, record on paper every spread that passes at the bid credit, with its similar-movers result."
+- `strategies/BID_CREDIT_RECORD_V1.md`. Each trade list build (two live runs and the nightly one) lists the pairs that pass every part of the price rule when the credit is the bid/ask credit, with the similar-movers reading, and stores them in settings `bid_credit_record`, settled at expiry. **It changes no row and no check.** No orders.
+- Read it with the `trade_list` tool: `bid_credit_passes` (this build) and `bid_credit_record` (stored, settled, wins, by similar-movers result).
+- Review list: item 6 (bid/ask-judged rule) is marked first; item 7 is the 2-times band.
+
 ### 2026-12-25 — PRICE RULE ON REAL QUOTES, ADDENDUM 1: THE LOSS IS IN THE 1.5–2 BAND
 - Asked by the owner's assistant after the first result; registered before running (01046d92); **no verdict, the FAIL stands, rule unchanged.** Same result file.
 - Quote check (midpoint credit over 5 points outside the two legs' deltas) removed 8 of 1,213.

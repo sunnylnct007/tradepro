@@ -46,6 +46,11 @@ CLOSE_CREDIT = 0.80                    # CLOSE: credit at least this share of wh
 PAIRS_TRIED = 25                       # passing pairs put through check 4, best-ranked first
 SCREEN_OLD_DAYS = 7
 RECORD_KEEP = 3000
+BID_RECORD_KEY = "bid_credit_record"   # owner, 25 Dec 2026: every pair that passes the price rule at the bid/ask credit
+BID_KIND = "BID_PASS"
+BID_RECORD_KEEP = 6000
+BID_RECORD_FROM = "2026-12-28"         # owner: "From Monday". Earlier sessions are not recorded
+BID_SPEC = "strategies/BID_CREDIT_RECORD_V1.md"
 SHORTLIST_MAX = 15
 SHORTLIST_REASON = 40
 SHORTLIST_PRICE_STEPS = (-0.02, -0.01, 0.0, 0.01, 0.02)   # the reference price, and 1% and 2% either side
@@ -214,6 +219,93 @@ def decide(fails: list[dict], *, live: bool, passed_row: dict | None) -> tuple[s
     return NO, f"check {first['check']} {first['why']}", first["check"]
 
 
+# ── the bid-credit paper record (pure): information only ─────────────────
+
+
+def bid_credit_passes(passing: list[dict], rule: dict, fx: float, similar: Callable) -> list[dict]:
+    """Of the pairs that pass the price rule at the midpoint, those that still pass every part of
+    it when the credit is the bid/ask credit (sell the bid, buy the ask), each with its
+    similar-movers reading. The rule's numbers are the live rule's; nothing here changes a row."""
+    out = []
+    for p in passing:
+        width, bid = float(p["width"]), p.get("credit_natural")
+        if bid is None or width <= 0:
+            continue
+        bid = float(bid)
+        share = bid / width
+        if (share + 1e-9 < float(p["required_share_of_width"]) or share < float(rule["min_credit_share"])
+                or bid < float(rule["min_credit_usd"]) or (width - bid) * 100 * fx > float(rule["max_loss_gbp"])):
+            continue
+        sm, need4 = similar(p["short_strike"], p["long_strike"], p["expiry"])
+        out.append({"expiry": p["expiry"], "short_strike": p["short_strike"], "long_strike": p["long_strike"], "width": p["width"],
+                    "credit_bid": round(bid, 2), "credit_mid": p["credit_mid"],
+                    "min_credit_price_rule": min_credit(p["required_share_of_width"], width, rule),
+                    "short_distance_pct": p.get("short_distance_pct"), "short_delta": p.get("short_delta"),
+                    "quote_source": p.get("quote_source"),
+                    "similar_movers": {"avg_loss": sm.get("avg_loss"), "rows": sm.get("rows"), "months": sm.get("months"),
+                                       "enough": bool(sm.get("enough")), "min_credit": need4,
+                                       "passes_at_bid": (bid >= need4) if need4 is not None else None,
+                                       "passes_at_mid": (float(p["credit_mid"]) >= need4) if need4 is not None else None}})
+    return out
+
+
+def bid_record_rows(art: dict) -> list[dict]:
+    """One row per pair that passed at the bid/ask credit in this build. `credit` is the bid/ask
+    credit, which is what `grade` settles against at expiry."""
+    day = str(art.get("session") or art.get("as_of_utc"))[:10]
+    if day < BID_RECORD_FROM:
+        return []
+    return [{"date": day, "kind": BID_KIND, "symbol": x["symbol"], "side": x["side"], "expiry": x["expiry"],
+             "short_strike": x["short_strike"], "long_strike": x["long_strike"], "credit": x["credit_bid"],
+             "credit_mid": x["credit_mid"], "min_credit_price_rule": x["min_credit_price_rule"], "price": x.get("price"),
+             "short_distance_pct": x.get("short_distance_pct"), "short_delta": x.get("short_delta"),
+             "similar_movers": x["similar_movers"], "quotes": x.get("quotes"), "quote_time": x.get("quote_time"),
+             "quote_source": x.get("quote_source"), "list": x.get("list"), "spec": "BID_CREDIT_RECORD_V1"}
+            for x in art.get("bid_credit_passes") or []]
+
+
+def merge_bid_record(old: list[dict], new: list[dict]) -> tuple[list[dict], int]:
+    """One row per (date, pair, kind of quote); a later run of the same day replaces it and keeps
+    its grade. → (rows, rows dropped for room). Settled rows go first when room runs out."""
+    key = lambda r: (r["date"], r["symbol"], r["side"], r["expiry"], float(r["short_strike"]), float(r["long_strike"]), str(r.get("quotes")))  # noqa: E731
+    by = {key(r): r for r in old}
+    for r in new:
+        by[key(r)] = {**r, **{k: v for k, v in by.get(key(r), {}).items() if k.startswith("graded")}}
+    rows = sorted(by.values(), key=lambda r: (r["date"], r["symbol"], r["side"], r["expiry"], r["short_strike"], r["long_strike"]))
+    over = max(0, len(rows) - BID_RECORD_KEEP)
+    if over:
+        settled = [id(r) for r in rows if r.get("graded") is not None][:over]
+        gone = set(settled) | {id(r) for r in [r for r in rows if id(r) not in set(settled)][:over - len(settled)]}
+        rows = [r for r in rows if id(r) not in gone]
+    return rows, over
+
+
+def bid_record_summary(record: list[dict]) -> dict:
+    """Stored and settled rows, all together and by the similar-movers reading at the bid credit.
+    Sums are dollars a share; `avg_pct_of_width` is the settled rows' average result."""
+    def group(r: dict) -> str:
+        sm = r.get("similar_movers") or {}
+        return ("similar_movers_not_enough_history" if not sm.get("enough") else
+                "similar_movers_pass_at_bid" if sm.get("passes_at_bid") else "similar_movers_fail_at_bid")
+    out: dict[str, dict] = {}
+    for r in record:
+        for g in ("all", group(r)):
+            s = out.setdefault(g, {"stored": 0, "settled": 0, "wins": 0, "sum_at_bid": 0.0, "sum_at_mid": 0.0, "_pct": 0.0})
+            s["stored"] += 1
+            if r.get("graded") is None:
+                continue
+            width = abs(float(r["short_strike"]) - float(r["long_strike"]))
+            s["settled"] += 1
+            s["wins"] += 1 if r["graded_win"] else 0
+            s["sum_at_bid"] = round(s["sum_at_bid"] + r["graded"], 2)
+            s["sum_at_mid"] = round(s["sum_at_mid"] + r["graded"] + float(r["credit_mid"]) - float(r["credit"]), 2)
+            s["_pct"] += r["graded"] / width if width else 0.0
+    for s in out.values():
+        pct = s.pop("_pct")
+        s["avg_pct_of_width_at_bid"] = round(100 * pct / s["settled"], 2) if s["settled"] else None
+    return out
+
+
 # ── one name, one side ────────────────────────────────────────────────────
 
 
@@ -322,6 +414,10 @@ def judge(sym: str, side: str, *, bars, settled: date | None, quotes: list[dict]
         if isinstance(row["info"], dict):
             row["info"]["strike_distance_in_normal_moves"] = normal_moves(c, dist_pct, sm.get("sessions") or SC.sessions_between(as_of_d, date.fromisoformat(p["expiry"])))
 
+    try:                                                # a paper record only: it never passes, rejects or ranks this row
+        row["bid_credit_passes"] = bid_credit_passes(passing, rule, fx, similar)
+    except Exception:  # noqa: BLE001
+        row["bid_credit_passes"] = None
     if passing:
         # Check 3 passes. Check 4 is put to the price rule's passing pairs, best-ranked first; the
         # row shows the pair with the most credit per unit of similar-mover loss.
@@ -579,6 +675,8 @@ def build(base: str, token: str, *, live: dict | None = None, now: datetime | No
     if movers is not None and movers.names < 20:
         sources["similar movers (daily bars of the scan universe)"] = f"DOWN: only {movers.names} names with bars"
 
+    bid_passes: list[dict] = []
+
     def one(item: tuple[str, str]) -> list[dict]:
         sym, src = item
         is_live = bool(live and sym in (live.get("rows") or {}))
@@ -615,6 +713,9 @@ def build(base: str, token: str, *, live: dict | None = None, now: datetime | No
                 row = {"symbol": sym, "side": side, "result": CHECK, "reason": f"not judged: {type(exc).__name__}: {str(exc)[:120]}",
                        "failed_check": None}
             row.update(list=src, sector=etf)
+            for x in row.pop("bid_credit_passes", None) or []:      # kept beside the rows, not in them
+                bid_passes.append({**x, "symbol": sym, "side": side, "price": row.get("price_now"), "list": src,
+                                   "quotes": row.get("quotes"), "quote_time": row.get("quote_time")})
             # information only: the desk verdict and its news line
             row["info"] = {**(row.get("info") or {}), "desk_verdict": (f"{d.get('verdict')}: {str(d.get('reason'))[:140]}" if d else None),
                            "news": (d.get("news_note") if d else "not on the desk verdict list: no headlines read")}
@@ -648,4 +749,4 @@ def build(base: str, token: str, *, live: dict | None = None, now: datetime | No
             "names": {"total": len(names), "your_lists": len(owner), "spread_scan": len(scan_names), "ibkr_screens": len(screens),
                       "read_live": len((live or {}).get("rows") or {})},
             "counts": counts, "no_by_check": by_check,
-            "sources": sources, "rows": rows, "placed_orders": 0}
+            "sources": sources, "rows": rows, "bid_credit_passes": bid_passes, "placed_orders": 0}

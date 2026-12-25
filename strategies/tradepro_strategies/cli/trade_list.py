@@ -51,6 +51,41 @@ def store_record(base: str, token: str, art: dict) -> str:
     return f"record {len(rec)} rows, {graded} graded now"
 
 
+def store_bid_record(base: str, token: str, art: dict) -> str:
+    """BID_CREDIT_RECORD_V1: store every pair that passed the price rule at the bid/ask credit in
+    this build, with its similar-movers reading; settle the expired ones. Paper only, no orders."""
+    import requests
+
+    from .. import income_spreads as I
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    old = I._kv_get(base, token, T.BID_RECORD_KEY) or []
+    old = json.loads(old) if isinstance(old, str) else old
+    old = old.get("rows", []) if isinstance(old, dict) else old
+    rec, dropped = T.merge_bid_record(old, T.bid_record_rows(art))
+    settled = I.last_settled_session()
+    closes: dict[str, dict] = {}
+
+    def close_on(sym: str, day: str) -> float | None:
+        if sym not in closes:
+            from ..daily_bars import load_bars
+            b = load_bars(sym, "1d", lookback_days=200, fetched_by=T.ARTIFACT_UNIVERSE)
+            closes[sym] = {} if b is None else {str(i)[:10]: float(v) for i, v in b["close"].items()}
+        return closes[sym].get(day)
+    graded = T.grade(rec, close_on, settled.isoformat()) if settled else 0
+    summary = T.bid_record_summary(rec)
+    body = {"spec": T.BID_SPEC, "rows": rec, "summary": summary, "dropped_for_room": dropped}
+    w = requests.put(f"{base.rstrip('/')}/api/settings-kv/{T.BID_RECORD_KEY}", json=body, headers=h, timeout=30)
+    if w.status_code == 404:
+        w = requests.post(f"{base.rstrip('/')}/api/settings-kv", headers=h, timeout=30, json={
+            "Key": T.BID_RECORD_KEY, "Value": body, "ValueType": "json", "Category": "Trade list",
+            "Label": "Bid-credit paper record",
+            "Description": "Every pair that passed the price rule at the bid/ask credit, with similar movers, settled at expiry"})
+    w.raise_for_status()
+    art["bid_credit_record"] = {"spec": T.BID_SPEC, "passed_in_this_build": len(art.get("bid_credit_passes") or []),
+                                "summary": summary, **({"dropped_for_room": dropped} if dropped else {})}
+    return f"bid-credit record {len(rec)} rows, {graded} settled now" + (f", {dropped} DROPPED for room" if dropped else "")
+
+
 def publish(base: str, token: str, art: dict) -> int:
     """Store the record, publish the artifact, write the run log. Used by this CLI and the live run."""
     from .income_spreads import _publish
@@ -60,6 +95,12 @@ def publish(base: str, token: str, art: dict) -> int:
     except Exception as exc:  # noqa: BLE001 — the list still publishes; the record's failure is named
         note, status = f"RECORD NOT STORED: {type(exc).__name__}: {str(exc)[:120]}", "warn"
         art["record_note"] = note
+    try:
+        note += "; " + store_bid_record(base, token, art)
+    except Exception as exc:  # noqa: BLE001 — named, never silent; the list still publishes
+        bad = f"BID-CREDIT RECORD NOT STORED: {type(exc).__name__}: {str(exc)[:120]}"
+        note, status = f"{note}; {bad}", "warn"
+        art["bid_credit_record"] = {"spec": T.BID_SPEC, "error": bad}
     rc = _publish(base, token, T.ARTIFACT_UNIVERSE, art, "tradepro-trade-list")
     down = [f"{k}: {v}" for k, v in (art.get("sources") or {}).items() if str(v).startswith("DOWN")]
     line = f"{art['headline']}; {note}" + (f"; sources down: {'; '.join(down)}" if down else "")
