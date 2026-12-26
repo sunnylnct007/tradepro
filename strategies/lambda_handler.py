@@ -266,7 +266,7 @@ def _provenance() -> dict:
     """Which commit is running, and is that plausibly current.
 
     THE BUG THIS EXISTS FOR (31 Aug 2026). This function had a live EventBridge
-    schedule — `tradepro-post-earnings-puts`, 20:45 UTC Mon-Fri, which PUSHES to
+    schedule — `tradepro-post-earnings-puts`, 23:30 UTC Mon-Fri (20:45 until 26 Dec 2026), which PUSHES to
     the live desk artifact — but no CI deploy path. The image was uploaded by
     hand on 30 Aug; main then moved on twice. The scheduled job kept running
     30 Aug code, would have refused to price every weeknight, and reported that

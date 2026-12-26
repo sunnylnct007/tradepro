@@ -88,7 +88,7 @@ saying it exists.
     tradepro-strangle-paper-us      cron(0 13 ? * MON-FRI *)       14:00 BST, before the US open
     tradepro-strangle-alert-india   cron(0/15 4-9 ? * MON-FRI *)   Indian session
     tradepro-strangle-alert-us      cron(0/15 14-19 ? * MON-FRI *) US session
-    tradepro-post-earnings-puts     cron(45 20 ? * MON-FRI *)      21:45 BST, after the US close
+    tradepro-post-earnings-puts     cron(30 23 ? * MON-FRI *)      moved 26 Dec 2026 from 20:45 UTC: that ran before the daily bars load (21:30 London), so signals read the previous close
 
 ## Two things that bit, recorded so they do not bite again
 

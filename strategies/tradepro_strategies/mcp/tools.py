@@ -5757,6 +5757,17 @@ def get_post_earnings_puts() -> dict:
     PARKED since 29 Nov 2026 (settings-kv parked_feeds; Nov review "cut or
     park"): returns the PARKED marker with its reason, not candidates. The
     forward record continues — read it with get_candidate_log.
+
+    ON PAPER FOR THE JANUARY 2027 SEASON when revived in settings. The live
+    signals of Aug to Dec 2026 were graded: 55 trades, 85.5% won, +0.24% a
+    trade (POST_EARNINGS_PUTS_FORWARD_V1_RESULT.md). A run now fails
+    (`scan_failed`, reason in `market.reason`) when the latest daily bars are
+    not in, so a strike is never set from an older close. Each candidate
+    carries `paper` (taken or why not: first signal for the report, at most
+    one new trade a sector a day) and, when the chain serves it, the bought
+    put about 10% below the sold strike (`bought_strike`, `bought_ask`). The
+    paper trades, both versions, no orders:
+    get_candidate_log('post_earnings_puts_paper').
     """
     out = _get("/api/today-setups/post_earnings_puts/latest")
     a = (out or {}).get("artifact") if isinstance(out, dict) else None

@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-26 — POST-EARNINGS PUTS BACK ON PAPER FOR THE JANUARY SEASON (NO ORDERS); LATE PUBLISHING FIXED
+- Asked for by Claude through the owner: restart on paper only, both versions, publish before the next US open with the strike from the latest price, at most one new trade a sector a day. The entry rule is unchanged.
+- **Why it published late:** the Lambda rule ran at 20:45 UTC and the daily bars load at 21:30 London. Rule `tradepro-post-earnings-puts` moves to 23:30 UTC (18:30 New York in winter). The scan now names the session it expects and FAILS (`scan_failed`, exit 3, reason on the screen) when SPY's bar for it is missing; a name whose own bar is missing is listed with that reason and no strike.
+- **Paper trades:** `strategy_candidate_log`, strategy `post_earnings_puts_paper`, read with `get_candidate_log('post_earnings_puts_paper')`. One row per report on the first day it signals, at most one new a sector a day (least volatile first; a passed-over signal may be taken on a later day inside the rule's five sessions). Each row holds the single put (bid) and the spread (bought put nearest 10% below the sold strike, at the ask). No orders anywhere. If the record cannot be read, no paper trade is taken that run.
+- The feed is revived by settings (`parked_feeds = {"post_earnings_puts": null}`); the code default stays parked. Grading at expiry is not built yet: `backtests/studies/post_earnings_puts_forward_v1.py` is the method to reuse in February.
+
 ### 2026-12-25 — POST-EARNINGS PUTS FORWARD RECORD GRADED: MIXED. WON 85%, MADE ALMOST NOTHING. FEED STAYS PARKED
 - Claude asked for the live signals of 30 Aug to 4 Dec to be graded without changing the rule. Method registered first (020c0a2e). `strategies/POST_EARNINGS_PUTS_FORWARD_V1_RESULT.md`.
 - 136 published rows = 57 reports, 56 companies. 55 graded, 1 open (expires 31 Dec), 1 without later prices. Premium: 11 at the bid the screen recorded, 26 at a DoltHub end-of-day bid, 18 estimated.
