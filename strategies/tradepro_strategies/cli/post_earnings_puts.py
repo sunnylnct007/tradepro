@@ -232,6 +232,21 @@ def scan(api_base: str) -> tuple[list[dict], list[dict], dict]:
                        "SPY BELOW its 200-day average — the regime gate is CLOSED"),
         }
 
+    # FRESH BARS OR NO SIGNALS (26 Dec 2026). The job used to run at 20:45 UTC,
+    # before the daily bars load, so 52 of 55 forward signals were calculated
+    # from the previous session's close and the strike was 10% below a price
+    # the stock no longer had. A run now names the session it expects; when
+    # SPY's own bar for it is missing the scan FAILS, and a name whose bar is
+    # missing is listed with that reason instead of a strike.
+    from ..post_earnings_paper import bars_are_fresh, expected_session
+    expected = expected_session(_dt.datetime.now(_dt.UTC))
+    market["expected_session"] = expected.isoformat()
+    if spy_d and not bars_are_fresh(spy_d[-1], expected):
+        market.update(ok=None, scan_failed=True,
+                      reason=(f"scan failed: the daily bars for {expected.isoformat()} are not in "
+                              f"(latest {spy_d[-1]}). Nothing is published from older prices."))
+        return [], [], market
+
     reports = _recent_reports(api_base)
     cands: list[dict] = []
     near: list[dict] = []
@@ -247,6 +262,10 @@ def scan(api_base: str) -> tuple[list[dict], list[dict], dict]:
         j = i + 1                                   # the session AFTER the print
         if j >= len(c):
             continue                                # reaction not printed yet
+        if not bars_are_fresh(d[-1], expected):
+            near.append({"symbol": sym, "report_date": rdate, "report_move_pct": None,
+                         "why_not": f"daily bars stop at {d[-1]}; the latest close is needed to set the strike"})
+            continue
         age = len(c) - 1 - j
         if age > MAX_REPORT_AGE:
             continue
@@ -450,6 +469,17 @@ def price_candidates(cands: list[dict], base: str, token: str | None) -> int:
         c["bid"], c["ask"], c["mid"] = bid, ask, mid
         c["iv_pct"] = leg.get("impliedVolPct")
         c["delta"] = leg.get("delta")
+        # The defined-risk version: the same put with a bought put about 10%
+        # below it, same expiry. Sold at the bid, bought at the ask.
+        from ..post_earnings_paper import bought_leg
+        wing = bought_leg(puts, float(leg["strike"]))
+        if wing is None:
+            c["spread_note"] = "no listed strike 7% to 13% below the sold strike in the chain served"
+        else:
+            c["bought_strike"] = wing.get("strike")
+            c["bought_bid"], c["bought_ask"] = wing.get("bid"), wing.get("ask")
+            if wing.get("ask") is None:
+                c["spread_note"] = "the bought put has no ask"
         if mid and leg.get("strike"):
             collateral = float(leg["strike"]) * 100.0
             dte = max(1, int(c.get("dte_target") or 30))
@@ -519,6 +549,24 @@ def build_artifact(base: str | None = None, token: str | None = None) -> tuple[d
                            "gaps": [f"events check failed: {str(exc)[:120]}"],
                            "names": f"could not check events: {str(exc)[:120]}"}
 
+    # PAPER TRADES: the first signal for a report, at most one new a sector a
+    # day. The record of earlier days decides "first"; when it cannot be read
+    # nothing is taken, so a blind run cannot enter the same report twice.
+    paper = {"strategy": None, "taken": [], "note": None}
+    if not market.get("scan_failed"):
+        from ..post_earnings_paper import PAPER_STRATEGY, choose
+        from ..sector_rs import sector_etf_for
+        paper["strategy"] = PAPER_STRATEGY
+        session = market.get("as_of")
+        try:
+            already, today = _paper_record(base, token, session)
+            taken = choose(cands, already, today, lambda sym: sector_etf_for(sym)[0])
+            paper["taken"] = [c["symbol"] for c in taken]
+        except Exception as exc:  # noqa: BLE001
+            paper["note"] = f"paper record unreadable ({str(exc)[:100]}): no paper trade taken this run"
+            for c in cands:
+                c["paper"] = {"taken": False, "why": "paper record unreadable"}
+
     art = {
         "kind": "post_earnings_puts",
         "as_of_utc": _dt.datetime.now(_dt.UTC).isoformat(),
@@ -533,7 +581,9 @@ def build_artifact(base: str | None = None, token: str | None = None) -> tuple[d
             "v2_trades": 229, "v2_win_pct": 89.5, "v2_mean_pct": 1.29,
             "v2_p5_pct": -4.72, "v2_worst_pct": -23.40,
             "null_mean_pct": -0.15,
-            "verdict": "PAPER FORWARD TEST at small size — NOT FUNDED",
+            "verdict": "PAPER FORWARD TEST ONLY, NOT FUNDED. Live signals of Aug to Dec 2026: 55 trades, 85.5% won, +0.24% a trade",
+            "forward_file": "POST_EARNINGS_PUTS_FORWARD_V1_RESULT.md",
+            "forward_trades": 55, "forward_win_pct": 85.5, "forward_mean_pct": 0.24, "forward_worst_pct": -41.66,
             "limits": [
                 "Earnings history begins ~Oct 2020 — one regime only.",
                 "W6 (2022 not a losing year) passed on NINE events.",
@@ -544,6 +594,8 @@ def build_artifact(base: str | None = None, token: str | None = None) -> tuple[d
         "candidates": cands,
         "near_misses": near[:10],
         "priced": n_priced,
+        "paper": paper,
+        "scan_failed": bool(market.get("scan_failed")),
     }
     # ── PHASE 3: the COMMON record, alongside our own shape ──────────────
     # Additive on purpose. `candidates` stays exactly as it is (the desk's Puts
@@ -552,6 +604,26 @@ def build_artifact(base: str | None = None, token: str | None = None) -> tuple[d
     # private field names. See tradepro_strategies/candidates.py.
     art["candidates_v2"] = _common_records(cands, art["as_of_utc"])
     return art, cands, near
+
+
+def _paper_record(base: str, token: str | None, session: str | None) -> tuple[set, dict]:
+    """(report pairs that already have a paper trade from an earlier day,
+    sector -> symbol taken today). Raises when the record cannot be read."""
+    import requests
+    from ..post_earnings_paper import PAPER_STRATEGY
+    r = requests.get(f"{base.rstrip('/')}/api/candidate-log/{PAPER_STRATEGY}", params={"days": 120},
+                     headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=30)
+    r.raise_for_status()
+    already, today = set(), {}
+    for x in (r.json() or {}).get("candidates") or []:
+        det = x.get("detail")
+        det = json.loads(det) if isinstance(det, str) else (det or {})
+        if session and str(x.get("signal_date") or "")[:10] == session:
+            if det.get("sector"):
+                today[det["sector"]] = x.get("symbol")
+        else:
+            already.add((x.get("symbol"), str(det.get("report_date"))))
+    return already, today
 
 
 def _common_records(cands: list[dict], as_of: str) -> list[dict]:
@@ -708,6 +780,18 @@ def main() -> int:
                     })
                 except Exception:  # noqa: BLE001 — one bad row must not lose the rest
                     continue
+            # ── THE PAPER TRADES (both versions; no orders) ──
+            if not pk:
+                from ..post_earnings_paper import paper_row
+                p_rows = [paper_row(c, market.get("as_of")) for c in (art.get("candidates") or [])
+                          if (c.get("paper") or {}).get("taken")]
+                if p_rows:
+                    pr = requests.post(f"{b.rstrip('/')}/api/candidate-log", json=p_rows,
+                                       headers={"Authorization": f"Bearer {tok}"} if tok else {}, timeout=30)
+                    if pr.status_code == 200:
+                        print(f"  paper trades -> {len(p_rows)} recorded ({', '.join(r['symbol'] for r in p_rows)})")
+                    else:
+                        log.error("paper trade record FAILED %s: %s", pr.status_code, pr.text[:160])
             if log_rows:
                 lr = requests.post(
                     f"{b.rstrip('/')}/api/candidate-log",
@@ -723,7 +807,8 @@ def main() -> int:
                               "from the forward-test record", lr.status_code, lr.text[:160])
         except Exception as exc:  # noqa: BLE001
             log.warning("push failed: %s", exc)
-    return 0
+    # A run that refused to publish from stale bars is a FAILED run in the log.
+    return 3 if market.get("scan_failed") else 0
 
 
 def _push_marker(pk: dict) -> int | None:
