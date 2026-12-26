@@ -2796,6 +2796,45 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "quality_shock_recovery_v1",
+   "date": "2026-12-26",
+   "title": "Buying index members after a hard fall: the shock, the slow fall, and strong names 20% below their high",
+   "gatesFile": "strategies/QUALITY_SHOCK_RECOVERY_GATES_V1.md and strategies/QUALITY_SHOCK_RECOVERY_V1_AMENDMENT_2.md",
+   "gatesCommit": "04be6077 (base), 35bd80da (amendment 2)",
+   "resultFile": "strategies/QUALITY_SHOCK_RECOVERY_V1_RESULT.md",
+   "question": "After a member falls hard, does buying it beat the same company bought on ordinary days, and SPY? Does it help if the company was ahead of SPY over five years, or to sell at +30%?",
+   "prediction": "8 Dec: the shock fails the +3 point mark. 26 Dec: the strong-faller arm fails it too, and the +30% exits win more often but average less.",
+   "headline": "Events from 2018. Strong fallers (20% below the high, ahead of SPY over 5 years), held 250 sessions: 1,296 events, +19.58%, +3.11 points over random dates, t −0.87, −1.75 points against SPY. Shock, 120 sessions: 2,047 events, +5.55 points, t 2.05. Slow fall, 250 sessions: 3,745 events, +6.60 points, t 0.80. From 2017 the strong fallers: hold +19.17%, sell all at +30% +13.42%, sell half +16.30%; without the best five stocks +17.27 / +13.06 / +15.17.",
+   "verdict": "FAIL IN ALL THREE ARMS: THE AVERAGE CLEARS +3 POINTS BUT IS NOT RELIABLE MONTH BY MONTH, AND THE WORST TENTH IS WORSE THAN ORDINARY DAYS",
+   "why": "The average edge over the same companies on ordinary days comes from the falls of 2020 and 2025; in 2021, 2022 and 2024 buying the fall did worse. None of the arms beats SPY over the same dates. A five-year lead over SPY and the annual quality proxy both failed to separate the falls that recover from the ones that do not. Selling at +30% raises the share of winning trades from 70% to 74% and cuts the average by about 6 points, because the gain comes from the few trades that go far past +30%; it does nothing for the losers. Dead names are missing from the prices, which flatters every figure.",
+   "gates": [
+    {
+     "id": "X",
+     "test": "strong fallers, close of the day, 250 sessions: S0 to S4",
+     "result": "1,296 events; +3.11 pts; t −0.87; halves +10.89 / −2.88; worst tenth −25.11% vs −23.35%",
+     "pass": false
+    },
+    {
+     "id": "shock",
+     "test": "shock, next open, 120 sessions: S0 to S4",
+     "result": "2,047 events; +5.55 pts; t 2.05; halves +7.93 / +4.04; worst tenth −24.94% vs −20.01%",
+     "pass": false
+    },
+    {
+     "id": "D",
+     "test": "slow fall, new 10-day high, 250 sessions: S0 to S4",
+     "result": "3,745 events; +6.60 pts; t 0.80; halves +13.83 / +1.03; worst tenth −28.14% vs −24.91%",
+     "pass": false
+    },
+    {
+     "id": "Q1",
+     "test": "quality shocks beat non-quality by 2.0 points at 120 sessions",
+     "result": "+0.56 pts (680 against 871 events)",
+     "pass": false
+    }
+   ]
   }
  ]
 }

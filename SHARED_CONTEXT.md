@@ -356,6 +356,13 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-26 (evening) — QUALITY_SHOCK_RECOVERY_V1 RUN FOR THE FIRST TIME, WITH THE OWNER'S STRONG-FALLER ARM: ALL ARMS FAIL
+- **The 8 Dec study had never been run** (no harness, no result). Built `backtests/studies/quality_shock_recovery_v1.py`; amendment 2 (`QUALITY_SHOCK_RECOVERY_V1_AMENDMENT_2.md`, commit 35bd80da, before the run) adds the owner's arm and three exits. The note that first defined the arm never reached the repo, so its readings (entry at the close of the day; gates S0 to S4 at 250 sessions) are the agent's, fixed in the amendment.
+- **Strong fallers** (member 20%+ below its 252-session high and ahead of SPY over 1,260 sessions; 250-session hold; events from 2018): 1,296 events, +19.58%, +3.11 points over the same names on random dates, t −0.87, second half −2.88, −1.75 points against SPY. FAIL 2 of 5. From 2017: +2.62 points, −1.96 against SPY.
+- **Exits from 2017** (comparison only): hold +19.17%, sell all at +30% +13.42%, sell half +16.30%; without NVDA, AMD, LRCX, FTNT, KLAC: +17.27 / +13.06 / +15.17. 52% of events reached +30%. The target lifts the win rate 70% to 74% and leaves the worst trade unchanged.
+- **Shock** (120 sessions): +5.55 points, t 2.05, worst tenth worse than control: FAIL 3 of 5. **Slow fall** (250): +6.60 points, t 0.80: FAIL 3 of 5. **Quality proxy** (now testable on the SEC filing cache): no gap (+0.56 points). Per the 8 Dec file the idea is closed for shares.
+- **Limits:** the price cache has no daily lows (E3 and the stop use the event close; no primary cell affected) and lacks most dead names.
+
 ### 2026-12-26 (later) — JANUARY_FALLERS_V1: FAIL (0 of 3)
 - **Owner's request, registered first** (`strategies/JANUARY_FALLERS_V1.md`, commit 9641d108): S&P 500 members on the day, 20%+ below the 52-week high at the last close of December, bought equally, sold at the last close of January, 0.1% cost. Pass mark: +1.5 points over all members, t of at least 2, both halves positive.
 - **Result** (`strategies/JANUARY_FALLERS_V1_RESULT.md`): 19 Januaries, fallers +1.19% against all members +0.57% and SPY +0.20%. Difference +0.62 points, t 0.89; +1.77 in 2008 to 2016, −0.42 in 2017 to 2026. The other eleven months together: −0.16 points a month. January ranks third of twelve (December and July are ahead); no month reaches t 2.
