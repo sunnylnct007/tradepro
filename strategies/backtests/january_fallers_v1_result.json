@@ -1,0 +1,543 @@
+{
+ "study": "JANUARY_FALLERS_V1",
+ "gates_file": "strategies/JANUARY_FALLERS_V1.md",
+ "verdict": "FAIL",
+ "passed": 0,
+ "of": 3,
+ "gates": [
+  {
+   "id": "J1",
+   "test": "mean yearly difference over all members is +1.5 points or more",
+   "result": "0.62 pts over 19 Januaries",
+   "pass": false
+  },
+  {
+   "id": "J2",
+   "test": "t of at least 2.0 on the yearly differences",
+   "result": "t 0.89",
+   "pass": false
+  },
+  {
+   "id": "J3",
+   "test": "mean difference above zero in both halves (2008 to 2016, 2017 to 2026)",
+   "result": "1.77 / -0.42 pts",
+   "pass": false
+  }
+ ],
+ "january": {
+  "years": 19,
+  "mean_fallers": 93.2,
+  "fallers_pct": 1.19,
+  "all_members_pct": 0.57,
+  "spy_pct": 0.2,
+  "vs_members_pts": 0.62,
+  "t": 0.89,
+  "beat_members_pct": 58,
+  "vs_spy_pts": 0.98,
+  "t_vs_spy": 1.12,
+  "first_half": {
+   "years": 9,
+   "mean_fallers": 83.0,
+   "fallers_pct": 0.43,
+   "all_members_pct": -1.34,
+   "spy_pct": -1.92,
+   "vs_members_pts": 1.77,
+   "t": 1.99,
+   "beat_members_pct": 67,
+   "vs_spy_pts": 2.35,
+   "t_vs_spy": 2.23
+  },
+  "second_half": {
+   "years": 10,
+   "mean_fallers": 102.4,
+   "fallers_pct": 1.87,
+   "all_members_pct": 2.29,
+   "spy_pct": 2.11,
+   "vs_members_pts": -0.42,
+   "t": -0.44,
+   "beat_members_pct": 50,
+   "vs_spy_pts": -0.24,
+   "t_vs_spy": -0.19
+  },
+  "best_year": {
+   "year": 2012,
+   "vs_members_pts": 5.53
+  },
+  "worst_year": {
+   "year": 2020,
+   "vs_members_pts": -4.84
+  },
+  "mean_without_best_year_pts": 0.34,
+  "t_without_best_year": 0.51
+ },
+ "january_by_year": [
+  {
+   "hold_year": 2008,
+   "entry": "2007-12-31",
+   "exit": "2008-01-31",
+   "members": 497,
+   "no_price_pct": 41.2,
+   "fallers": 108,
+   "fallers_pct": -0.63,
+   "all_members_pct": -4.76,
+   "spy_pct": -6.05,
+   "vs_members_pts": 4.14,
+   "vs_spy_pts": 5.42
+  },
+  {
+   "hold_year": 2009,
+   "entry": "2008-12-31",
+   "exit": "2009-01-30",
+   "members": 498,
+   "no_price_pct": 40.4,
+   "fallers": 261,
+   "fallers_pct": -8.52,
+   "all_members_pct": -8.22,
+   "spy_pct": -8.21,
+   "vs_members_pts": -0.3,
+   "vs_spy_pts": -0.31
+  },
+  {
+   "hold_year": 2010,
+   "entry": "2009-12-31",
+   "exit": "2010-01-29",
+   "members": 499,
+   "no_price_pct": 37.7,
+   "fallers": 29,
+   "fallers_pct": 0.38,
+   "all_members_pct": -3.43,
+   "spy_pct": -3.63,
+   "vs_members_pts": 3.81,
+   "vs_spy_pts": 4.02
+  },
+  {
+   "hold_year": 2011,
+   "entry": "2010-12-31",
+   "exit": "2011-01-31",
+   "members": 497,
+   "no_price_pct": 36.2,
+   "fallers": 24,
+   "fallers_pct": 5.64,
+   "all_members_pct": 2.57,
+   "spy_pct": 2.33,
+   "vs_members_pts": 3.07,
+   "vs_spy_pts": 3.31
+  },
+  {
+   "hold_year": 2012,
+   "entry": "2011-12-30",
+   "exit": "2012-01-31",
+   "members": 497,
+   "no_price_pct": 34.0,
+   "fallers": 122,
+   "fallers_pct": 11.55,
+   "all_members_pct": 6.02,
+   "spy_pct": 4.64,
+   "vs_members_pts": 5.53,
+   "vs_spy_pts": 6.92
+  },
+  {
+   "hold_year": 2013,
+   "entry": "2012-12-31",
+   "exit": "2013-01-31",
+   "members": 497,
+   "no_price_pct": 32.2,
+   "fallers": 43,
+   "fallers_pct": 8.79,
+   "all_members_pct": 6.75,
+   "spy_pct": 5.12,
+   "vs_members_pts": 2.04,
+   "vs_spy_pts": 3.67
+  },
+  {
+   "hold_year": 2014,
+   "entry": "2013-12-31",
+   "exit": "2014-01-31",
+   "members": 497,
+   "no_price_pct": 31.2,
+   "fallers": 14,
+   "fallers_pct": -1.54,
+   "all_members_pct": -2.82,
+   "spy_pct": -3.52,
+   "vs_members_pts": 1.28,
+   "vs_spy_pts": 1.98
+  },
+  {
+   "hold_year": 2015,
+   "entry": "2014-12-31",
+   "exit": "2015-01-30",
+   "members": 499,
+   "no_price_pct": 30.1,
+   "fallers": 37,
+   "fallers_pct": -5.22,
+   "all_members_pct": -2.79,
+   "spy_pct": -2.96,
+   "vs_members_pts": -2.44,
+   "vs_spy_pts": -2.26
+  },
+  {
+   "hold_year": 2016,
+   "entry": "2015-12-31",
+   "exit": "2016-01-29",
+   "members": 502,
+   "no_price_pct": 27.5,
+   "fallers": 109,
+   "fallers_pct": -6.58,
+   "all_members_pct": -5.38,
+   "spy_pct": -4.98,
+   "vs_members_pts": -1.2,
+   "vs_spy_pts": -1.6
+  },
+  {
+   "hold_year": 2017,
+   "entry": "2016-12-30",
+   "exit": "2017-01-31",
+   "members": 506,
+   "no_price_pct": 24.3,
+   "fallers": 44,
+   "fallers_pct": 3.6,
+   "all_members_pct": 2.29,
+   "spy_pct": 1.79,
+   "vs_members_pts": 1.31,
+   "vs_spy_pts": 1.81
+  },
+  {
+   "hold_year": 2018,
+   "entry": "2017-12-29",
+   "exit": "2018-01-31",
+   "members": 505,
+   "no_price_pct": 21.6,
+   "fallers": 33,
+   "fallers_pct": 1.64,
+   "all_members_pct": 4.49,
+   "spy_pct": 5.64,
+   "vs_members_pts": -2.85,
+   "vs_spy_pts": -3.99
+  },
+  {
+   "hold_year": 2019,
+   "entry": "2018-12-31",
+   "exit": "2019-01-31",
+   "members": 505,
+   "no_price_pct": 19.4,
+   "fallers": 218,
+   "fallers_pct": 12.13,
+   "all_members_pct": 9.55,
+   "spy_pct": 8.01,
+   "vs_members_pts": 2.58,
+   "vs_spy_pts": 4.12
+  },
+  {
+   "hold_year": 2020,
+   "entry": "2019-12-31",
+   "exit": "2020-01-31",
+   "members": 505,
+   "no_price_pct": 16.0,
+   "fallers": 30,
+   "fallers_pct": -6.42,
+   "all_members_pct": -1.58,
+   "spy_pct": -0.04,
+   "vs_members_pts": -4.84,
+   "vs_spy_pts": -6.38
+  },
+  {
+   "hold_year": 2021,
+   "entry": "2020-12-31",
+   "exit": "2021-01-29",
+   "members": 505,
+   "no_price_pct": 13.9,
+   "fallers": 85,
+   "fallers_pct": 0.25,
+   "all_members_pct": -1.12,
+   "spy_pct": -1.02,
+   "vs_members_pts": 1.37,
+   "vs_spy_pts": 1.27
+  },
+  {
+   "hold_year": 2022,
+   "entry": "2021-12-31",
+   "exit": "2022-01-31",
+   "members": 505,
+   "no_price_pct": 12.1,
+   "fallers": 57,
+   "fallers_pct": -4.18,
+   "all_members_pct": -4.65,
+   "spy_pct": -5.27,
+   "vs_members_pts": 0.47,
+   "vs_spy_pts": 1.1
+  },
+  {
+   "hold_year": 2023,
+   "entry": "2022-12-30",
+   "exit": "2023-01-31",
+   "members": 503,
+   "no_price_pct": 8.5,
+   "fallers": 233,
+   "fallers_pct": 12.13,
+   "all_members_pct": 7.47,
+   "spy_pct": 6.29,
+   "vs_members_pts": 4.66,
+   "vs_spy_pts": 5.84
+  },
+  {
+   "hold_year": 2024,
+   "entry": "2023-12-29",
+   "exit": "2024-01-31",
+   "members": 503,
+   "no_price_pct": 7.6,
+   "fallers": 71,
+   "fallers_pct": -4.49,
+   "all_members_pct": -0.71,
+   "spy_pct": 1.59,
+   "vs_members_pts": -3.78,
+   "vs_spy_pts": -6.08
+  },
+  {
+   "hold_year": 2025,
+   "entry": "2024-12-31",
+   "exit": "2025-01-31",
+   "members": 503,
+   "no_price_pct": 6.0,
+   "fallers": 125,
+   "fallers_pct": 3.27,
+   "all_members_pct": 3.68,
+   "spy_pct": 2.69,
+   "vs_members_pts": -0.42,
+   "vs_spy_pts": 0.58
+  },
+  {
+   "hold_year": 2026,
+   "entry": "2025-12-31",
+   "exit": "2026-01-30",
+   "members": 503,
+   "no_price_pct": 4.6,
+   "fallers": 128,
+   "fallers_pct": 0.77,
+   "all_members_pct": 3.5,
+   "spy_pct": 1.47,
+   "vs_members_pts": -2.73,
+   "vs_spy_pts": -0.71
+  }
+ ],
+ "by_hold_month": {
+  "Jan": {
+   "years": 19,
+   "mean_fallers": 93.2,
+   "fallers_pct": 1.19,
+   "all_members_pct": 0.57,
+   "spy_pct": 0.2,
+   "vs_members_pts": 0.62,
+   "t": 0.89,
+   "beat_members_pct": 58,
+   "vs_spy_pts": 0.98,
+   "t_vs_spy": 1.12
+  },
+  "Feb": {
+   "years": 19,
+   "mean_fallers": 92.1,
+   "fallers_pct": 0.43,
+   "all_members_pct": 0.72,
+   "spy_pct": 0.26,
+   "vs_members_pts": -0.29,
+   "t": -0.41,
+   "beat_members_pct": 37,
+   "vs_spy_pts": 0.17,
+   "t_vs_spy": 0.19
+  },
+  "Mar": {
+   "years": 19,
+   "mean_fallers": 97.4,
+   "fallers_pct": 0.49,
+   "all_members_pct": 1.04,
+   "spy_pct": 0.95,
+   "vs_members_pts": -0.55,
+   "t": -0.95,
+   "beat_members_pct": 42,
+   "vs_spy_pts": -0.46,
+   "t_vs_spy": -0.46
+  },
+  "Apr": {
+   "years": 19,
+   "mean_fallers": 106.4,
+   "fallers_pct": 2.77,
+   "all_members_pct": 2.59,
+   "spy_pct": 2.34,
+   "vs_members_pts": 0.18,
+   "t": 0.3,
+   "beat_members_pct": 47,
+   "vs_spy_pts": 0.43,
+   "t_vs_spy": 0.5
+  },
+  "May": {
+   "years": 19,
+   "mean_fallers": 101.4,
+   "fallers_pct": -0.53,
+   "all_members_pct": 0.61,
+   "spy_pct": 1.06,
+   "vs_members_pts": -1.13,
+   "t": -1.49,
+   "beat_members_pct": 47,
+   "vs_spy_pts": -1.59,
+   "t_vs_spy": -1.91
+  },
+  "Jun": {
+   "years": 19,
+   "mean_fallers": 104.6,
+   "fallers_pct": 0.02,
+   "all_members_pct": 0.01,
+   "spy_pct": 0.31,
+   "vs_members_pts": 0.02,
+   "t": 0.02,
+   "beat_members_pct": 53,
+   "vs_spy_pts": -0.29,
+   "t_vs_spy": -0.35
+  },
+  "Jul": {
+   "years": 19,
+   "mean_fallers": 112.2,
+   "fallers_pct": 3.5,
+   "all_members_pct": 2.86,
+   "spy_pct": 2.84,
+   "vs_members_pts": 0.64,
+   "t": 0.97,
+   "beat_members_pct": 58,
+   "vs_spy_pts": 0.66,
+   "t_vs_spy": 0.82
+  },
+  "Aug": {
+   "years": 19,
+   "mean_fallers": 94.9,
+   "fallers_pct": 0.13,
+   "all_members_pct": 0.29,
+   "spy_pct": 0.31,
+   "vs_members_pts": -0.16,
+   "t": -0.23,
+   "beat_members_pct": 53,
+   "vs_spy_pts": -0.18,
+   "t_vs_spy": -0.22
+  },
+  "Sep": {
+   "years": 19,
+   "mean_fallers": 103.1,
+   "fallers_pct": -1.52,
+   "all_members_pct": -1.01,
+   "spy_pct": -0.77,
+   "vs_members_pts": -0.51,
+   "t": -0.89,
+   "beat_members_pct": 42,
+   "vs_spy_pts": -0.75,
+   "t_vs_spy": -0.93
+  },
+  "Oct": {
+   "years": 19,
+   "mean_fallers": 110.6,
+   "fallers_pct": 0.13,
+   "all_members_pct": 0.73,
+   "spy_pct": 0.89,
+   "vs_members_pts": -0.6,
+   "t": -1.19,
+   "beat_members_pct": 37,
+   "vs_spy_pts": -0.76,
+   "t_vs_spy": -0.91
+  },
+  "Nov": {
+   "years": 19,
+   "mean_fallers": 108.2,
+   "fallers_pct": 2.71,
+   "all_members_pct": 2.9,
+   "spy_pct": 2.4,
+   "vs_members_pts": -0.19,
+   "t": -0.29,
+   "beat_members_pct": 47,
+   "vs_spy_pts": 0.31,
+   "t_vs_spy": 0.36
+  },
+  "Dec": {
+   "years": 18,
+   "mean_fallers": 92.7,
+   "fallers_pct": 2.16,
+   "all_members_pct": 1.23,
+   "spy_pct": 0.79,
+   "vs_members_pts": 0.93,
+   "t": 1.6,
+   "beat_members_pct": 72,
+   "vs_spy_pts": 1.37,
+   "t_vs_spy": 1.76
+  }
+ },
+ "months_ranked_by_difference": [
+  "Dec",
+  "Jul",
+  "Jan",
+  "Apr",
+  "Jun",
+  "Aug",
+  "Nov",
+  "Feb",
+  "Sep",
+  "Mar",
+  "Oct",
+  "May"
+ ],
+ "january_rank_of_12": 3,
+ "all_other_months_pooled": {
+  "years": 208,
+  "mean_fallers": 102.2,
+  "fallers_pct": 0.93,
+  "all_members_pct": 1.09,
+  "spy_pct": 1.04,
+  "vs_members_pts": -0.16,
+  "t": -0.81,
+  "beat_members_pct": 49,
+  "vs_spy_pts": -0.11,
+  "t_vs_spy": -0.41
+ },
+ "example": {
+  "january": 2026,
+  "fallers": 128,
+  "best_five": [
+   [
+    "MRNA",
+    49.4
+   ],
+   [
+    "TXN",
+    25.1
+   ],
+   [
+    "GNRC",
+    23.2
+   ],
+   [
+    "TPL",
+    21.3
+   ],
+   [
+    "CF",
+    20.5
+   ]
+  ],
+  "worst_five": [
+   [
+    "TYL",
+    -18.6
+   ],
+   [
+    "GDDY",
+    -19.0
+   ],
+   [
+    "CRM",
+    -19.9
+   ],
+   [
+    "TTD",
+    -20.1
+   ],
+   [
+    "NOW",
+    -23.6
+   ]
+  ]
+ }
+}

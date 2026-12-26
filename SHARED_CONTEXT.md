@@ -356,6 +356,12 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-26 (later) — JANUARY_FALLERS_V1: FAIL (0 of 3)
+- **Owner's request, registered first** (`strategies/JANUARY_FALLERS_V1.md`, commit 9641d108): S&P 500 members on the day, 20%+ below the 52-week high at the last close of December, bought equally, sold at the last close of January, 0.1% cost. Pass mark: +1.5 points over all members, t of at least 2, both halves positive.
+- **Result** (`strategies/JANUARY_FALLERS_V1_RESULT.md`): 19 Januaries, fallers +1.19% against all members +0.57% and SPY +0.20%. Difference +0.62 points, t 0.89; +1.77 in 2008 to 2016, −0.42 in 2017 to 2026. The other eleven months together: −0.16 points a month. January ranks third of twelve (December and July are ahead); no month reaches t 2.
+- **Delisted names:** the member lists include them, the price cache mostly does not (41% of members without a price in Dec 2007, 5% in Dec 2025). The gap flatters the rule and it still fails; the cleaner second half is the losing half.
+- No rule, feed or paper lane changed.
+
 ### 2026-12-26 (afternoon) — DAILY BACKFILLS LOST A MONTH'S LAST SESSION; 41 NAMES BACK IN THE DAILY LOAD; PAPER TRADES GRADED AT EXPIRY
 - **Fault found loading ANT.** A daily backfill of a past month asked IBKR for bars up to midnight UTC after the month's last session, and IBKR left that session out (ANT: 30 Nov and 24 Dec missing; reproduced on AAPL for June). The daily anchor is now one day later (`ibkr_web_provider._anchor`). The nightly load was not affected: it asks from "now". Any month backfilled before today may lack its last session when the month ended on a trading day; not yet counted across the store.
 - **ANT backfilled** through the existing desk reload (Data screen "Reload data for a range", MCP `data_reload`): 5-minute bars complete from 20 Nov (its first session); daily reloaded after this fix deployed.
