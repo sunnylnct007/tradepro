@@ -356,6 +356,13 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-26 — POST-EARNINGS PUTS WITH A BOUGHT PUT BELOW (DEFINED RISK): FAIL
+- Asked for by Claude through the owner, one version only. Pass mark registered first (f059913e). `strategies/POST_EARNINGS_PUT_SPREADS_V1_RESULT.md`.
+- 288 trades (233 history on today's store, 55 forward): +2.97% of the money at risk, t 1.49 (needed 2), 77.8% won; both halves positive. **Real quotes for both legs, 110 trades: −6.81%, t −1.91.** Estimated 178: +9.01%.
+- The estimate flatters the spread: real sold puts fetch 0.83 times the estimate, real bought puts cost 1.31 times. Estimates re-priced with those ratios: −2.49% over all trades.
+- The bought put cuts the worst trade from −41.65% to −7.07% of the strike and takes the average from +1.44% to +0.14%.
+- The August list of 229 trades was never saved and cannot be reproduced exactly (233 now). The January paper record holds both versions at real bid and ask. No rule changed.
+
 ### 2026-12-26 — POST-EARNINGS PUTS BACK ON PAPER FOR THE JANUARY SEASON (NO ORDERS); LATE PUBLISHING FIXED
 - Asked for by Claude through the owner: restart on paper only, both versions, publish before the next US open with the strike from the latest price, at most one new trade a sector a day. The entry rule is unchanged.
 - **Why it published late:** the Lambda rule ran at 20:45 UTC and the daily bars load at 21:30 London. Rule `tradepro-post-earnings-puts` moves to 23:30 UTC (18:30 New York in winter). The scan now names the session it expects and FAILS (`scan_failed`, exit 3, reason on the screen) when SPY's bar for it is missing; a name whose own bar is missing is listed with that reason and no strike.

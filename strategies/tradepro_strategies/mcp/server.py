@@ -378,7 +378,9 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     @instrumented("get_post_earnings_puts")
     def get_post_earnings_puts() -> str:
         """TODAY's post-earnings PUT candidates. UNPROVEN — passed 8/8 gates with
-        a NAMED weak pass (W6 on nine events) and no forward-test evidence yet.
+        a NAMED weak pass (W6 on nine events). Live signals Aug to Dec 2026 graded:
+        55 trades, 85.5% won, +0.24% a trade. On PAPER only for the January 2027
+        season; paper trades: get_candidate_log('post_earnings_puts_paper').
         A short put is an OBLIGATION: assigned, it buys 100 shares at the strike."""
         return _json(t.get_post_earnings_puts())
 

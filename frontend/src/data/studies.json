@@ -2736,6 +2736,33 @@
      "pass": false
     }
    ]
+  },
+  {
+   "id": "post_earnings_put_spreads_v1",
+   "date": "2026-12-26",
+   "title": "Post-earnings puts with a bought put about 10% below the sold strike (defined risk), on the history and forward trades",
+   "gatesFile": "strategies/POST_EARNINGS_PUT_SPREADS_GATES_V1.md",
+   "gatesCommit": "f059913e",
+   "resultFile": "strategies/POST_EARNINGS_PUT_SPREADS_V1_RESULT.md",
+   "question": "Does the post-earnings put keep an edge when a put about 10% below it is bought at the ask to cap the loss?",
+   "prediction": "None registered.",
+   "headline": "288 trades (233 history, 55 forward): spread +2.97% of the money at risk, t 1.49, 77.8% won; halves +5.80% and +2.47%. Real quotes for both legs on 110 trades: −6.81% (t −1.91), 61.8% won. Estimated 178: +9.01%. Estimates re-priced with the measured ratios (sold 0.83, bought 1.31 times): −2.49%. Single put on the same trades: +1.44% on cash, 87.5% won.",
+   "verdict": "FAIL: t 1.49 AGAINST 2, AND THE POSITIVE AVERAGE RESTS ON ESTIMATED TRADES; ON REAL QUOTES THE SPREAD LOSES",
+   "why": "A win keeps about a tenth of the money at risk and a full loss takes all of it: 15 full losses in 288 trades, 8 in the 110 on real quotes. One volatility for both strikes prices the far put too cheaply and the near put too richly after an earnings fall, so estimated spreads are flattered. The bought put cuts the worst trade from −41.65% to −7.07% of the strike but takes the average from +1.44% to +0.14%. Lost in 2022, 2025 and 2026.",
+   "gates": [
+    {
+     "id": "mean_t",
+     "test": "average return on the money at risk above zero with t of at least 2, all trades",
+     "result": "+2.97%, t 1.49",
+     "pass": false
+    },
+    {
+     "id": "halves",
+     "test": "average positive in both halves (before and from 1 Jan 2023)",
+     "result": "+5.80% (43 trades) / +2.47% (245)",
+     "pass": true
+    }
+   ]
   }
  ]
 }
