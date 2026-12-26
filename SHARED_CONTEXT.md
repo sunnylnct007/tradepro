@@ -356,6 +356,14 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-26 (afternoon) — DAILY BACKFILLS LOST A MONTH'S LAST SESSION; 41 NAMES BACK IN THE DAILY LOAD; PAPER TRADES GRADED AT EXPIRY
+- **Fault found loading ANT.** A daily backfill of a past month asked IBKR for bars up to midnight UTC after the month's last session, and IBKR left that session out (ANT: 30 Nov and 24 Dec missing; reproduced on AAPL for June). The daily anchor is now one day later (`ibkr_web_provider._anchor`). The nightly load was not affected: it asks from "now". Any month backfilled before today may lack its last session when the month ended on a trading day; not yet counted across the store.
+- **ANT backfilled** through the existing desk reload (Data screen "Reload data for a range", MCP `data_reload`): 5-minute bars complete from 20 Nov (its first session); daily reloaded after this fix deployed.
+- **41 names back in the daily load** (owner, via Claude: "put the 40 missing names back in the daily bar load before mid-January"): the names the post-earnings feed signalled on in Aug to Dec that the 9 Nov cut switched off. `harvest: true` with `harvest_daily_only: true` in `universe/tradeable.json`; the 5-minute job leaves daily-only names out unless held or a candidate (`universe.daily_only_symbols`). Harvest list 240 → 281.
+- **Paper trades graded at expiry** (`post_earnings_paper.grade`, run by the nightly post-earnings job): method of POST_EARNINGS_PUTS_FORWARD_GATES_V1 Line A, the bought put as POST_EARNINGS_PUT_SPREADS_GATES_V1. Premium: screen quote, then the free end-of-day history, then an estimate, each counted. Result is stored on the row (`detail.result`) and totals are on the artifact (`paper.results`), read with `get_post_earnings_puts`.
+- **Owner rulings, 26 Dec:** the defined-risk version is closed, keep recording it beside the single put, no more variants. Tie-break by least volatile agreed.
+- **Asked and answered:** all 350 put spreads of the bid/ask-judged price rule (+8.52% of width) had real bid and ask on both legs at entry; none was estimated.
+
 ### 2026-12-26 — POST-EARNINGS PUTS WITH A BOUGHT PUT BELOW (DEFINED RISK): FAIL
 - Asked for by Claude through the owner, one version only. Pass mark registered first (f059913e). `strategies/POST_EARNINGS_PUT_SPREADS_V1_RESULT.md`.
 - 288 trades (233 history on today's store, 55 forward): +2.97% of the money at risk, t 1.49 (needed 2), 77.8% won; both halves positive. **Real quotes for both legs, 110 trades: −6.81%, t −1.91.** Estimated 178: +9.01%.

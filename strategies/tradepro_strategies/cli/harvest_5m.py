@@ -96,10 +96,13 @@ def held_symbols(base: str, token: str) -> set[str]:
 
 
 def scope(base: str, token: str, store_dir=None) -> list[str]:
-    from ..universe import harvest_symbols
+    from ..universe import daily_only_symbols, harvest_symbols
     flagged = set(harvest_symbols(store_dir))
     if not flagged:
         raise RuntimeError("harvest_symbols() returned nothing — refusing to harvest an empty scope")
+    # Names switched on for daily bars only stay out of this job (26 Dec 2026);
+    # a held name or a candidate is still added below.
+    flagged -= daily_only_symbols()
     cands = candidate_symbols(base, token)
     held = held_symbols(base, token)
     rest = (flagged | cands) - held
