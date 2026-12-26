@@ -2763,6 +2763,39 @@
      "pass": true
     }
    ]
+  },
+  {
+   "id": "january_fallers_v1",
+   "date": "2026-12-26",
+   "title": "S&P 500 members 20% or more below their 52-week high at the last close of December, held to the last close of January",
+   "gatesFile": "strategies/JANUARY_FALLERS_V1.md",
+   "gatesCommit": "9641d108",
+   "resultFile": "strategies/JANUARY_FALLERS_V1_RESULT.md",
+   "question": "Do index members that end December 20% or more below their high beat all members in January, and is January different from the other eleven months?",
+   "prediction": "None registered.",
+   "headline": "19 Januaries (2008 to 2026), 93 fallers a year on average: fallers +1.19% after 0.1% cost, all members +0.57%, SPY +0.20%. Difference over all members +0.62 points, t 0.89; +1.77 in 2008 to 2016 and −0.42 in 2017 to 2026. Same rule in the other eleven months: −0.16 points a month (t −0.81). January ranks third of twelve.",
+   "verdict": "FAIL: +0.62 POINTS AGAINST +1.5, t 0.89 AGAINST 2, AND NEGATIVE IN THE SECOND HALF",
+   "why": "The fallers beat all members in 11 of 19 Januaries, but the average comes from the early years, where up to 41% of members have no price because they later failed or were taken over, which flatters a rule that buys beaten-down names. Without the best year (2012) the average is +0.34. In 2017 to 2026, where few names are missing, the rule loses. No month reaches t 2.",
+   "gates": [
+    {
+     "id": "J1",
+     "test": "mean yearly difference over all members is +1.5 points or more",
+     "result": "+0.62 points over 19 Januaries",
+     "pass": false
+    },
+    {
+     "id": "J2",
+     "test": "t of at least 2.0 on the yearly differences",
+     "result": "t 0.89",
+     "pass": false
+    },
+    {
+     "id": "J3",
+     "test": "mean difference above zero in both halves (2008 to 2016, 2017 to 2026)",
+     "result": "+1.77 / −0.42 points",
+     "pass": false
+    }
+   ]
   }
  ]
 }
