@@ -5768,6 +5768,12 @@ def get_post_earnings_puts() -> dict:
     put about 10% below the sold strike (`bought_strike`, `bought_ask`). The
     paper trades, both versions, no orders:
     get_candidate_log('post_earnings_puts_paper').
+
+    `paper.results` grades every paper trade whose expiry has passed, by the
+    forward record's method: return on cash for the put, return on the money
+    at risk for the spread, wins, worst, SPY over the same dates, and how many
+    used real quotes or an estimate. Each graded row also carries `result`
+    in its candidate-log detail.
     """
     out = _get("/api/today-setups/post_earnings_puts/latest")
     a = (out or {}).get("artifact") if isinstance(out, dict) else None

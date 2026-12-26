@@ -3,7 +3,7 @@
   "criteria": "956 names TRACKED, 80 HARVESTED (9 Nov 2026). Every name stays in this file; `harvest` decides which the nightly 1d job refreshes. The universe was widened to 956 on 21 Sep and two days later the harvest went from 18 minutes to 7 hours, reaching 12-61h by November at ~48s a symbol \u2014 so it finished AFTER the next open every day and every screen rendered stale bars while labelling itself 'PARTIAL 1 session behind'. A FLAG rather than a deletion, at the owner's instruction, so the choice is his and is reversible from the UI without re-seeding years of bars. Seeded with: exchange and sector ETFs, the live book, and stocks chosen ROUND-ROBIN across the 11 GICS sectors (S&P 500 membership, most liquid first within each sector, live-book names counted toward their sector) \u2014 owner, 9 Nov: 'the harvesting of 80 symbols need to be diversified across sectors'. A seed by raw liquidity alone was 10 Technology of 17 classified, which reproduces the concentration that hurt the live account.",
   "counts": {
     "total": 961,
-    "harvested": 162,
+    "harvested": 203,
     "etfs": 31,
     "live_book": 19,
     "sector_picks": 34
@@ -2696,10 +2696,12 @@
       "atr_pct": 3.24,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Information Technology",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "ICE",
@@ -3504,10 +3506,12 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Information Technology",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "TSCO",
@@ -4929,10 +4933,12 @@
       "atr_pct": 4.36,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Consumer Discretionary",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "EXC",
@@ -5170,10 +5176,12 @@
       "atr_pct": 4.11,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Health Care",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "PCAR",
@@ -5968,10 +5976,12 @@
       "atr_pct": 2.86,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Health Care",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "IESC",
@@ -6396,10 +6406,12 @@
       "atr_pct": 3.54,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Financials",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "CCI",
@@ -6953,10 +6965,12 @@
       "atr_pct": 4.22,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Real Estate",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "LECO",
@@ -7421,8 +7435,10 @@
       "atr_pct": 2.61,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "AMG",
@@ -7658,8 +7674,10 @@
       "atr_pct": 6.19,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "AIG",
@@ -7980,10 +7998,12 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Industrials",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "SW",
@@ -9855,8 +9875,10 @@
       "atr_pct": 4.84,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "NTRS",
@@ -9907,8 +9929,10 @@
       "atr_pct": 4.14,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "DGX",
@@ -10300,8 +10324,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "BWXT",
@@ -10697,8 +10723,10 @@
       "atr_pct": 4.52,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "JKHY",
@@ -11325,10 +11353,12 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Information Technology",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "H",
@@ -11848,8 +11878,10 @@
       "atr_pct": 2.91,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "DTM",
@@ -11923,8 +11955,10 @@
       "atr_pct": 3.38,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "NWSA",
@@ -12077,8 +12111,10 @@
       "atr_pct": 1.88,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "EHC",
@@ -12127,8 +12163,10 @@
       "atr_pct": 2.29,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "WDC",
@@ -12262,10 +12300,12 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Industrials",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "PKG",
@@ -12993,8 +13033,10 @@
       "atr_pct": 2.69,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "STWD",
@@ -14017,8 +14059,10 @@
       "atr_pct": 3.67,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "RYAN",
@@ -14147,8 +14191,10 @@
       "atr_pct": 2.24,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "ARE",
@@ -14376,8 +14422,10 @@
       "atr_pct": 2.92,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "MAT",
@@ -14680,8 +14728,10 @@
       "atr_pct": 3.83,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "LSTR",
@@ -14705,8 +14755,10 @@
       "atr_pct": 2.7,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "RYN",
@@ -14832,8 +14884,10 @@
       "atr_pct": 4.88,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "KD",
@@ -15321,8 +15375,10 @@
       "atr_pct": 3.02,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "BYD",
@@ -15500,10 +15556,12 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Information Technology",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "ALV",
@@ -16875,8 +16933,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "HYG",
@@ -18138,8 +18198,10 @@
       "atr_pct": 2.19,
       "volatility_tier": "mid",
       "tags": [],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "NOW",
@@ -18163,10 +18225,12 @@
       "atr_pct": 4.76,
       "volatility_tier": "high",
       "tags": [],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Information Technology",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "WMT",
@@ -21859,8 +21923,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "TGT",
@@ -21942,10 +22008,12 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
+      "harvest": true,
       "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
       "sector": "Information Technology",
-      "sector_source": "sp500 GICS (api/universes/sp500)"
+      "sector_source": "sp500 GICS (api/universes/sp500)",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "ROP",
@@ -22081,8 +22149,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "GM",
@@ -22588,8 +22658,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "USB",
@@ -22731,8 +22803,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "KKR",
@@ -22975,8 +23049,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "CCEP",
@@ -23213,8 +23289,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "MTSI",
@@ -23744,8 +23822,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "ALB",
@@ -23800,8 +23880,10 @@
       "tags": [
         "high_beta"
       ],
-      "harvest": false,
-      "harvest_reason": "off \u2014 flip on from the Universe screen to include it"
+      "harvest": true,
+      "harvest_reason": "off \u2014 flip on from the Universe screen to include it",
+      "harvest_daily_only": true,
+      "harvest_note": "daily bars back on at the owner's request, 26 Dec 2026: the post-earnings put feed signalled on this name in Aug to Dec 2026"
     },
     {
       "symbol": "RRX",

@@ -116,6 +116,22 @@ def _ibkr_period(start: datetime, end: datetime, resolution: str = "1d",
     return "5y"
 
 
+def _anchor(end_utc: datetime, resolution: str) -> datetime:
+    """The `startTime` IBKR walks backward from, for a window ending at `end_utc`.
+
+    DAILY BARS: ONE DAY PAST THE END (26 Dec 2026). A window's end is midnight
+    UTC after its last session, which is 19:00 in New York. Anchored there,
+    IBKR leaves out that last session's daily bar: measured on ANT, a window
+    ending 1 Dec 00:00 UTC stopped at 27 Nov (30 Nov missing), and one ending
+    24 Dec 00:00 stopped at 22 Dec. Every backfill of a past month therefore
+    lost the month's last session whenever the month ended on a trading day.
+    The caller already cuts the answer to [start, end], so asking a day later
+    adds nothing that is kept. Intraday bars are not affected (a full month of
+    5-minute bars came back complete on the same anchor).
+    """
+    return end_utc + timedelta(days=1) if resolution == "1d" else end_utc
+
+
 class IBKRWebProvider(Provider):
     """Fetch bars from the central backend IBKR endpoint (Option B / Web API)."""
 
@@ -316,7 +332,7 @@ class IBKRWebProvider(Provider):
         # normalise before comparing — a tz mix raises TypeError.
         _end_utc = end if end.tzinfo is not None else end.replace(tzinfo=timezone.utc)
         if (datetime.now(timezone.utc) - _end_utc) > timedelta(days=1):
-            url += f"&startTime={_end_utc.strftime('%Y%m%d-%H:%M:%S')}"
+            url += f"&startTime={_anchor(_end_utc, resolution).strftime('%Y%m%d-%H:%M:%S')}"
         headers = {"Authorization": f"Bearer {token}"} if token else {}
 
         # 60s (not 30s): the backend retries IBKR's transient history errors

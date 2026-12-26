@@ -119,3 +119,183 @@ def paper_row(c: dict, session: str) -> dict:
             "dte": c.get("dte_actual") or c.get("dte_target"), "annualVolPct": c.get("annual_vol_pct"),
             "sizeFactor": c.get("size_factor"), "collateral": c.get("collateral_actual_usd"),
             "detail": json.dumps(detail)}
+
+
+# ── GRADING AT EXPIRY (26 Dec 2026) ─────────────────────────────────────────
+# The method is Line A of POST_EARNINGS_PUTS_FORWARD_GATES_V1.md, with the
+# bought put scored as in POST_EARNINGS_PUT_SPREADS_GATES_V1.md. Pure
+# functions: the job hands them closes and quotes.
+COMMISSION = 0.01            # $1 a contract, per share, each leg
+SPREAD_FRAC = 0.05           # an estimate is sold 5% below and bought 5% above the model price
+DTE = 30
+DTE_NEAR = (20, 40)
+UNITS_TOLERANCE = 0.03       # entry close in the store vs the recorded spot
+METHOD = "POST_EARNINGS_PUTS_FORWARD_GATES_V1 Line A; bought put as POST_EARNINGS_PUT_SPREADS_GATES_V1"
+
+
+def iso_day(x) -> str | None:
+    """'20270219' or '2027-02-19...' -> '2027-02-19'."""
+    s = str(x or "").strip()
+    if len(s) >= 10 and s[4] == "-":
+        return s[:10]
+    return f"{s[:4]}-{s[4:6]}-{s[6:8]}" if len(s) >= 8 and s[:8].isdigit() else None
+
+
+def friday_near(day: str) -> str:
+    d = _dt.date.fromisoformat(day) + _dt.timedelta(DTE)
+    return min((d + _dt.timedelta(k) for k in range(-6, 7) if (d + _dt.timedelta(k)).weekday() == 4),
+               key=lambda x: abs((x - d).days)).isoformat()
+
+
+def pre_drop_vol(closes: list[float], j: int) -> float | None:
+    """Annual volatility of the 60 sessions ending five sessions before `j`."""
+    import math
+    import statistics as st
+    end, lo = j - 5, j - 65
+    if lo < 1:
+        return None
+    r = [closes[k] / closes[k - 1] - 1 for k in range(lo, end)]
+    sd = st.pstdev(r)
+    return sd * math.sqrt(252) if sd > 0 else None
+
+
+def _usable(q: dict | None, side: str) -> bool:
+    try:
+        return q is not None and float(q["ask"]) >= float(q["bid"]) and float(q[side]) > 0
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def history_legs(rows: list[dict], session: str, target: float) -> tuple[dict | None, dict | None]:
+    """From an end-of-day put chain for the entry day: the sold put (listed
+    expiry nearest 30 days and 20 to 40 days out, strike nearest the target)
+    and the bought put about 10% below it on the same expiry."""
+    day = _dt.date.fromisoformat(session)
+    puts = []
+    for r in rows or []:
+        try:
+            x = iso_day(r["expiration"])
+            puts.append({"expiry": x, "strike": float(r["strike"]), "bid": float(r["bid"]), "ask": float(r["ask"]),
+                         "days": (_dt.date.fromisoformat(x) - day).days})
+        except (KeyError, TypeError, ValueError):
+            continue
+    puts = [p for p in puts if DTE_NEAR[0] <= p["days"] <= DTE_NEAR[1]]
+    if not puts:
+        return None, None
+    gap = min(abs(p["days"] - DTE) for p in puts)
+    puts = [p for p in puts if abs(p["days"] - DTE) == gap]
+    sold = min(puts, key=lambda p: abs(p["strike"] - target))
+    return sold, bought_leg(puts, sold["strike"])
+
+
+def grade(detail: dict, closes: list[float], days: list[str], spy_closes: list[float], spy_days: list[str],
+          history_rows: list[dict] | None = None, model_price=None) -> dict | None:
+    """One paper trade held to expiry, both versions. None while it is open.
+
+    `model_price(spot, strike, years, vol)` prices a put for the estimate.
+    `history_rows` is an end-of-day chain for the entry day, used only when the
+    screen recorded no usable quote.
+    """
+    session = str(detail.get("session") or "")[:10]
+    put, spr = detail.get("put") or {}, detail.get("spread") or {}
+    expiry = iso_day(detail.get("expiry"))
+    sold = float(put.get("strike") or detail.get("target_strike") or 0)
+    if not session or sold <= 0 or not days:
+        return {"status": "cannot grade", "why": "the record holds no session or strike", "method": METHOD}
+    if session not in days:
+        return {"status": "cannot grade", "why": f"no close held for {session}", "method": METHOD}
+    j = days.index(session)
+    spot = float(detail.get("spot") or closes[j])
+    units = spot / closes[j]                    # undoes a split since entry
+    if abs(units - 1) <= UNITS_TOLERANCE:
+        units = 1.0
+    vol = pre_drop_vol(closes, j)
+
+    def estimate(strike: float, years: float, side: int) -> float | None:
+        if vol is None or model_price is None:
+            return None
+        p = model_price(spot, strike, years, vol)
+        return p * (1 - side * SPREAD_FRAC)
+
+    # ── the sold put: screen bid, then the history chain, then an estimate ──
+    h_sold, h_bought = history_legs(history_rows or [], session, sold)
+    if put.get("priced") and _usable({"bid": put.get("bid"), "ask": put.get("ask") or put.get("bid")}, "bid") and expiry:
+        bid, how = float(put["bid"]), "screen bid"
+    elif _usable(h_sold, "bid"):
+        sold, expiry, bid, how = h_sold["strike"], h_sold["expiry"], h_sold["bid"], "history bid"
+    else:
+        expiry = expiry or friday_near(session)
+        bid, how = None, "estimate"
+    if expiry > days[-1]:
+        return None                                              # still open
+    years = (_dt.date.fromisoformat(expiry) - _dt.date.fromisoformat(session)).days / 365.0
+    if bid is None:
+        bid = estimate(sold, years, +1)
+        if bid is None:
+            return {"status": "cannot grade", "why": "no quote and too little price history to estimate one",
+                    "method": METHOD}
+    settle = max(d for d in days if d <= expiry)
+    close = closes[days.index(settle)] * units
+    prem = bid - COMMISSION
+    out = {"status": "closed", "method": METHOD, "session": session, "expiry": expiry, "settle_day": settle,
+           "expiry_close": round(close, 2), "entry_close": round(spot, 2),
+           "stock_move_pct": round(100 * (close / spot - 1), 2),
+           "units_factor": round(units, 4) if units != 1.0 else None,
+           "put": {"strike": sold, "premium_source": how, "premium_net": round(prem, 3),
+                   "return_on_cash_pct": round(100 * (prem - max(0.0, sold - close)) / sold, 3),
+                   "assigned": close < sold, "won": prem - max(0.0, sold - close) > 0}}
+
+    # ── the same put with a bought put about 10% below it ──
+    low, credit, src = None, None, None
+    if how == "screen bid" and spr.get("priced") and spr.get("bought_strike"):
+        low, credit, src = float(spr["bought_strike"]), float(spr["sold_bid"]) - float(spr["bought_ask"]), "screen bid and ask"
+    elif how == "history bid" and _usable(h_bought, "ask"):
+        low, credit, src = h_bought["strike"], bid - h_bought["ask"], "history bid and ask"
+    else:
+        low = round(sold * (1 - WING), 2)
+        s_est, b_est = estimate(sold, years, +1), estimate(low, years, -1)
+        if s_est is not None and b_est is not None:
+            credit, src = s_est - b_est, "estimate"
+    if credit is None:
+        out["spread"] = {"status": "cannot grade", "why": "no bought-put quote and no estimate"}
+    else:
+        width = sold - low
+        profit = credit - 2 * COMMISSION - min(max(0.0, sold - close), width)
+        risk = width - credit + 2 * COMMISSION
+        out["spread"] = {"sold_strike": sold, "bought_strike": low, "credit_source": src, "credit": round(credit, 3),
+                         "money_at_risk": round(risk, 3), "profit": round(profit, 3),
+                         "return_on_risk_pct": round(100 * profit / risk, 3) if risk > 0 else None,
+                         "return_on_strike_pct": round(100 * profit / sold, 3), "won": profit > 0}
+    if session in spy_days and settle in spy_days:
+        out["spy_price_return_pct"] = round(
+            100 * (spy_closes[spy_days.index(settle)] / spy_closes[spy_days.index(session)] - 1), 2)
+    return out
+
+
+def results_summary(results: list[dict]) -> dict:
+    """Totals over graded paper trades, the single put beside the spread."""
+    import statistics as st
+
+    def block(vals: list[float], won: list[bool], sources: list[str]) -> dict | None:
+        if not vals:
+            return None
+        real = sum(1 for s in sources if s != "estimate")
+        return {"trades": len(vals), "won_pct": round(100 * sum(won) / len(won), 1),
+                "average_pct": round(st.mean(vals), 3), "median_pct": round(st.median(vals), 3),
+                "worst_pct": round(min(vals), 3), "real_quotes": real, "estimated": len(vals) - real}
+
+    closed = [r for r in results if (r or {}).get("status") == "closed"]
+    spr = [r["spread"] for r in closed if (r.get("spread") or {}).get("return_on_risk_pct") is not None]
+    spy = [r["spy_price_return_pct"] for r in closed if r.get("spy_price_return_pct") is not None]
+    return {
+        "graded": len(closed),
+        "cannot_grade": sum(1 for r in results if (r or {}).get("status") == "cannot grade"),
+        "put_return_on_cash": block([r["put"]["return_on_cash_pct"] for r in closed], [r["put"]["won"] for r in closed],
+                                    [r["put"]["premium_source"] for r in closed]),
+        "spread_return_on_money_at_risk": block([s["return_on_risk_pct"] for s in spr], [s["won"] for s in spr],
+                                                [s["credit_source"] for s in spr]),
+        "spy_same_dates_price_only_pct": round(st.mean(spy), 2) if spy else None,
+        "method": METHOD,
+        "note": ("Held to expiry. Sold at the bid and bought at the ask, less $1 a contract on each leg. "
+                 "A trade with no usable quote at entry is estimated and counted as estimated."),
+    }

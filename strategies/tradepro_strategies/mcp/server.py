@@ -381,6 +381,8 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         a NAMED weak pass (W6 on nine events). Live signals Aug to Dec 2026 graded:
         55 trades, 85.5% won, +0.24% a trade. On PAPER only for the January 2027
         season; paper trades: get_candidate_log('post_earnings_puts_paper').
+        Paper trades are graded at expiry, single put beside the bought-put
+        version, with real and estimated quotes counted: `paper.results`.
         A short put is an OBLIGATION: assigned, it buys 100 shares at the strike."""
         return _json(t.get_post_earnings_puts())
 

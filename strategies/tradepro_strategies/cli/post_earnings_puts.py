@@ -626,6 +626,77 @@ def _paper_record(base: str, token: str | None, session: str | None) -> tuple[se
     return already, today
 
 
+def _history_chain(sym: str, session: str) -> list[dict]:
+    """End-of-day put quotes for one name on one day from the free DoltHub
+    option history. Empty on any failure: the trade is then estimated and
+    counted as estimated."""
+    import requests
+    from ..post_earnings_paper import DTE_NEAR
+    d = _dt.date.fromisoformat(session)
+    sql = (f"select expiration, strike, bid, ask from option_chain where date='{session}' "
+           f"and act_symbol='{sym.replace('-', '.')}' and call_put='Put' "
+           f"and expiration between '{d + _dt.timedelta(DTE_NEAR[0])}' and '{d + _dt.timedelta(DTE_NEAR[1])}'")
+    try:
+        j = requests.get("https://www.dolthub.com/api/v1alpha1/post-no-preference/options/master",
+                         params={"q": sql}, timeout=90, headers={"User-Agent": "research-client"}).json()
+        return j.get("rows") or [] if j.get("query_execution_status") in ("Success", "RowLimit") else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def grade_paper(base: str, token: str | None, write: bool = True) -> dict:
+    """Grade every paper trade whose expiry has passed and store the result on
+    its row. Returns the totals over all graded trades (both versions)."""
+    import requests
+    from ..post_earnings_paper import PAPER_STRATEGY, grade, results_summary
+    from ..quant_engine.options.black_scholes import BlackScholesPricer
+    bs = BlackScholesPricer()
+    hdr = {"Authorization": f"Bearer {token}"} if token else {}
+    r = requests.get(f"{base.rstrip('/')}/api/candidate-log/{PAPER_STRATEGY}", params={"days": 400},
+                     headers=hdr, timeout=30)
+    r.raise_for_status()
+    spy_c, spy_d = _bars("SPY")
+    today = _dt.date.today()
+    results, changed, open_n = [], [], 0
+    for x in (r.json() or {}).get("candidates") or []:
+        det = x.get("detail")
+        det = json.loads(det) if isinstance(det, str) else (det or {})
+        res = det.get("result")
+        if (res or {}).get("status") != "closed":
+            closes, days = _bars(x.get("symbol"))
+            session = str(det.get("session") or x.get("signal_date") or "")[:10]
+            rows = []
+            if not (det.get("put") or {}).get("priced") and session and \
+                    (today - _dt.date.fromisoformat(session)).days >= 20:
+                rows = _history_chain(x["symbol"], session)
+            res = grade(det, closes or [], days or [], spy_c or [], spy_d or [], rows,
+                        lambda s, k, t, v: bs.price(s, k, t, v, "put"))
+            if res is None:
+                open_n += 1
+                continue
+            det["result"] = res
+            changed.append({"strategy": PAPER_STRATEGY, "symbol": x.get("symbol"),
+                            "signalDate": str(x.get("signal_date"))[:10], "spot": x.get("spot"),
+                            "strike": x.get("strike"), "targetPrice": x.get("target_price"),
+                            "stopPrice": x.get("stop_price"), "dte": x.get("dte"),
+                            "annualVolPct": x.get("annual_vol_pct"), "sizeFactor": x.get("size_factor"),
+                            "collateral": x.get("collateral"), "detail": json.dumps(det)})
+        results.append(dict(res, symbol=x.get("symbol")))
+    if changed and write:
+        w = requests.post(f"{base.rstrip('/')}/api/candidate-log", json=changed, headers=hdr, timeout=30)
+        if w.status_code != 200:
+            log.error("paper grading NOT stored %s: %s", w.status_code, w.text[:160])
+    out = results_summary(results)
+    out.update(open=open_n, graded_this_run=[c["symbol"] for c in changed],
+               trades=[{"symbol": t["symbol"], "session": t.get("session"), "expiry": t.get("expiry"),
+                        "put_pct": (t.get("put") or {}).get("return_on_cash_pct"),
+                        "put_source": (t.get("put") or {}).get("premium_source"),
+                        "spread_pct": (t.get("spread") or {}).get("return_on_risk_pct"),
+                        "spread_source": (t.get("spread") or {}).get("credit_source"),
+                        "status": t.get("status"), "why": t.get("why")} for t in results])
+    return out
+
+
 def _common_records(cands: list[dict], as_of: str) -> list[dict]:
     """Our rows in the shape every strategy emits.
 
@@ -733,6 +804,16 @@ def main() -> int:
             if not b:
                 log.warning("no API base — not pushed")
                 return 0
+            # ── GRADE THE PAPER TRADES WHOSE EXPIRY HAS PASSED ──
+            if not pk:
+                try:
+                    art["paper"]["results"] = grade_paper(b, tok)
+                    g = art["paper"]["results"]
+                    print(f"  paper results -> {g['graded']} graded, {g['open']} open, "
+                          f"{len(g['graded_this_run'])} new this run")
+                except Exception as exc:  # noqa: BLE001
+                    art["paper"]["results"] = {"note": f"grading did not run ({str(exc)[:100]})"}
+                    log.error("paper grading failed: %s", exc)
             shown = marker("post_earnings_puts", pk) if pk else art
             r = requests.post(
                 f"{b.rstrip('/')}/api/ingest/today-setups",

@@ -166,6 +166,18 @@ def universe_symbols(*, harvested_only: bool = True, **kw) -> list[str]:
     return [r["symbol"] for r in rows]
 
 
+def daily_only_symbols() -> set[str]:
+    """Harvested names that get DAILY bars only (`harvest_daily_only` in
+    tradeable.json). The 5-minute job leaves them out unless a name is held or
+    is a candidate that day: a screen that reads daily closes does not need
+    every one of its names in a job that must finish inside ten minutes."""
+    try:
+        rows = load_universe(strict=False)["symbols"]
+    except Exception:  # noqa: BLE001
+        return set()
+    return {str(r["symbol"]).upper() for r in rows if r.get("harvest_daily_only")}
+
+
 # ── THE OWNER'S TOGGLES ──────────────────────────────────────────────────────
 #
 # Owner, 9 Nov 2026: "may be we can have screen that shows all symbols and we
