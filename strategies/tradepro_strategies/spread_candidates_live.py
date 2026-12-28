@@ -334,6 +334,19 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
 
     # 1. Is IBKR serving in-session prices at all? Probe before reading 45 names.
     tries, dark_why, reset_note = 0, "", None
+    resets: list[str] = []
+
+    def reset_once() -> None:
+        """The one sign-out and sign-in a run may make, whether the feed is dark at the start or goes dark later."""
+        if resets:
+            return
+        try:
+            resets.append((reset_session or (lambda: reset_ibkr_session(base, token, sleep)))())
+        except Exception as exc:  # noqa: BLE001 — a failed reset never stops the run
+            resets.append(f"not done: {type(exc).__name__}: {str(exc)[:80]}")
+
+    if fast:
+        reader.dark_wait_s, reader.reset = DARK_WAIT_S, reset_once
     while True:
         tries += 1
         try:
@@ -355,10 +368,8 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
             art["session_reset"] = reset_note
             return art
         if tries == RESET_AFTER_TRY and reset_note is None:
-            try:
-                reset_note = (reset_session or (lambda: reset_ibkr_session(base, token, sleep)))()
-            except Exception as exc:  # noqa: BLE001 — a failed reset never stops the probing
-                reset_note = f"not done: {type(exc).__name__}: {str(exc)[:80]}"
+            reset_once()
+            reset_note = resets[0]
         sleep(DARK_WAIT_S)
 
     # 2. Which names.
@@ -536,17 +547,28 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         t0 = clock()
         reader.read_options(group, started)
         phase["option_prices"] = phase.get("option_prices", 0.0) + (clock() - t0).total_seconds()
-        if on_group is not None and i < len(groups) - 1:
+        # Nothing priced yet (the feed went dark): an early list of unread names is not published.
+        if on_group is not None and i < len(groups) - 1 and reader.rows and not reader.dark:
             t0 = clock()
             try:
                 on_group(assemble(f"group {i + 1} of {len(groups)}: the rest is still being read"))
             except Exception:  # noqa: BLE001 — a failed early publish must not stop the reading
                 pass
             phase["judging_and_publishing_early"] = phase.get("judging_and_publishing_early", 0.0) + (clock() - t0).total_seconds()
+    if reader.dark and not reader.rows:
+        # Dark before a single option was priced: the same answer as a feed dark at the start.
+        art = no_live_prices(clock(), session, reader.dark, tries + reader.stats["dark_waits"])
+        art["session_reset"] = resets[0] if resets else None
+        art["read"] = read_stats()
+        return art
     t0 = clock()
     art = assemble()
     phase["judging"] = (clock() - t0).total_seconds()
     art["read"] = read_stats()
+    if reader.dark:
+        unread = sorted(s for s, (kind, _) in reader.fail.items() if kind == "no_live_prices")
+        art["feed_went_dark"] = {"why": reader.dark, "names_not_read": unread, "session_reset": resets[0] if resets else None}
+        art["headline"] += f"; {len(unread)} names not read: IBKR stopped serving prices during the run"
     return art
 
 

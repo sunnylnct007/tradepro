@@ -299,3 +299,86 @@ def test_the_name_limit_never_cuts_an_owner_name(monkeypatch):
     art = _run_fast(api, names=("AAA", "BBB", "CCC"))
     assert sorted(art["trade_list"]["live"]["rows"]) == ["AAA", "BBB", "CCC"]
     assert "left out" not in art["headline"]
+
+
+# ── the feed goes dark during the run (28 Dec 2026) ───────────────────────
+#
+# Four minutes into the 13:00 New York run IBKR stopped serving prices. Every option came back
+# with no bid, ask or last; the run counted 80 names as priced, published a live list of 80
+# "no put quoted on both sides" rows and logged itself ok.
+
+
+class DarkApi(Api):
+    """Prices until `dark_from` requests have been made, none until `back_at` (None = never)."""
+
+    def __init__(self, contracts, dark_from, back_at=None):
+        super().__init__(contracts)
+        self.dark_from, self.back_at, self.n = dark_from, back_at, 0
+
+    def post(self, path, body):
+        self.n += 1
+        if self.n > self.dark_from and (self.back_at is None or self.n < self.back_at):
+            self.posts.append(body)
+            return {"stocks": [{"conId": c, "spot": None, "spotSource": None} for c in body["stocks"]],
+                    "options": [{"conId": c, "bid": None, "ask": None, "last": None} for c in body["options"]],
+                    "tooManyRequests": False}
+        return super().post(path, body)
+
+
+def _dark_api(names, dark_from, back_at=None):
+    contracts = {"SPY": _contracts("SPY", under=1)}
+    for i, n in enumerate(names):
+        contracts[n] = _contracts(n, under=11 + i)
+    return DarkApi(contracts, dark_from, back_at)
+
+
+def test_a_feed_dark_before_any_option_is_priced_is_no_live_prices_not_a_list_of_unquoted_names():
+    naps, resets, early = [], [], []
+    api = _dark_api(("AAA", "BBB"), dark_from=2)             # the probe and the share prices are served, nothing after
+    art = _run_fast(api, names=("AAA", "BBB"), sleep=naps.append, reset_session=lambda: resets.append(1) or "done",
+                    on_group=early.append)
+    assert art["status"] == "no live prices" and "stopped serving prices during the run" in art["headline"]
+    assert art["candidates"] == [] and "trade_list" not in art and early == []
+    assert art["read"]["names_priced"] == 0 and art["read"]["dark_waits"] == 3
+    assert naps.count(L.DARK_WAIT_S) == 3 and resets == [1] and art["session_reset"] == "done"
+
+
+def test_prices_that_come_back_within_the_wait_are_read_and_the_run_is_an_ordinary_live_list():
+    naps = []
+    # requests: 1 probe, 2 share prices, 3 options (dark), 4 cold repeat (dark), 5 share probe (dark),
+    # 6 share probe after the wait (back), 7 options again.
+    api = _dark_api(("AAA",), dark_from=2, back_at=6)
+    art = _run_fast(api, sleep=naps.append, reset_session=lambda: "done")
+    assert art["status"] == "live" and "feed_went_dark" not in art
+    assert art["read"]["names_priced"] == 1 and art["read"]["dark_waits"] == 1 and naps.count(L.DARK_WAIT_S) == 1
+    assert all(r["bid"] == 1.5 for r in art["trade_list"]["live"]["rows"]["AAA"])
+
+
+def test_names_priced_before_the_feed_went_dark_are_kept_and_the_rest_say_why(monkeypatch):
+    monkeypatch.setattr(L, "GROUP_NAMES", 1)
+    monkeypatch.setattr(F, "BATCH", 12)                      # one name's legs a request
+    api = _dark_api(("AAA", "BBB", "CCC"), dark_from=3)      # AAA's options are served, then nothing
+    art = _run_fast(api, names=("AAA", "BBB", "CCC"), sleep=lambda s: None, reset_session=lambda: "done")
+    assert art["status"] == "live" and sorted(art["trade_list"]["live"]["rows"]) == ["AAA"]
+    assert art["feed_went_dark"]["names_not_read"] == ["BBB", "CCC"]
+    assert "2 names not read: IBKR stopped serving prices during the run" in art["headline"]
+    kinds = {r["symbol"]: r["kind"] for r in art["not_shown"]}
+    assert kinds["BBB"] == kinds["CCC"] == "no_live_prices" and art["read"]["names_priced"] == 1
+    ccc = {c["conid"] for c in api.contracts["CCC"]}
+    assert not any(ccc & set(b["options"]) for b in api.posts)   # once dark, the names left are not asked for
+
+
+def test_legs_with_no_price_while_the_share_price_is_served_are_one_names_gap_not_a_dark_feed():
+    naps = []
+    api = _api(quote=lambda conid, n: {"conId": conid, "bid": None, "ask": None, "last": None})
+    art = _run_fast(api, sleep=naps.append, reset_session=lambda: "done")
+    assert L.DARK_WAIT_S not in naps and art["read"]["dark_waits"] == 0 and art["read"]["names_priced"] == 0
+    row = next(r for r in art["not_shown"] if r["symbol"] == "AAA")
+    assert row["kind"] == "no_live_chain" and "no bid, ask or last" in row["not_shown"]
+    assert "AAA" not in art["trade_list"]["live"]["rows"]     # empty quotes are not a live read
+
+
+def test_a_one_sided_quote_is_still_a_read():
+    api = _api(quote=lambda conid, n: {"conId": conid, "bid": None, "ask": 0.05, "last": None})
+    art = _run_fast(api, sleep=lambda s: None)
+    assert art["read"]["names_priced"] == 1 and "AAA" in art["trade_list"]["live"]["rows"]

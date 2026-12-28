@@ -75,7 +75,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  your names: {cov['priced']} of {cov['names']} priced; not priced by reason: {cov.get('not_priced_by_reason')}")
         if a.json:
             print(json.dumps(art, indent=1, default=str))
-        status = "ok" if art["status"] == "live" else "warn"
+        # A list cut short by a dark feed is not a clean run (28 Dec 2026: logged ok with nothing priced).
+        status = "ok" if art["status"] == "live" and not art.get("feed_went_dark") else "warn"
         rd = art.get("read")
         if rd:
             # Every run logs these (LIVE_QUOTES_FAST_READ_V1, done-when 2).
