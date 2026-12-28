@@ -19,7 +19,14 @@ public sealed record FlexTrade(
 
 public sealed record FlexResult<T>(
     bool Enabled, IReadOnlyList<T> Rows, string? Error,
-    DateTimeOffset? FetchedAtUtc, bool FromCache, string? QueryId);
+    DateTimeOffset? FetchedAtUtc, bool FromCache, string? QueryId,
+    FlexPeriod? Period = null);
+
+/// <summary>The days a Flex statement covers, as IBKR states them on the
+/// statement itself. A trades report with no rows means "no fills" only for
+/// these days: on 28 Dec 2026 it returned zero rows and nothing said which
+/// days it had covered, so a close five days earlier could not be checked.</summary>
+public sealed record FlexPeriod(DateOnly? From, DateOnly? To, string? Name);
 
 /// <summary>
 /// IBKR Flex Web Service client.
@@ -145,7 +152,7 @@ public sealed class IBKRFlexClient
 
         try
         {
-            return new(true, ParseTrades(xml), null, at, cached, q);
+            return new(true, ParseTrades(xml), null, at, cached, q, ParsePeriod(xml));
         }
         catch (Exception ex)
         {
@@ -375,6 +382,23 @@ public sealed class IBKRFlexClient
                 Blank(Str(e, "conid")), rd));
         }
         return rows;
+    }
+
+    /// <summary>The covered days from the statement's own header
+    /// (FlexStatement fromDate / toDate / period). Null when the report has
+    /// no such header: the caller must then say the period is unknown.</summary>
+    /// <remarks>Public for tests — pure, no I/O.</remarks>
+    public static FlexPeriod? ParsePeriod(string xml)
+    {
+        var st = XDocument.Parse(xml).Descendants().FirstOrDefault(x =>
+            string.Equals(x.Name.LocalName, "FlexStatement", StringComparison.OrdinalIgnoreCase));
+        if (st is null) return null;
+        DateOnly? D(string name) => DateOnly.TryParseExact(Str(st, name), "yyyyMMdd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        var from = D("fromDate"); var to = D("toDate");
+        var label = Str(st, "period");
+        if (from is null && to is null && string.IsNullOrWhiteSpace(label)) return null;
+        return new FlexPeriod(from, to, string.IsNullOrWhiteSpace(label) ? null : label);
     }
 
     /// <remarks>Public for tests — pure, no I/O.</remarks>

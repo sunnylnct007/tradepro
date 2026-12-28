@@ -98,22 +98,48 @@ def main(argv: list[str] | None = None) -> int:
         return _publish(base, token, S.ARTIFACT_UNIVERSE, art, "tradepro-income-spreads") if a.push else 0
     s = S.settings(base, token)
     rec = S.record(base, token)
-    rows = S.monitor(rec, base, token, s)
-    _print_monitor(rows)
-    art = {"strategy": S.STRATEGY, "spec": S.SPEC, "open_spreads": rows,
-           "alerts": [dict(a, symbol=t["symbol"]) for t in rows for a in t["alerts"]],
-           "record": S.record_summary(rec, s), "placed_orders": 0}
-    # COVERAGE (agent feedback 28 Nov, item 6): combos on the live book that the
-    # ledger does not hold are listed, never silently absent.
+    # THE LEDGER AGAINST IBKR FIRST (owner, 28 Dec 2026): the live book's legs
+    # and the fills report, before anything is priced or alerted on.
+    la, book_error = {}, None
     try:
         import requests
         h = {"Authorization": f"Bearer {token}"} if token else {}
         lr = requests.get(f"{base.rstrip('/')}/api/today-setups/live-book-risk/latest", headers=h, timeout=30)
         la = (lr.json().get("artifact") or {}) if lr.status_code == 200 else {}
-        art["unmonitored"] = S.unmonitored_positions(rec.get("trades") or [], (la.get("exposure") or {}).get("legs") or [])
-        art["live_book_as_of"] = la.get("report_date")
+        if not la:
+            book_error = f"live book not published (HTTP {lr.status_code})"
     except Exception as exc:  # noqa: BLE001
-        art["unmonitored_error"] = f"live book not readable — coverage unchecked: {str(exc)[:120]}"
+        book_error = f"live book not readable: {str(exc)[:120]}"
+    book_legs = (la.get("exposure") or {}).get("legs") or []
+    has_open = any(t.get("status") == "open" for t in rec.get("trades") or [])
+    fills, fills_meta = S.flex_fills(base, token) if has_open else ([], {"read": False, "error": "no open trade in the ledger to check"})
+    rec_after, check = S.reconcile_ledger(rec, book_legs, la.get("report_date") if la.get("exposure") else None, fills, fills_meta)
+    if book_error:
+        check["book_error"] = book_error
+    if check["closed_from_fills"]:
+        if a.push:
+            S._kv_put(base, token, S.RECORD_KEY, rec_after)
+            rec = rec_after
+            check["ledger_written"] = True
+        else:
+            check["ledger_written"] = False      # a dry run prices nothing into the owner's record
+    rows = S.apply_ledger_check(S.monitor(rec, base, token, s), check)
+    _print_monitor(rows)
+    for c in check["closed_from_fills"]:
+        print(f"  LEDGER: {c['symbol']} closed {c['closed']} from IBKR fills, realised {c['realised_usd']:+.2f} USD"
+              + ("" if check.get("ledger_written") else " (dry run: not written)"))
+    print(f"  LEDGER CHECK: book of {check['book_as_of']} · fills {check['fills']} · "
+          f"{'agrees' if check['agrees'] else str(len(check['mismatches'])) + ' mismatch(es) / unchecked'}")
+    art = {"strategy": S.STRATEGY, "spec": S.SPEC, "open_spreads": rows,
+           "alerts": [dict(a, symbol=t["symbol"]) for t in rows for a in t["alerts"]],
+           "record": S.record_summary(rec, s), "ledger_check": check, "placed_orders": 0}
+    # COVERAGE (agent feedback 28 Nov, item 6): combos on the live book that the
+    # ledger does not hold are listed, never silently absent.
+    if book_error:
+        art["unmonitored_error"] = f"{book_error} — coverage unchecked"
+    else:
+        art["unmonitored"] = S.unmonitored_positions(rec.get("trades") or [], book_legs)
+        art["live_book_as_of"] = la.get("report_date")
     for u in art.get("unmonitored") or []:
         print(f"  UNMONITORED {u['symbol']} {u['expiry']}: {len(u['legs'])} legs — not in the ledger")
     if a.json:

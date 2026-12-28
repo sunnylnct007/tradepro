@@ -879,14 +879,21 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
     def income_monitor(mode: str = "latest") -> str:
         """Income engine monitor: open spreads with exit level, spread mid as
         % of credit and keyed alerts (TAKE_PROFIT / EXIT_NEXT_SESSION /
-        GAMMA_RISK). mode="now" recomputes with live quotes."""
+        GAMMA_RISK / LEDGER_MISMATCH). ledger_check = the ledger against the
+        live book's legs and IBKR's fills report, run with every publish: a
+        trade the account no longer holds is closed from its fills, or flagged
+        with its price alerts withheld. mode="now" recomputes with live quotes
+        and runs no ledger check."""
         return _json(t.income_monitor(mode))
 
     @mcp.tool()
     @instrumented("income_ledger")
     def income_ledger() -> str:
         """Income engine ledger: recorded spreads and hedges, open max loss by
-        sector against the caps, realised income vs the 10%/yr target."""
+        sector against the caps, realised income vs the 10%/yr target.
+        ledger_check = the last comparison with IBKR (live book legs + fills),
+        with the day of the book and the days the fills report covered; null
+        means unverified, not agreed."""
         return _json(t.income_ledger())
 
     @mcp.tool()
