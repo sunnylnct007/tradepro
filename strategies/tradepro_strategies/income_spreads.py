@@ -1484,6 +1484,211 @@ def unmonitored_positions(trades: list[dict], legs: list[dict]) -> list[dict]:
     return out
 
 
+# ── the ledger checked against IBKR, every monitor run ────────────────────
+#
+# 28 Dec 2026, owner: "The income ledger is out of date." A spread closed on
+# the 23rd was still open in the ledger on the 28th, and the monitor was
+# still raising TAKE_PROFIT on it. The ledger was hand-kept and nothing
+# compared it with the account. Two witnesses, both read-only:
+#   * the live book's option legs (the nightly Flex statement the live-risk
+#     lane already publishes): is the position still held, in the same size?
+#   * the Flex trades report: the closing fills, for the close price.
+# A position that is gone AND whose closing fills are all in the report is
+# marked closed from the fills. A position that is gone without them is a
+# stated mismatch, and its price alerts are withheld: an alert on a position
+# the account does not hold is not one to act on.
+
+def _ledger_legs(t: dict) -> list[tuple[float, str, float]]:
+    """(strike, right, signed contracts) the ledger says is held."""
+    n = float(t.get("contracts") or 0)
+    right = str(t.get("right") or "P").upper()[:1]
+    out = []
+    if t.get("short_strike") is not None:
+        out.append((float(t["short_strike"]), right, -n))
+    if t.get("long_strike") is not None:
+        out.append((float(t["long_strike"]), right, n))
+    return out
+
+
+def _occ_key(contract: str) -> tuple[str, str, str, float] | None:
+    from .quant_engine.options.manage import parse_occ
+    occ = parse_occ(str(contract or ""))
+    if not occ or len(occ) < 4:
+        return None
+    return (str(occ[0]).upper(), str(occ[1])[:10], str(occ[2]).upper()[:1], float(occ[3]))
+
+
+def ledger_vs_book(trades: list[dict], legs: list[dict], report_date: str | None) -> list[dict]:
+    """Each OPEN ledger trade against the live book's option legs.
+
+    book = "held" (every leg, same size) · "not_held" (no leg) ·
+    "quantity_differs" · "not_checked" (no statement, or the trade was opened
+    after the statement's day: an absence there says nothing)."""
+    held: dict[tuple[str, str, str, float], float] = {}
+    for l in legs or []:
+        k = _occ_key(l.get("contract"))
+        if k:
+            held[k] = held.get(k, 0.0) + float(l.get("qty") or 0)
+    out = []
+    for t in trades or []:
+        if t.get("status") != "open":
+            continue
+        sym, exp = str(t.get("symbol") or "").upper(), str(t.get("expiry") or "")[:10]
+        row = {"id": t.get("id"), "symbol": sym, "expiry": exp, "book_as_of": report_date}
+        want = _ledger_legs(t)
+        if not report_date:
+            out.append({**row, "book": "not_checked", "detail": "the live book was not readable; the ledger is unchecked"})
+            continue
+        if not want or not exp:
+            out.append({**row, "book": "not_checked", "detail": "the ledger row names no strikes or no expiry"})
+            continue
+        if str(t.get("opened") or "")[:10] > report_date:
+            out.append({**row, "book": "not_checked",
+                        "detail": f"opened {t.get('opened')}, after the statement of {report_date}"})
+            continue
+        legs_out = [{"strike": k, "right": r, "ledger_qty": q, "book_qty": held.get((sym, exp, r, k), 0.0)}
+                    for k, r, q in want]
+        row["legs"] = legs_out
+        if all(abs(l["book_qty"] - l["ledger_qty"]) < 1e-9 for l in legs_out):
+            out.append({**row, "book": "held", "detail": f"on the live book of {report_date}, same size"})
+        elif all(abs(l["book_qty"]) < 1e-9 for l in legs_out):
+            out.append({**row, "book": "not_held",
+                        "detail": f"the ledger holds it as open; the live book of {report_date} holds none of its legs"})
+        else:
+            parts = ", ".join(f"{l['strike']:g}{l['right']} ledger {l['ledger_qty']:+g} / book {l['book_qty']:+g}" for l in legs_out)
+            out.append({**row, "book": "quantity_differs",
+                        "detail": f"sizes differ on the live book of {report_date}: {parts}"})
+    return out
+
+
+def closing_fills(t: dict, fills: list[dict]) -> dict:
+    """The fills that CLOSE one ledger trade: a buy of the leg it is short, a
+    sale of the leg it is long, on or after the day it was opened.
+
+    complete = every leg closed in exactly the ledger's size. Anything else
+    (part closed, more traded than the ledger holds) is not a close this
+    function will price."""
+    sym, exp = str(t.get("symbol") or "").upper(), str(t.get("expiry") or "")[:10]
+    opened = str(t.get("opened") or "")[:10]
+    legs, cash, commission, n_fills, last = [], 0.0, 0.0, 0, None
+    for strike, right, qty in _ledger_legs(t):
+        side = "BUY" if qty < 0 else "SELL"
+        done = 0.0
+        for f in fills or []:
+            if str(f.get("assetCategory") or "").upper() != "OPT" or _occ_key(f.get("symbol")) != (sym, exp, right, strike):
+                continue
+            day = str(f.get("tradeTimeUtc") or "")[:10]
+            if not str(f.get("buySell") or "").upper().startswith(side) or (opened and day and day < opened):
+                continue
+            q = abs(float(f.get("quantity") or 0))
+            done += q
+            cash += float(f.get("price") or 0) * q * (1 if side == "SELL" else -1)
+            commission += float(f.get("commission") or 0)
+            n_fills += 1
+            last = max(last or day, day)
+        legs.append({"strike": strike, "right": right, "side": side, "closed": done, "needed": abs(qty)})
+    n = float(t.get("contracts") or 0)
+    complete = bool(legs) and n > 0 and all(abs(l["closed"] - l["needed"]) < 1e-9 for l in legs)
+    return {"complete": complete, "legs": legs, "fills": n_fills, "closed": last,
+            "net_per_spread": round(cash / n, 4) if complete else None,      # negative = a debit paid
+            "commission_usd": round(commission, 2)}
+
+
+def reconcile_ledger(rec: dict, legs: list[dict], report_date: str | None,
+                     fills: list[dict] | None, fills_meta: dict | None, *, now_utc: datetime | None = None) -> tuple[dict, dict]:
+    """(the ledger after the check, the check). Pure: nothing is written here.
+
+    The only change it makes is closing a trade the book no longer holds
+    whose closing fills are ALL in the fills report."""
+    fm = dict(fills_meta or {"read": False, "error": "fills report not read"})
+    opt = [f for f in fills or [] if str(f.get("assetCategory") or "").upper() == "OPT"]
+    fm["option_fills"] = len(opt) if fm.get("read") else None
+    if not fm.get("read"):
+        covers = f"the fills report was not read ({fm.get('error') or 'no reason given'})"
+    elif fm.get("period_from") or fm.get("period_to"):
+        covers = f"the fills report covers {fm.get('period_from') or '?'} to {fm.get('period_to') or '?'} and holds no such close"
+    else:
+        covers = "the fills report does not say which days it covers and holds no such close"
+    rows = ledger_vs_book(rec.get("trades") or [], legs, report_date)
+    by_id = {r["id"]: r for r in rows}
+    trades, closed_now, mismatches = [], [], []
+    for t in rec.get("trades") or []:
+        r = by_id.get(t.get("id"))
+        if not r or r["book"] in ("held", "not_checked"):
+            trades.append(t)
+            continue
+        m = closing_fills(t, opt) if fm.get("read") else {"complete": False}
+        if r["book"] == "not_held" and m.get("complete"):
+            n, net = float(t["contracts"]), float(m["net_per_spread"])
+            basis = float(t.get("credit_per_spread") or 0) - float(t.get("debit_per_spread") or 0)
+            closed = {**t, "status": "closed", "closed": m["closed"],
+                      "close_net_per_spread": net, "close_commission_usd": m["commission_usd"],
+                      "realised_usd": round((basis + net) * 100 * n, 2),
+                      "realised_note": "entry price plus the closing fills' net price, times contracts; commissions not included",
+                      "closed_source": f"IBKR fills (Flex trades report), {m['fills']} fills; not on the live book of {report_date}"}
+            if net < 0:
+                closed["close_debit_per_spread"] = round(-net, 4)
+            trades.append(closed)
+            r.update({"book": "closed_from_fills", "detail": f"closed {m['closed']} from {m['fills']} IBKR fills at a net "
+                      f"{'debit' if net < 0 else 'credit'} of {abs(net):.2f} a spread; realised {closed['realised_usd']:+.2f} USD before commissions"})
+            closed_now.append({"id": t.get("id"), "symbol": t.get("symbol"), "closed": m["closed"],
+                               "net_per_spread": net, "realised_usd": closed["realised_usd"]})
+            continue
+        trades.append(t)
+        why = r["detail"] + ("" if r["book"] == "quantity_differs" else f"; {covers}")
+        r["detail"] = why
+        mismatches.append({"id": t.get("id"), "symbol": t.get("symbol"), "book": r["book"], "detail": why})
+    check = {"checked_at_utc": (now_utc or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
+             "book_as_of": report_date, "fills": fm, "rows": rows,
+             "mismatches": mismatches, "closed_from_fills": closed_now,
+             "agrees": bool(report_date) and not mismatches and all(r["book"] != "not_checked" for r in rows),
+             "note": "the ledger against the live book's legs (end-of-day Flex statement) and the Flex trades report; read-only"}
+    return {**rec, "trades": trades}, check
+
+
+def apply_ledger_check(rows: list[dict], check: dict) -> list[dict]:
+    """Monitor rows with the check's findings as alerts. A trade the book does
+    not hold keeps NO price alert (take-profit, exit, gamma): only the mismatch."""
+    by_id = {m["id"]: m for m in check.get("mismatches") or []}
+    for row in rows:
+        m = by_id.get(row.get("id"))
+        if not m:
+            continue
+        alert = {"kind": "LEDGER_MISMATCH", "key": f"{row.get('id')}:ledger:{check.get('book_as_of')}", "detail": m["detail"]}
+        if m["book"] == "not_held":
+            row["alerts_withheld"] = [a["kind"] for a in row.get("alerts") or []]
+            row["alerts"] = [alert]
+        else:
+            row.setdefault("alerts", []).append(alert)
+        row["book"] = m["book"]
+    return rows
+
+
+def flex_fills(base: str, token: str) -> tuple[list[dict], dict]:
+    """The Flex trades report through the API's one Flex client (its cache and
+    its refusal hold apply). The account id is dropped from every row."""
+    import requests
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        r = requests.get(f"{base.rstrip('/')}/api/integrations/ibkr/flex/trades", headers=h, timeout=200)
+        r.raise_for_status()
+        j = r.json() or {}
+    except Exception as exc:  # noqa: BLE001 — an unread report is a stated gap
+        return [], {"read": False, "error": str(exc)[:160]}
+    if not j.get("enabled") or j.get("error"):
+        return [], {"read": False, "error": str(j.get("error") or "Flex trades query not configured")[:200]}
+    rows = [{k: v for k, v in t.items() if k != "account"} for t in j.get("trades") or []]
+    return rows, {"read": True, "error": None, "period_from": j.get("periodFrom"), "period_to": j.get("periodTo"),
+                  "period_name": j.get("periodName"), "fetched_at_utc": j.get("fetchedAtUtc")}
+
+
+def _kv_put(base: str, token: str, key: str, value) -> None:
+    import requests
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    r = requests.put(f"{base.rstrip('/')}/api/settings-kv/{key}", json=value, headers=h, timeout=30)
+    r.raise_for_status()
+
+
 def record_summary(rec: dict, s: dict, fx_gbp_per_usd: float | None = None) -> dict:
     fx = fx_gbp_per_usd or float(s["fx_gbp_per_usd_fallback"])
     trades = rec.get("trades") or []

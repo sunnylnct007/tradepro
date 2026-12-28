@@ -45,6 +45,9 @@ public static class JobsEndpoints
         "index_strangle_alert",
         "post_earnings_puts",
         "index_strangle_close",
+        // The income monitor, so a ledger change (a recorded close) is on the
+        // desk at once and not at the next 22:15 UTC run (28 Dec 2026).
+        "income_monitor",
         // preearnings_watch removed 14 Nov 2026 with the watch list (owner: "Remove it").
     };
 

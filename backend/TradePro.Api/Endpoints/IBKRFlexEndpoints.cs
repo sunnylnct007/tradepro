@@ -62,6 +62,11 @@ public static class IBKRFlexEndpoints
                 {
                     enabled = r.Enabled, error = r.Error, fetchedAtUtc = r.FetchedAtUtc,
                     fromCache = r.FromCache, queryId = r.QueryId,
+                    // The days the report covers. Zero rows is "no fills" for
+                    // these days only; null = the statement did not say.
+                    periodFrom = r.Period?.From?.ToString("yyyy-MM-dd"),
+                    periodTo = r.Period?.To?.ToString("yyyy-MM-dd"),
+                    periodName = r.Period?.Name,
                     count = r.Rows.Count, trades = r.Rows,
                 });
             })

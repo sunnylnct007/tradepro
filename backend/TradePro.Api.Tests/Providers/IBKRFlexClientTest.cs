@@ -90,6 +90,45 @@ public class IBKRFlexClientTest
                      t.TradeTimeUtc!.Value);
     }
 
+    // ── the days a report covers ───────────────────────────────────────
+    //
+    // 28 Dec 2026: the trades report returned zero rows and nothing said for
+    // which days. A close on the 23rd could not be confirmed or ruled out.
+
+    [Fact]
+    public void An_empty_trades_report_still_states_the_days_it_covers()
+    {
+        const string empty = """
+            <FlexQueryResponse queryName="Trades" type="AF">
+              <FlexStatements count="1">
+                <FlexStatement accountId="DUP656969" fromDate="20261224" toDate="20261224"
+                               period="LastBusinessDay" whenGenerated="20261228;053205">
+                  <Trades />
+                </FlexStatement>
+              </FlexStatements>
+            </FlexQueryResponse>
+            """;
+        Assert.Empty(IBKRFlexClient.ParseTrades(empty));
+        var p = IBKRFlexClient.ParsePeriod(empty);
+        Assert.NotNull(p);
+        Assert.Equal(new DateOnly(2026, 12, 24), p!.From);
+        Assert.Equal(new DateOnly(2026, 12, 24), p.To);
+        Assert.Equal("LastBusinessDay", p.Name);
+    }
+
+    [Fact]
+    public void A_statement_without_dates_has_no_period_rather_than_a_guessed_one()
+    {
+        const string bare = """
+            <FlexQueryResponse queryName="Trades" type="AF">
+              <FlexStatements count="1">
+                <FlexStatement accountId="DUP656969"><Trades /></FlexStatement>
+              </FlexStatements>
+            </FlexQueryResponse>
+            """;
+        Assert.Null(IBKRFlexClient.ParsePeriod(bare));
+    }
+
     [Fact]
     public void A_report_with_no_rows_parses_as_empty_not_as_a_failure()
     {

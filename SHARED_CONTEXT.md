@@ -356,6 +356,37 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-28 — INCOME LEDGER CHECKED AGAINST IBKR ON EVERY MONITOR RUN
+
+Owner, 28 Dec: "The income ledger is out of date." One income spread closed on 23 Dec was still
+open in the hand-kept ledger (settings-kv `income_put_spreads_manual_trades`) on the 28th, and the
+monitor was still raising TAKE_PROFIT on it. Nothing compared the ledger with the account.
+
+- **Ledger corrected by hand** at the owner's instruction (status closed, close date, net debit,
+  realised before commissions). The trade's details stay in settings, not here.
+- **`income_monitor` now checks the ledger first** (`income_spreads.reconcile_ledger`), read-only:
+  1. each open ledger trade against the live book's option legs (the `live-book-risk` artifact,
+     i.e. the nightly Flex statement): `held` / `not_held` / `quantity_differs` / `not_checked`;
+  2. the Flex trades report through `/api/integrations/ibkr/flex/trades` (one read a run, only
+     when the ledger has an open trade).
+  A trade the book no longer holds whose closing fills are ALL in the report is marked closed
+  from the fills (`closed_source: IBKR fills`). One that is gone without them is a
+  `LEDGER_MISMATCH` alert and its price alerts (take-profit, exit, gamma) are withheld.
+  A part close is `quantity_differs`: flagged, never priced. No statement = unchecked, not agreed.
+- **The fills report now states the days it covers** (`periodFrom` / `periodTo` / `periodName`
+  from the statement header). On 28 Dec it returned zero rows and nothing said for which days.
+  **Open:** the period of the owner's Trades Flex query is not known until the first read after
+  this deploy. If it is one day, a close is caught only if the monitor runs the next weekday;
+  a longer period ("Last 30 Calendar Days") in IBKR Account Management removes that gap. That
+  setting is the owner's.
+- MCP: `income_monitor` and `income_ledger` both return `ledger_check` (book day, fills period,
+  rows, mismatches, closes taken from fills). `income_ledger` says "unverified" when no check
+  has been published.
+- `POST /api/jobs/income_monitor/run` is allowed, so a ledger change reaches the desk without
+  waiting for 22:15 UTC.
+- Not done: ledger rows for the multi-leg positions the monitor lists as unmonitored (the
+  owner's to record); the fills are not stored, only read.
+
 ### 2026-12-26 (evening) — QUALITY_SHOCK_RECOVERY_V1 RUN FOR THE FIRST TIME, WITH THE OWNER'S STRONG-FALLER ARM: ALL ARMS FAIL
 - **The 8 Dec study had never been run** (no harness, no result). Built `backtests/studies/quality_shock_recovery_v1.py`; amendment 2 (`QUALITY_SHOCK_RECOVERY_V1_AMENDMENT_2.md`, commit 35bd80da, before the run) adds the owner's arm and three exits. The note that first defined the arm never reached the repo, so its readings (entry at the close of the day; gates S0 to S4 at 250 sessions) are the agent's, fixed in the amendment.
 - **Strong fallers** (member 20%+ below its 252-session high and ahead of SPY over 1,260 sessions; 250-session hold; events from 2018): 1,296 events, +19.58%, +3.11 points over the same names on random dates, t −0.87, second half −2.88, −1.75 points against SPY. FAIL 2 of 5. From 2017: +2.62 points, −1.96 against SPY.

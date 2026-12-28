@@ -1291,7 +1291,7 @@ def income_monitor(mode: str = "latest") -> dict:
         return _err("income_monitor", "no monitor run has been published yet — this is NOT 'no alerts'", mode=mode)
     return {"_source": "live://today-setups/income_put_spreads-monitor", "fetched_at": _now_iso(), "ok": True,
             "published_at_utc": d.get("asOfUtc"),
-            **{k: art.get(k) for k in ("open_spreads", "alerts", "record", "placed_orders", "unmonitored",
+            **{k: art.get(k) for k in ("open_spreads", "alerts", "record", "ledger_check", "placed_orders", "unmonitored",
                                        "unmonitored_error", "live_book_as_of")}}
 
 
@@ -1309,7 +1309,16 @@ def income_ledger() -> dict:
         summary = I.record_summary(rec, s, fx)
     except Exception as e:  # noqa: BLE001
         return _err("income_ledger", str(e))
+    # The last check of this ledger against IBKR (live book legs + fills), from
+    # the monitor's publish. None = no check has been published: NOT "agrees".
+    try:
+        d = _get("/api/today-setups/income_put_spreads-monitor/latest")
+        ledger_check = (d.get("artifact") or {}).get("ledger_check")
+    except Exception:  # noqa: BLE001
+        ledger_check = None
     return {"_source": "live://settings-kv/income_put_spreads_manual_trades", "fetched_at": _now_iso(), "ok": True,
+            "ledger_check": ledger_check,
+            "ledger_check_note": None if ledger_check else "no check against IBKR has been published yet; this ledger is unverified",
             "trades": rec.get("trades") or [], "open_max_loss_by_sector_gbp": {k: round(v, 2) for k, v in per_sector.items()},
             "open_max_loss_total_gbp": round(total, 2), "summary": summary,
             "caps": {k: s[k] for k in ("max_loss_per_trade_gbp", "max_loss_per_sector_gbp", "phase_1_total_max_loss_gbp",
