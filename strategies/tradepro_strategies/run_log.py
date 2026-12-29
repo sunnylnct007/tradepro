@@ -74,3 +74,18 @@ def log_run(process: str, kind: str, status: str, *, broker: str | None = None,
         "broker": broker, "symbol": symbol, "error": error, "summary": summary,
         "started_at_utc": _iso(started), "finished_at_utc": _iso(finished),
     }], base=base, token=token)
+
+
+NEED_SHARE, FAIL_UNDER_SHARE = 0.90, 0.75
+
+
+def graded(got: int, asked: int, what: str, *, need: float = NEED_SHARE, fail_under: float = FAIL_UNDER_SHARE) -> tuple[str, str | None]:
+    """The one rule for a job that reads prices (owner, 29 Dec 2026): it is ok only when it got
+    at least `need` of what it asked for. → (status, the reason when not ok). Nothing asked is ok:
+    there was nothing to get. Under `fail_under` the run is a failure, between the two a warning."""
+    if asked <= 0:
+        return "ok", None
+    share = got / asked
+    if share >= need:
+        return "ok", None
+    return ("fail" if share < fail_under else "warn"), f"{got} of {asked} {what}; at least {need:.0%} are needed for a clean run"

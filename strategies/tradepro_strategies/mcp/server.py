@@ -604,7 +604,8 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         result (READY / CLOSE / CHECK / NO) and ONE reason. Four ordered checks: data, earnings
         before expiry, the existing price rule, and similar movers (credit at least 1.5 times
         the average loss of stocks that were moving about as much). READY only on IBKR quotes
-        read in the current session; CLOSE gives the credit needed. Chart readings, the desk
+        read in the current session; CLOSE gives the credit needed. A `warning` at the top means
+        the live price read was short: say so, and never report "nothing today" from that list. Chart readings, the desk
         verdict and news sit under `info` and never change a result or the order. Read this
         first, before spread_candidates, desk_verdicts or levels_board. Checks frozen until
         the 29 Jan 2027 review. Screening rules, not a proven edge. Places nothing. shortlist=true: at most 15 pairs, best credit over minimum credit first, each with the
@@ -629,7 +630,7 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         `top` = at most 5 rows with the usual reasons to drop a row applied (near the
         52-week high, daily downtrend, earnings before expiry, strike inside the nearest
         swing); `left_out_of_top` on each row says why it is not there.
-        `list` = live (IBKR quotes read this session by the 10:00 / 13:00 New York run,
+        `list` = live (IBKR quotes read this session by the 09:50 / 11:30 / 14:30 New York run,
         under 3 hours old, up to 45 names, `quote_time_utc` per row) or nightly
         (stored closing quotes: confirm a row with spread_recheck; `live_list` says
         why the live one is not served). Places nothing."""
@@ -1198,6 +1199,17 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         For whether DATA is current use get_data_readiness."""
         names = sorted(x.name for x in mcp._tool_manager.list_tools())
         return _json({**t.get_health(), "mcp_tools": {"count": len(names), "names": names}})
+
+    @mcp.tool()
+    @instrumented("ibkr_feed_dark_spells")
+    def ibkr_feed_dark_spells(days: int = 7) -> str:
+        """When the IBKR paper login served TradePro no prices: one row per dark
+        spell from the health check's run log (every 15 minutes), with start, end,
+        minutes, how many checks it covers and the check's own reason, plus the
+        share of checks that were dark by New York hour. Times are bounds: a spell
+        starts between the last good check and the first dark one. Use it to
+        compare dark spells with when another program used the same IBKR login."""
+        return _json(t.ibkr_feed_dark_spells(days))
 
     @mcp.tool()
     @instrumented("get_process_status")

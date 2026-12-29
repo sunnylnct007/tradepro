@@ -473,6 +473,30 @@ def _live_spread_list(now=None) -> tuple[dict | None, str]:
     return (art if ok else None), why
 
 
+def _live_read_note(live: dict | None = None, session: str | None = None) -> dict:
+    """How complete the session's last live price read was, for any reply built on it:
+    `live_read` (names priced of names asked, tries, whether another try is due) and, when
+    under three quarters were priced or the scan failed, `warning`. {} when there is none."""
+    try:
+        if live is None:
+            from .. import spread_candidates_live as _l
+            out = _get(f"/api/today-setups/{_l.ARTIFACT_UNIVERSE}/latest")
+            live = (out or {}).get("artifact") if isinstance(out, dict) else None
+        if not isinstance(live, dict) or (session and str(live.get("session")) != str(session)):
+            return {}
+        g = live.get("read_grade")
+        if not g:
+            return {}
+        note = {"live_read": {"at_utc": live.get("as_of_utc"), **g}}
+        if live.get("scan_failed"):
+            note["warning"] = f"WARNING: {live.get('headline')}. No row here is on prices from that scan."
+        elif live.get("warning"):
+            note["warning"] = live["warning"]
+        return note
+    except Exception:  # noqa: BLE001 — the note is extra: the list is still served
+        return {}
+
+
 def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = None) -> dict:
     """Credit spreads — puts (side P) and calls (side C) in one list — that pass the owner's PRICE rule (spread_check's
     verdict: credit ≥ 1.5× the average historical loss at that distance, in
@@ -502,12 +526,13 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
     top's pool). An empty top says `nothing passes today` with
     `nearest_misses` and the credit each needs. Labels, not the price rule.
     `list` says which list this is. While the US session is open and the live
-    run (10:00 and 13:00 New York) published under 3 hours ago, it is `live`:
+    run (09:50, 11:30 and 14:30 New York) published under 3 hours ago, it is `live`:
     IBKR quotes read in this session for up to 45 names (`names_read`,
     `left_out_by_the_limit`), each row with its `quote_time_utc`, judged by the
     same rule with the live price as the last close. Otherwise it is `nightly`
     (stored closing quotes, not live — re-check a row with spread_recheck) and
-    `live_list` says why the live one is not served. `coverage.owner_names` says how many of the owner's own
+    `live_list` says why the live one is not served. `warning` and `live_read`
+    say when the live read was short: read them before saying nothing passes. `coverage.owner_names` says how many of the owner's own
     names (a stored copy of his lists) the scan priced and names every one it
     did not, with the reason: read it first. A row from under 3 years of bars
     carries a `short history` warning. A screen of a rule, not a tested
@@ -523,7 +548,7 @@ def spread_candidates(symbols: str | None = None, max_loss_gbp: float | None = N
                     **_slim_spread_candidates(art, max_loss_gbp)}
         live, live_why = _live_spread_list()
         if live is not None:
-            return {"list": "live", "freshness_note": f"LIVE LIST: {live.get('headline')}. IBKR quotes read in this session; "
+            return {**_live_read_note(live), "list": "live", "freshness_note": f"LIVE LIST: {live.get('headline')}. IBKR quotes read in this session; "
                                                       "only the names in names_read were read.",
                     "session": live.get("session"), "names_read": live.get("names_read"),
                     "left_out_by_the_limit": live.get("left_out_by_the_limit"),
@@ -698,8 +723,11 @@ def trade_list(symbols: str | None = None, all_rows: bool = False, shortlist: bo
     distance in normal moves, 30-day volatility over its one-year median) is for
     information only: it never passes, rejects or ranks a row. Order: READY first,
     then credit over the similar-mover loss. Built after the nightly scan and after
-    each live spread run (10:00 and 13:00 New York). `sources` names any source that
-    was down. `record` counts the rows stored for grading at expiry.
+    each live spread run (09:50, 11:30 and 14:30 New York). `sources` names any source that
+    was down. `warning` and `live_read`, when present, come first: the session's
+    live price read was short (names priced of names asked, tries made, whether
+    another try is due); with a `warning`, "nothing READY" does NOT mean nothing
+    is available. `record` counts the rows stored for grading at expiry.
     `bid_credit_passes` / `bid_credit_record` (BID_CREDIT_RECORD_V1, paper only):
     the pairs that pass the price rule at the bid/ask credit, each with its
     similar-movers reading, and the settled count; they change no row. Screening
@@ -732,9 +760,11 @@ def trade_list(symbols: str | None = None, all_rows: bool = False, shortlist: bo
             is_open = us_session_open(now)
         want = {x.strip().upper() for x in (symbols or "").split(",") if x.strip()} or None
         if shortlist:
-            return {"_source": f"live://today-setups/{_t.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
+            return {**_live_read_note(session=art.get("session")),
+                    "_source": f"live://today-setups/{_t.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
                     **_trade_list_shortlist(art, now, is_open, want)}
-        return {"_source": f"live://today-setups/{_t.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
+        return {**_live_read_note(session=art.get("session")),
+                "_source": f"live://today-setups/{_t.ARTIFACT_UNIVERSE}", "fetched_at": _now_iso(), "ok": True,
                 **_trade_list_reply(art, now, is_open, want, all_rows)}
     except Exception as e:  # noqa: BLE001
         return _err("trade_list", str(e)[:200])
@@ -2204,6 +2234,80 @@ def get_process_status(days: int = 7) -> dict:
         return _unreachable_envelope("get_process_status", e)
     except Exception as e:  # noqa: BLE001
         return _err("get_process_status", str(e))
+
+
+def dark_spells(rows: list[dict]) -> list[dict]:
+    """Health-check rows (any order) → dark spells, oldest first. A check is dark when it is
+    not ok and its message says no price was served. Pure."""
+    def at(r):
+        return str(r.get("finished_at_utc") or r.get("created_at_utc") or "")
+    checks = sorted((r for r in rows if r.get("kind") == "probe" and at(r)), key=at)
+    spells, cur, last_ok = [], None, None
+    for r in checks:
+        st = r.get("status")
+        dark = st != "ok" and "dark" in f"{r.get('error')} {r.get('summary')}".lower()
+        if dark:
+            if cur is None:
+                cur = {"last_ok_before_utc": last_ok, "first_dark_check_utc": at(r), "checks_dark": 0, "checks_failed_another_way": 0,
+                       "reason": str(r.get("error") or "")[:160]}
+            cur["checks_dark"] += 1
+            cur["last_dark_check_utc"] = at(r)
+        elif st in ("ok", "closed"):
+            # Only a good check, or the market closing, ends a spell: a check that failed some
+            # other way in the middle (a sign-in error) says nothing about prices being back.
+            if cur is not None:
+                cur["first_ok_after_utc"] = at(r) if st == "ok" else None
+                cur["ended_by"] = "a good check" if st == "ok" else "the market closing: still dark at the last check of the session"
+                spells.append(cur)
+                cur = None
+            if st == "ok":
+                last_ok = at(r)
+        elif cur is not None:
+            cur["checks_failed_another_way"] += 1
+    if cur is not None:
+        cur["first_ok_after_utc"], cur["ended_by"] = None, "still dark at the last check"
+        spells.append(cur)
+    for s in spells:
+        from datetime import datetime
+        a = datetime.fromisoformat(s["first_dark_check_utc"].replace("Z", "+00:00"))
+        b = datetime.fromisoformat((s["first_ok_after_utc"] or s["last_dark_check_utc"]).replace("Z", "+00:00"))
+        s["minutes_at_least"] = round((b - a).total_seconds() / 60)
+    return spells
+
+
+def ibkr_feed_dark_spells(days: int = 7) -> dict:
+    """Dark spells of the IBKR paper feed from the health check's run log."""
+    from collections import Counter
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    try:
+        days = max(1, min(int(days or 7), 10))
+        d = _get("/api/run-log/recent", params={"process": "ibkr-health", "limit": 1000})
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        rows = [r for r in d.get("rows") or [] if str(r.get("finished_at_utc") or r.get("created_at_utc") or "") >= since[:19]]
+        spells = dark_spells(rows)
+        ny = ZoneInfo("America/New_York")
+        by_hour, dark_by_hour = Counter(), Counter()
+        for r in rows:
+            if r.get("kind") != "probe":
+                continue
+            h = datetime.fromisoformat(str(r.get("finished_at_utc") or r.get("created_at_utc")).replace("Z", "+00:00")).astimezone(ny).hour
+            by_hour[h] += 1
+            if r.get("status") != "ok" and "dark" in f"{r.get('error')} {r.get('summary')}".lower():
+                dark_by_hour[h] += 1
+        n, n_dark = sum(by_hour.values()), sum(dark_by_hour.values())
+        return {"_source": f"{_api_base()}/api/run-log/recent?process=ibkr-health", "fetched_at": _now_iso(), "ok": True,
+                "headline": f"{len(spells)} dark spells in {days} days: {n_dark} of {n} health checks served no price",
+                "days": days, "checks": n, "checks_dark": n_dark, "spells": spells,
+                "dark_share_by_new_york_hour": {f"{h:02d}:00": f"{dark_by_hour[h]} of {by_hour[h]}" for h in sorted(by_hour) if dark_by_hour[h]},
+                "how_to_read": ["The check runs every 15 minutes, so each time is a bound: a spell began between last_ok_before_utc and "
+                                "first_dark_check_utc and ended between last_dark_check_utc and first_ok_after_utc.",
+                                "The cause is not recorded here. Compare the spells with when the live IBKR login, or any other program "
+                                "on the paper login, was in use."]}
+    except ApiUnreachable as e:
+        return _unreachable_envelope("ibkr_feed_dark_spells", e)
+    except Exception as e:  # noqa: BLE001
+        return _err("ibkr_feed_dark_spells", str(e)[:200])
 
 
 def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", forward: bool = True,

@@ -1,0 +1,62 @@
+"""Who has first call on the one IBKR session (29 Dec 2026).
+
+Every job reaches IBKR through the API's single paper login. On 29 Dec the 13:00 New York
+spread run priced 16 of 90 names: about 2,100 requests went to IBKR during its 22 minutes,
+nearly all from the two 5-minute bar harvests, and IBKR answered "too many requests" 30 times.
+
+The live spread run claims the session for the length of one try; the intraday bar harvest
+checks the claim before it starts and every few symbols, and stands aside while it holds. The
+next harvest cycle fills what was skipped. A claim always carries an end time, so a run that
+dies cannot hold the session; a claim that cannot be read never stops a harvest.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+KEY = "ibkr_session_priority"      # settings-kv: {"holder", "until_utc", "set_utc"}
+MAX_MINUTES = 45                   # no claim is believed for longer than this, whatever it says
+
+
+def active(value, now: datetime) -> dict | None:
+    """The claim in force at `now`, or None. Pure."""
+    if isinstance(value, dict) and isinstance(value.get("value"), dict):
+        value = value["value"]
+    if not isinstance(value, dict) or not value.get("holder") or not value.get("until_utc"):
+        return None
+    try:
+        until = datetime.fromisoformat(str(value["until_utc"]).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if until <= now or until - now > timedelta(minutes=MAX_MINUTES):
+        return None
+    return {"holder": str(value["holder"]), "until_utc": until.isoformat(timespec="seconds")}
+
+
+def claim(base: str, token: str, holder: str, minutes: int, now: datetime | None = None) -> bool:
+    """Claim the session until now + minutes. False when it could not be written: the run goes on."""
+    from .income_spreads import _kv_put
+    now = now or datetime.now(timezone.utc)
+    try:
+        _kv_put(base, token, KEY, {"holder": holder, "set_utc": now.isoformat(timespec="seconds"),
+                                   "until_utc": (now + timedelta(minutes=min(minutes, MAX_MINUTES))).isoformat(timespec="seconds")})
+        return True
+    except Exception:  # noqa: BLE001 — without the claim the run is no worse off than before
+        return False
+
+
+def release(base: str, token: str, holder: str) -> None:
+    from .income_spreads import _kv_put
+    try:
+        _kv_put(base, token, KEY, {"holder": None, "until_utc": None, "released_by": holder,
+                                   "set_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    except Exception:  # noqa: BLE001 — the claim ends by itself at its end time
+        pass
+
+
+def held(base: str, token: str, now: datetime | None = None) -> dict | None:
+    """The claim in force now, read from settings. None when there is none or it cannot be read."""
+    from .income_spreads import _kv_get
+    try:
+        return active(_kv_get(base, token, KEY), now or datetime.now(timezone.utc))
+    except Exception:  # noqa: BLE001 — an unreadable claim never stops a harvest
+        return None

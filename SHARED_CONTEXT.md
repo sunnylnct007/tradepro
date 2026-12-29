@@ -356,6 +356,36 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-29 (evening) — LIVE SPREAD RUN: THREE RUN TIMES, RETRIES, ONE RULE FOR "OK", DARK-SPELL LOG
+
+Owner approved 29 Dec: pause new studies and features until the price feed is reliable.
+
+- **Run times** (ONE_SIGNAL_V1 section 3): 09:50, 11:30 and 14:30 New York; a half day runs the first only.
+  The code's last slot moved to 14:30; the schedule itself is in ccit-infra.
+- **Retries** (section 2): `spread_candidates_live.run_with_retries`. A run that priced under 90% of the names
+  it asked for, or nothing, is published as it is and tried again 5, then 15, then 30 minutes later. The
+  fullest try stays published; a worse retry never replaces it. No try starts more than 75 minutes after the
+  first began. Inside these runs the start probe waits once (2 minutes), not 30 minutes.
+- **One rule for ok**: `grade` / `log_status`. ok needs 90% of names priced; 75 to 90% is warn; under 75% or
+  nothing is fail. Under 75% the artifact carries `warning` ("cannot say nothing available today"); nothing
+  priced after the last try is `scan_failed` with the reason in the headline. `read_grade` is on every run.
+  `trade_list` and `spread_candidates` (MCP) put `warning` and `live_read` first; the "live scan priced" desk
+  check goes red on a warning. `run_log.graded` is the shared rule; the paper spread book uses it on its marks.
+- **Reading more**: share prices go in batches of 25 (was 50); 4 pairs a side are priced (was 2), because a
+  pair that passed on live quotes was ranked third by the estimate and never read.
+- **Dark-spell log**: MCP `ibkr_feed_dark_spells(days)` reads the health check's run log and lists each spell
+  (bounds are 15 minutes wide). 21 to 29 Dec: 18 spells, all inside the US session, 5 to 76 minutes each.
+  The cause is still not established.
+- **The 13:00 New York run on 29 Dec priced 16 of 90**: 74 names "rate_limited". About 2,100 requests went
+  to IBKR during its 22 minutes, nearly all from the two 5-minute harvests (Fargate 248 names and the Mac 289,
+  each every 10 minutes); IBKR answered "too many requests" 30 times. Share prices all came back that run.
+- **First call on the session**: `ibkr_priority` (settings `ibkr_session_priority`, always with an end time,
+  never believed past 45 minutes). The live run claims it for each try and releases it after. The intraday
+  bar harvest checks before its first symbol and every 10 after and stands aside (logged ok, with "stood
+  aside after N of M" in the summary); the next cycle fetches the rest. The nightly daily harvest ignores it.
+  The Mac's harvest only obeys once the Mac deploy checkout has this code.
+- Not verified in a real run yet.
+
 ### 2026-12-29 — LIVE SPREAD RUN: 50 OF 90 NAMES HAD NO SHARE PRICE BECAUSE EACH WAS ASKED FOR ONCE
 
 - The 10:00 New York run priced 40 of 90 names; 50 said "IBKR served no in-session price for the share", scattered

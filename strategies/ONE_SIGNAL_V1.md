@@ -93,7 +93,11 @@ the store. Funds: the fund list now holds every fund on the scan list. The other
 reads the class the store holds. The fourth: an estimated next date stored with the existing
 `earnings_fill_next` tool (source `yahoo_estimate`, shown as an estimate).
 
-**Not built yet:** the three run times; all scan names in the live run (the fast run is limited to 80
-names and took 678 s for 80 on 24 Dec); the 5, 15 and 30 minute retry pattern and the "scan failed"
-wording; credit at bid/ask and the new columns; the READY email; the record's daily value and two
+**29 Dec 2026, sections 2 and 3, run times and retries.** The live run is scheduled at 09:50, 11:30 and
+14:30 New York. A run that priced under 90% of its names is tried again 5, 15 and 30 minutes later; the
+fullest try stays published, and a run with nothing priced after the last try reads "scan failed" with the
+reason. Under 75% priced the list carries a warning. Not yet seen in a real session.
+
+**Not built yet:** all scan names in the live run (the fast run is limited to 80
+names and took 678 s for 80 on 24 Dec); credit at bid/ask and the new columns; the READY email; the record's daily value and two
 results; storing a signalled strike daily until expiry; the other pairs that pass checks 1 to 3; section 5.

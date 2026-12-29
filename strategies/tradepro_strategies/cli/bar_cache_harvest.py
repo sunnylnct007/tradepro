@@ -371,7 +371,30 @@ def main() -> int:
 
     _t0_run = time.monotonic()
     _not_reached: list[str] = []
+    # STAND ASIDE FOR THE LIVE SPREAD RUN (29 Dec 2026). Intraday harvests share the one IBKR
+    # session with it; that day they sent about 2,100 requests during its 22 minutes and IBKR
+    # penalised the session. The claim is checked before the first symbol and every few after.
+    _stood_aside: dict | None = None
+    _priority_every = max(1, int(os.environ.get("TRADEPRO_HARVEST_PRIORITY_EVERY", "10")))
+
+    def _session_claimed() -> dict | None:
+        if args.resolution == "1d" or os.environ.get("TRADEPRO_HARVEST_IGNORE_PRIORITY"):
+            return None
+        try:
+            from tradepro_strategies import ibkr_priority
+            from tradepro_strategies.cli.push_to_api import load_credentials
+            return ibkr_priority.held(*load_credentials())
+        except (Exception, SystemExit):  # noqa: BLE001 — no credentials or no API: harvest as before
+            return None
+
     for idx, symbol in enumerate(symbols):
+        if idx % _priority_every == 0:
+            _stood_aside = _session_claimed()
+            if _stood_aside:
+                _not_reached = list(symbols[idx:])
+                print(f"⏸ STOOD ASIDE after {idx}/{len(symbols)} symbols: {_stood_aside['holder']} has the IBKR session "
+                      f"until {_stood_aside['until_utc'][11:16]} UTC. The next cycle fetches the rest.")
+                break
         # an intraday backfill starts at the symbol's listing, not before it
         sym_from = listing_start(store, symbol, args.asset, args.resolution, from_date) \
             if args.from_date else from_date
@@ -652,7 +675,7 @@ def main() -> int:
 
     # ── Summary ────────────────────────────────────────────────
     print("-" * 70)
-    if _not_reached:
+    if _not_reached and not _stood_aside:
         _shown = ", ".join(_not_reached[:12])
         _more = f" (+{len(_not_reached) - 12} more)" if len(_not_reached) > 12 else ""
         print(f"⏱ TIME LIMIT {args.max_seconds:.0f}s reached after "
@@ -819,6 +842,7 @@ def main() -> int:
         # consecutive degraded runs" on a healthy lane (24 Nov 2026 review).
         _partial_tolerance = max(1, int(0.05 * len(symbols)))
         _rl_status = ("fail" if fail_count else
+                      "ok" if _stood_aside else       # a planned pause, named in the summary; the next cycle fetches the rest
                       "partial" if (_refresh_denied or _not_reached
                                     or partial_count > _partial_tolerance) else "ok")
         _rl_error = (f"{fail_count} symbol(s) missing" if fail_count else
@@ -832,13 +856,17 @@ def main() -> int:
             error=_rl_error,
             summary=(f"{args.resolution} {len(symbols)} sym → "
                      f"{quality_counts['gold']}G/{quality_counts['silver']}S/"
-                     f"{quality_counts['bronze']}B/{quality_counts['missing']}M"),
+                     f"{quality_counts['bronze']}B/{quality_counts['missing']}M"
+                     + (f" · stood aside after {len(symbols) - len(_not_reached)} of {len(symbols)}: {_stood_aside['holder']} "
+                        f"has the IBKR session until {_stood_aside['until_utc'][11:16]} UTC" if _stood_aside else "")),
         )
     except Exception:  # noqa: BLE001 — logging must never fail the harvest
         pass
 
     if fail_count == len(symbols):
         return 2
+    if _stood_aside:
+        return 0
     if _not_reached:
         return 1
     if (partial_count or fail_count) and not args.allow_partial:

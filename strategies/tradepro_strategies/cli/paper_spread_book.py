@@ -587,6 +587,18 @@ def rank_late(api: Api, session: str) -> tuple[int, str]:
                f"left UNRANKED {len(no_reading)}: {', '.join(no_reading) or 'none'}")
 
 
+def marks_grade(line: str, graded) -> tuple[str, str | None]:
+    """The run's status from its own summary line: ok only when at least 90% of the open spreads
+    were marked (28 Dec 2026: logged ok with 6 of 64 marks missing, which is still clean; a day
+    with half the marks missing was logged the same way)."""
+    import re
+    m = re.search(r"marks (\d+) ok / (\d+) missing", line)
+    if not m:
+        return "ok", None
+    ok, missing = int(m.group(1)), int(m.group(2))
+    return graded(ok, ok + missing, "open spreads marked")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--push", action="store_true", help="run this session's slot and publish the board")
@@ -616,9 +628,9 @@ def main(argv: list[str] | None = None) -> int:
         if a.push or a.publish:
             rc = _publish(base, token, B.BOARD, art, os.uname().nodename) or rc
         try:
-            from ..run_log import log_run
-            log_run("paper-spread-book", "record", "fail" if rc else "ok", summary=line[:300],
-                    error=(line[:300] if rc else None))
+            from ..run_log import graded, log_run
+            status, why = ("fail", line[:300]) if rc else marks_grade(line, graded)
+            log_run("paper-spread-book", "record", status, summary=line[:300], error=why)
         except Exception:  # noqa: BLE001 — the log is extra
             pass
     return rc

@@ -36,9 +36,13 @@ FRESH_HOURS = 3
 WORKERS = 1                    # 23 Dec 2026: three at once earned "Too Many Requests" after six names
 RATE_WAIT_S = 600              # IBKR holds a rate-limited client off for about ten minutes
 RATE_LIMITED = ("too many", "http 429")
-LAST_SLOT_NY = (13, 0)
-HALF_DAY_LAST_NY = (10, 0)
+LAST_SLOT_NY = (14, 30)        # ONE_SIGNAL_V1 section 3: runs at 09:50, 11:30 and 14:30 New York
+HALF_DAY_LAST_NY = (9, 50)     # a half day: the first run only
 SLOT_GRACE_MIN = 45
+RETRY_AFTER_MIN = (5, 15, 30)  # ONE_SIGNAL_V1 section 2: a failed scan is tried again 5, 15 and 30 minutes after it failed
+RETRY_DARK_TRIES = 2           # inside a retried run the start probe waits once: the retries are the waiting
+NEED_SHARE = 0.90              # ONE_SIGNAL_V1 section 6: at least 90% of names priced, or the scan is tried again
+WARN_SHARE = 0.75              # under this the list carries a warning and the run is logged as failed
 BUDGET_S = 25 * 60             # the 10:00 run must be published by 10:30 New York
 FAST_MAX_NAMES = 80            # the fast read prices every owner name, then the other READY and CLOSE names
 GROUP_NAMES = 20               # the fast read publishes after each group of names, so a late failure loses nothing read
@@ -238,7 +242,7 @@ def held_pair(row: dict, live: dict, earlier: dict) -> str | None:
 
 def slot(now: datetime, sess: dict) -> tuple[bool, str]:
     """Run now? The session must be open by the exchange calendar; on a half-day only the
-    10:00 New York run happens."""
+    09:50 New York run happens."""
     from zoneinfo import ZoneInfo
     if not sess.get("open"):
         return False, f"no run: {sess.get('reason')}"
@@ -246,8 +250,8 @@ def slot(now: datetime, sess: dict) -> tuple[bool, str]:
     last = HALF_DAY_LAST_NY if sess.get("half_day") else LAST_SLOT_NY
     limit = ny.replace(hour=last[0], minute=last[1], second=0, microsecond=0) + timedelta(minutes=SLOT_GRACE_MIN)
     if ny > limit:
-        return False, ("no run: half-day, only the 10:00 New York run happens" if sess.get("half_day")
-                       else "no run: past the last slot (13:00 New York)")
+        return False, ("no run: half-day, only the 09:50 New York run happens" if sess.get("half_day")
+                       else "no run: past the last slot (14:30 New York)")
     return True, "ok"
 
 
@@ -276,6 +280,54 @@ def no_live_prices(now: datetime, session: str, why: str, tries: int) -> dict:
                      "Nothing from last night's list is shown here as live.")}
 
 
+# ── did the run get what it asked for (pure) ──────────────────────────────
+
+
+def grade(art: dict) -> dict:
+    """One rule for the run: it is clean only when it priced at least NEED_SHARE of the names it
+    asked for. → {grade: ok | short | failed, priced, asked, share, why}. `short` and `failed`
+    are tried again; under WARN_SHARE the published list carries a warning."""
+    if art.get("status") != "live":
+        return {"grade": "failed", "priced": 0, "asked": None, "share": 0.0, "why": str(art.get("headline") or art.get("status"))}
+    rd = art.get("read")
+    if not rd or not rd.get("names_asked"):
+        # Whole chains read (the fast read switched off): nothing to count, graded on the dark flag alone.
+        return {"grade": "short" if art.get("feed_went_dark") else "ok", "priced": None, "asked": None, "share": None, "why": None}
+    priced, asked = int(rd.get("names_priced") or 0), int(rd["names_asked"])
+    share = priced / asked
+    g = "failed" if priced == 0 else "ok" if share >= NEED_SHARE and not art.get("feed_went_dark") else "short"
+    return {"grade": g, "priced": priced, "asked": asked, "share": round(share, 3),
+            "why": None if g == "ok" else f"{priced} of {asked} names priced; at least {NEED_SHARE:.0%} are needed"}
+
+
+def mark(art: dict, g: dict, tries: int, next_try_min: int | None) -> dict:
+    """Write the grade onto the artifact: what a reader must know before trusting an empty list."""
+    art["read_grade"] = {**g, "tries": tries, "needed_share": NEED_SHARE, "warning_under_share": WARN_SHARE,
+                         "next_try_in_minutes": next_try_min}
+    if g["grade"] == "ok":
+        return art
+    later = (f"trying again in {next_try_min} minutes" if next_try_min is not None
+             else f"not tried again: {tries} tries made" if tries > 1 else "not tried again")
+    if g["grade"] == "failed":
+        art["scan_failed"] = True
+        art["headline"] = f"scan failed at {str(art.get('as_of_utc'))[11:16]} UTC: {g['why']}; {later}"
+        return art
+    art["headline"] = f"{art.get('headline')}; {g['why']}; {later}"
+    if g["share"] is not None and g["share"] < WARN_SHARE:
+        art["warning"] = (f"WARNING: only {g['priced']} of {g['asked']} names have a live price. This list cannot say "
+                          f"\"nothing available today\": the other {g['asked'] - g['priced']} names were not checked.")
+    return art
+
+
+def log_status(g: dict) -> str:
+    """The run log's word for a grade: ok only for a clean run."""
+    if g["grade"] == "ok":
+        return "ok"
+    if g["grade"] == "failed" or (g.get("share") is not None and g["share"] < WARN_SHARE):
+        return "fail"
+    return "warn"
+
+
 # ── the run ───────────────────────────────────────────────────────────────
 
 
@@ -286,7 +338,7 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         clock: Callable | None = None, first: list[str] | None = None, asked: list[str] | None = None, trade_list: Callable | None = None,
         full_chains: bool = False, post: Callable | None = None, on_group: Callable | None = None,
         rule_fx: tuple[dict, float] | None = None, keep_pairs: dict | None = None,
-        reset_session: Callable | None = None) -> dict[str, Any] | None:
+        reset_session: Callable | None = None, dark_tries: int | None = None) -> dict[str, Any] | None:
     """One live run → the artifact to publish; status "skipped" (publish nothing) when there is
     no run to make now (closed session, holiday, past the last slot). `force` runs past the last
     slot, never outside the session. Everything that reads is injectable.
@@ -363,7 +415,7 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
             break
         except NoRow as exc:
             dark_why = str(exc)
-        if tries >= DARK_TRIES or not session_of(clock()).get("open"):
+        if tries >= (dark_tries or DARK_TRIES) or not session_of(clock()).get("open"):
             art = no_live_prices(clock(), session, dark_why, tries)
             art["session_reset"] = reset_note
             return art
@@ -570,6 +622,53 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
         art["feed_went_dark"] = {"why": reader.dark, "names_not_read": unread, "session_reset": resets[0] if resets else None}
         art["headline"] += f"; {len(unread)} names not read: IBKR stopped serving prices during the run"
     return art
+
+
+RETRY_WINDOW_MIN = 75          # no new try starts later than this after the first one began: the next scheduled run is near
+
+
+def run_with_retries(run_once: Callable, publish: Callable, *, sleep: Callable = time.sleep,
+                     clock: Callable | None = None) -> tuple[dict, dict | None, int]:
+    """The scheduled run with ONE_SIGNAL_V1's retries → (artifact published last, its grade, tries).
+
+    `run_once(n)` makes try n and returns its artifact; `publish(art)` publishes one. A run that
+    priced under NEED_SHARE of its names (or nothing) is published as it is, with what happens
+    next in its headline, and tried again 5, then 15, then 30 minutes later. The best try is
+    what stays published: a worse retry never replaces a fuller list."""
+    clock = clock or (lambda: datetime.now(timezone.utc))
+    began = clock()
+    best: dict | None = None
+    best_g: dict | None = None
+    tries = 0
+
+    def rank(g: dict) -> tuple:
+        return (g["grade"] == "ok", g.get("priced") or 0)
+
+    def put(next_try_min: int | None) -> dict:
+        out = mark({**best}, best_g, tries, next_try_min)
+        publish(out)
+        best.pop("trade_list", None)        # the trade list is rebuilt and published once per try, with its own list
+        return out
+
+    while True:
+        tries += 1
+        art = run_once(tries)
+        if art.get("status") == "skipped":
+            if best is None:
+                return art, None, tries
+            tries -= 1
+            break
+        g = grade(art)
+        if best is None or rank(g) > rank(best_g):
+            best, best_g = art, g
+        if g["grade"] == "ok" or tries > len(RETRY_AFTER_MIN):
+            break
+        wait = RETRY_AFTER_MIN[tries - 1]
+        if (clock() - began).total_seconds() / 60 + wait > RETRY_WINDOW_MIN:
+            break
+        put(wait)
+        sleep(wait * 60)
+    return put(None), best_g, tries
 
 
 def fast_moves(owner: list[str], spots: dict[str, float], bars_loader: Callable) -> dict[str, float | None]:
