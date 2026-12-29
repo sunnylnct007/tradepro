@@ -71,6 +71,22 @@ def own_net(orders: list[dict]) -> dict[str, float]:
     return {s: q for s, q in out.items() if q > 0}
 
 
+def why_not_ordered(sym: str, held: list[str], max_open: int, max_per_sector: int | None,
+                    sector_full: bool, window_closed: bool) -> str:
+    """Why a listed name has no order today, in the lane's own numbers. Pure.
+    Before 30 Dec 2026 every such name said "the buying window has closed",
+    which was true of the clock and hid the reason: the lane was full."""
+    if sym not in held and len(held) >= max_open:
+        return (f"not ordered: the lane holds {len(held)} of its {max_open} positions "
+                f"({', '.join(held)}); it buys again when one is sold")
+    if sector_full:
+        return f"not ordered: the lane already holds {max_per_sector} names in this sector"
+    if window_closed:
+        return "not ordered: the buying window (open to 11:00 New York) has closed"
+    return (f"not ordered yet ({max_open} open at most, {max_per_sector} in one sector)"
+            if max_per_sector else f"not ordered yet ({max_open} open at most)")
+
+
 @register_strategy("relative_drop")
 class RelativeDropStrategy(MeanReversionSwingStrategy):
     RULE_LABEL = "relative drop"
@@ -189,15 +205,16 @@ class RelativeDropStrategy(MeanReversionSwingStrategy):
             return {"state": o.get("state"), "qty": o.get("qty"), "filled": o.get("filledQty"),
                     "price": o.get("avgFillPrice"), "at": o.get("createdAtUtc"), "reason": o.get("cancelledReason")} if o else {}
 
+        net = own_net(mine)
         buys = []
         for s in t["picks"]:
             o = last(s, "BUY")
             if str(o.get("at") or "")[:10] != today:
                 o = {}
             buys.append({**t["rows"][s], "order": o or None,
-                         "note": None if o else ("not ordered: the buying window (open to 11:00 New York) has closed"
-                                                 if (now.hour, now.minute) >= self.ENTRY_UNTIL else "not ordered yet")})
-        net = own_net(mine)
+                         "note": None if o else why_not_ordered(
+                             s, sorted(net), self.MAX_CONCURRENT, None, False,
+                             (now.hour, now.minute) >= self.ENTRY_UNTIL)})
         held = []
         for s, q in sorted(net.items()):
             b, managed = last(s, "BUY"), not self.is_inherited(s)
