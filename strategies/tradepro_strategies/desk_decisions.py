@@ -51,6 +51,10 @@ def live_scan_priced(live: dict | None, session: str | None) -> dict:
     if live.get("status") != "live":
         return {**row, "status": RED,
                 "reason": f"the last scheduled scan ({at[:16].replace('T', ' ')} UTC) had no live prices: {str(live.get('headline') or live.get('status'))[:160]}"}
+    if live.get("warning"):
+        g = live.get("read_grade") or {}
+        return {**row, "status": RED,
+                "reason": f"the last scan ({at[:16].replace('T', ' ')} UTC) priced only {g.get('priced')} of {g.get('asked')} names after {g.get('tries')} tries"}
     return {**row, "status": OK, "reason": f"the last scan ({at[:16].replace('T', ' ')} UTC) was priced live: {str(live.get('headline') or '')[:120]}"}
 
 

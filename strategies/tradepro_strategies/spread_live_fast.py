@@ -20,8 +20,9 @@ import math
 from datetime import date
 from typing import Any, Callable
 
-PAIRS_PER_SIDE = 2
+PAIRS_PER_SIDE = 4             # 29 Dec 2026: with 2, a pair that passed on live quotes was never priced (the estimate ranked it third)
 BATCH = 50
+SPOT_BATCH = 25                # share prices: half a request, so a batch never needs most of the login's 80 price lines
 CHOOSE_WORKERS = 4             # stored quotes and bars only: no IBKR request is made while choosing
 TARGET_DTES = (35, 21)
 WINDOW = {"P": (-0.27, 0.05), "C": (-0.05, 0.27)}      # the nightly capture's strike window
@@ -289,10 +290,10 @@ class Reader:
             else:
                 ask.append(s)
         def ask_once(wanted: list[str]) -> None:
-            for i in range(0, len(wanted), BATCH):
+            for i in range(0, len(wanted), SPOT_BATCH):
                 if self.stopped:
                     break
-                group = wanted[i:i + BATCH]
+                group = wanted[i:i + SPOT_BATCH]
                 by = {self.underlying(s): s for s in group}
                 j = self._ask({"stocks": list(by), "options": []})
                 self.stats["contracts_asked"] += len(by)

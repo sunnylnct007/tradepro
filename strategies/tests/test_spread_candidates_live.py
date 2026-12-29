@@ -140,9 +140,10 @@ def test_no_run_outside_the_session_or_at_1300_on_a_half_day():
     assert _run(session_of=lambda now: closed, force=True)["status"] == "skipped"
     half = {**OPEN, "half_day": True}
     at_1300 = datetime(2026, 12, 7, 17, 0, tzinfo=timezone.utc)      # 12:00 New York: past 10:45
-    assert L.slot(at_1300, half) == (False, "no run: half-day, only the 10:00 New York run happens")
-    assert L.slot(NOW, half)[0] and L.slot(datetime(2026, 12, 7, 18, 5, tzinfo=timezone.utc), OPEN)[0]
-    assert not L.slot(datetime(2026, 12, 7, 19, 0, tzinfo=timezone.utc), OPEN)[0]
+    assert L.slot(at_1300, half) == (False, "no run: half-day, only the 09:50 New York run happens")
+    assert L.slot(datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc), half)[0]             # 10:00 New York: the first run
+    assert L.slot(datetime(2026, 12, 7, 19, 35, tzinfo=timezone.utc), OPEN)[0]           # 14:35 New York: the last run
+    assert not L.slot(datetime(2026, 12, 7, 20, 30, tzinfo=timezone.utc), OPEN)[0]       # 15:30 New York: past it
 
 
 def test_a_name_past_the_time_limit_is_listed_as_not_read():
@@ -231,3 +232,92 @@ def test_a_cold_reply_is_asked_again_even_when_it_carries_error_text():
     calls = [r for r in rows if r["right"] == "C"]
     assert all(seen[k] == 2 for k in seen if k[0] == "C") and naps == [L.COLD_RETRY_S] * 2
     assert calls and all(r["bid"] and r["ask"] for r in calls)
+
+
+# ── one rule for the run, and the retries (ONE_SIGNAL_V1; 29 Dec 2026) ─────
+
+
+def _live(priced, asked, dark=False, at="2026-12-07T15:16:00+00:00"):
+    art = {"status": "live", "as_of_utc": at, "headline": f"live at 15:16 UTC: 0 spreads pass on {asked} names read",
+           "read": {"names_priced": priced, "names_asked": asked}, "trade_list": {"headline": f"list of {priced}"}}
+    if dark:
+        art["feed_went_dark"] = {"why": "dark"}
+    return art
+
+
+def _dark(at="2026-12-07T15:16:00+00:00"):
+    return L.no_live_prices(datetime.fromisoformat(at), SESSION, "IBKR served no in-session price", 2)
+
+
+def test_a_run_is_clean_only_when_nine_in_ten_names_were_priced():
+    assert L.grade(_live(81, 90))["grade"] == "ok" and L.log_status(L.grade(_live(81, 90))) == "ok"
+    g = L.grade(_live(80, 90))
+    assert g["grade"] == "short" and "80 of 90 names priced" in g["why"] and L.log_status(g) == "warn"
+    assert L.log_status(L.grade(_live(40, 90))) == "fail"                      # the 29 Dec run: logged ok at the time
+    assert L.grade(_live(90, 90, dark=True))["grade"] == "short"
+    assert L.grade(_live(0, 90))["grade"] == "failed" and L.grade(_dark())["grade"] == "failed"
+    assert L.log_status(L.grade(_dark())) == "fail"
+
+
+def test_under_three_quarters_priced_the_list_warns_that_it_cannot_say_nothing_today():
+    art = L.mark(_live(40, 90), L.grade(_live(40, 90)), 4, None)
+    assert art["warning"].startswith("WARNING: only 40 of 90 names have a live price") and "other 50 names were not checked" in art["warning"]
+    assert "40 of 90 names priced" in art["headline"] and "not tried again: 4 tries made" in art["headline"]
+    assert "warning" not in L.mark(_live(80, 90), L.grade(_live(80, 90)), 1, 5)
+    failed = L.mark(_dark(), L.grade(_dark()), 4, None)
+    assert failed["scan_failed"] and failed["headline"].startswith("scan failed at 15:16 UTC") and not failed["candidates"]
+    assert "read_grade" in L.mark(_live(90, 90), L.grade(_live(90, 90)), 1, None)
+
+
+def _retry(arts, minutes_per_run=0):
+    t = [NOW]
+    naps, published = [], []
+    arts = iter(arts)
+
+    def run_once(n):
+        t[0] += timedelta(minutes=minutes_per_run)
+        return next(arts)
+
+    def sleep(s):
+        naps.append(s)
+        t[0] += timedelta(seconds=s)
+
+    out = L.run_with_retries(run_once, lambda a: published.append(dict(a)), sleep=sleep, clock=lambda: t[0])
+    return out, naps, published
+
+
+def test_a_clean_run_is_published_once_and_not_tried_again():
+    (art, g, tries), naps, published = _retry([_live(88, 90)])
+    assert tries == 1 and not naps and len(published) == 1 and g["grade"] == "ok" and "trade_list" in published[0]
+
+
+def test_a_short_run_is_published_then_tried_again_after_5_15_and_30_minutes():
+    (art, g, tries), naps, published = _retry([_live(40, 90), _dark(), _live(60, 90), _live(66, 90)])
+    assert naps == [300, 900, 1800] and tries == 4
+    assert "trying again in 5 minutes" in published[0]["headline"] and published[0]["read_grade"]["priced"] == 40
+    # the dark retry never replaced the 40-name list
+    assert published[1]["read_grade"]["priced"] == 40 and "trying again in 15 minutes" in published[1]["headline"]
+    assert art["read_grade"]["priced"] == 66 and "not tried again: 4 tries made" in art["headline"] and art["warning"]
+    assert [("trade_list" in p) for p in published] == [True, False, True, True]     # each list goes out once
+
+
+def test_retries_stop_as_soon_as_a_run_is_clean():
+    (art, g, tries), naps, published = _retry([_dark(), _live(85, 90)])
+    assert naps == [300] and tries == 2 and g["grade"] == "ok" and "scan_failed" not in art
+    assert published[0]["scan_failed"] and "trying again in 5 minutes" in published[0]["headline"]
+
+
+def test_four_dark_tries_end_as_scan_failed_with_the_reason():
+    (art, g, tries), naps, _ = _retry([_dark()] * 4)
+    assert tries == 4 and art["scan_failed"] and "IBKR served no in-session price" in art["headline"] and not art["candidates"]
+
+
+def test_no_retry_starts_when_the_next_scheduled_run_is_near():
+    (art, g, tries), naps, _ = _retry([_live(40, 90)] * 4, minutes_per_run=25)
+    # tries end at 25, 55 and 95 minutes: a 30-minute wait after the third would pass the 75-minute window
+    assert naps == [300, 900] and tries == 3 and "not tried again: 3 tries made" in art["headline"]
+
+
+def test_a_skipped_first_run_publishes_nothing():
+    (art, g, tries), naps, published = _retry([{"status": "skipped", "headline": "no run"}])
+    assert art["status"] == "skipped" and g is None and not published

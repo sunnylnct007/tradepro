@@ -1,11 +1,13 @@
-"""Spread candidates at live prices, twice a session. No orders.
+"""Spread candidates at live prices, three times a session. No orders.
 
     tradepro-spread-candidates-live            # run if this is a run slot; print
     tradepro-spread-candidates-live --push     # and publish today-setups/spread_candidates_live
     tradepro-spread-candidates-live --force    # run past the last slot (never outside the session)
 
-Scheduled at 10:00 and 13:00 New York. A holiday, a closed session and the
-13:00 slot of a half-day publish nothing. The nightly list is never touched.
+Scheduled at 09:50, 11:30 and 14:30 New York (ONE_SIGNAL_V1). A holiday, a closed
+session and the later slots of a half-day publish nothing. A run that priced under
+90% of its names is tried again 5, 15 and 30 minutes later; the fullest try stays
+published, and what failed is said in its headline. The nightly list is never touched.
 """
 from __future__ import annotations
 
@@ -51,10 +53,12 @@ def main(argv: list[str] | None = None) -> int:
             publish_trade_list(base, token, tl)
         elif tl:
             print("  trade list: " + tl["headline"])
+        rc = 0
         if a.push:
             from .income_spreads import _publish
-            return _publish(base, token, L.ARTIFACT_UNIVERSE, art, "tradepro-spread-candidates-live")
-        return 0
+            rc = _publish(base, token, L.ARTIFACT_UNIVERSE, art, "tradepro-spread-candidates-live")
+        art["_publish_rc"] = rc             # read by main for the last publish; popped before anything else uses the artifact
+        return rc
 
     def early(art: dict) -> None:
         print("  early: " + str(art.get("headline")))
@@ -62,7 +66,12 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         full = a.full_chains or full_chains_setting(base, token)
-        art = L.run(base, token, force=a.force, full_chains=full, on_group=early)
+        # Try 1 is the scheduled run. A retry runs past the slot (never outside the session) and
+        # publishes nothing early: a part-read retry must not replace a fuller list.
+        art, g, tries = L.run_with_retries(
+            lambda n: L.run(base, token, force=a.force or n > 1, full_chains=full, on_group=early if n == 1 else None,
+                            dark_tries=L.RETRY_DARK_TRIES),
+            publish)
         line = "spread candidates live: " + str(art.get("headline"))
         print(line)
         if art["status"] == "skipped":
@@ -75,8 +84,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  your names: {cov['priced']} of {cov['names']} priced; not priced by reason: {cov.get('not_priced_by_reason')}")
         if a.json:
             print(json.dumps(art, indent=1, default=str))
-        # A list cut short by a dark feed is not a clean run (28 Dec 2026: logged ok with nothing priced).
-        status = "ok" if art["status"] == "live" and not art.get("feed_went_dark") else "warn"
+        # One rule: ok only when at least 90% of the names asked for were priced (28 and 29 Dec 2026:
+        # logged ok with nothing priced, then with 40 of 90).
+        status = L.log_status(g)
+        if art.get("warning"):
+            print("  " + art["warning"])
+        if tries > 1:
+            line += f" | {tries} tries"
         rd = art.get("read")
         if rd:
             # Every run logs these (LIVE_QUOTES_FAST_READ_V1, done-when 2).
@@ -88,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
             line += stats
         elif art["status"] == "live":
             line += " | whole chains read (fast read switched off)"
-        rc = publish(art)
+        rc = art.pop("_publish_rc", 0)
         if rc:
             status, line = "fail", line + " (publish failed)"
     except Exception as exc:  # noqa: BLE001 — named in the run log, never silent
