@@ -33,4 +33,27 @@ public class IbkrRequestLimiterTest
         Assert.Equal(5.0, new IbkrRequestLimiter(0).PerSecond);
         Assert.Equal(2.0, new IbkrRequestLimiter(2).PerSecond);
     }
+
+    [Theory]
+    [InlineData("https://localhost:5000/v1/api/iserver/marketdata/snapshot?conids=1,2&fields=31", "iserver/marketdata/snapshot")]
+    [InlineData("https://localhost:5000/v1/api/iserver/marketdata/265598/unsubscribe", "iserver/marketdata/unsubscribe")]
+    [InlineData("https://localhost:5000/v1/api/iserver/secdef/info?conid=265598&month=JAN27", "iserver/secdef/info")]
+    [InlineData("https://localhost:5000/v1/api/portfolio/DU1234567/positions/0", "portfolio/positions")]
+    [InlineData("/v1/api/tickle", "tickle")]
+    public void A_request_is_counted_under_its_route_with_ids_removed(string url, string kind)
+    {
+        Assert.Equal(kind, IbkrRequestLimiter.KindOf(new Uri(url, UriKind.RelativeOrAbsolute)));
+    }
+
+    [Fact]
+    public void Requests_and_too_many_replies_are_counted_by_route_busiest_first()
+    {
+        var lim = new IbkrRequestLimiter(5);
+        lim.NoteKind("iserver/marketdata/history", false);
+        lim.NoteKind("iserver/marketdata/snapshot", false);
+        lim.NoteKind("iserver/marketdata/history", true);
+        var by = lim.ByKind();
+        Assert.Equal(("iserver/marketdata/history", 2L, 1L), by[0]);
+        Assert.Equal(("iserver/marketdata/snapshot", 1L, 0L), by[1]);
+    }
 }

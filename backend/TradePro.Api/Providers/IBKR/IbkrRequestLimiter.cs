@@ -59,6 +59,35 @@ public sealed class IbkrRequestLimiter
         }
     }
 
+    // ── who is sending (29 Dec 2026) ──
+    // With the bar harvest standing aside, 5,012 requests still reached IBKR during one
+    // 20-minute spread run whose own count was 21. The total could not say which calls they
+    // were, so each request is also counted by the kind of IBKR route it went to.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long[]> _byKind = new();
+
+    /// <summary>The IBKR route with ids removed: "iserver/marketdata/snapshot", "iserver/secdef/info".</summary>
+    public static string KindOf(Uri? uri)
+    {
+        var path = uri is null ? "" : (uri.IsAbsoluteUri ? uri.AbsolutePath : uri.OriginalString.Split('?')[0]);
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .SkipWhile(p => p is "v1" or "api")
+            .Where(p => !p.Any(char.IsDigit))
+            .Take(3).ToArray();
+        return parts.Length == 0 ? "other" : string.Join('/', parts).ToLowerInvariant();
+    }
+
+    public void NoteKind(string kind, bool tooMany)
+    {
+        var c = _byKind.GetOrAdd(kind, _ => new long[2]);
+        Interlocked.Increment(ref c[0]);
+        if (tooMany) Interlocked.Increment(ref c[1]);
+    }
+
+    /// <summary>Requests and "Too Many Requests" replies by route since the API started, busiest first.</summary>
+    public IReadOnlyList<(string Kind, long Sent, long TooMany)> ByKind() =>
+        _byKind.Select(kv => (kv.Key, Interlocked.Read(ref kv.Value[0]), Interlocked.Read(ref kv.Value[1])))
+               .OrderByDescending(x => x.Item2).ToList();
+
     public async Task WaitAsync(CancellationToken ct = default)
     {
         var wait = Reserve(DateTime.UtcNow);

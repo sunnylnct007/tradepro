@@ -89,6 +89,9 @@ public static class LiveQuoteEndpoints
     {
         sent = lim?.Sent ?? 0, waited = lim?.Waited ?? 0, tooMany = lim?.TooMany ?? 0,
         perSecond = lim?.PerSecond ?? IbkrRequestLimiter.DefaultPerSecond,
+        // Which IBKR routes the requests went to, busiest first: the answer to "who is sending".
+        byKind = (lim?.ByKind() ?? Array.Empty<(string Kind, long Sent, long TooMany)>())
+            .Select(k => new { kind = k.Kind, sent = k.Sent, tooMany = k.TooMany }).ToArray(),
     };
 
     /// <summary>True when any asked contract has no last trade yet.</summary>

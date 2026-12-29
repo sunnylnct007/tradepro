@@ -70,7 +70,9 @@ public sealed class IBKRClient
                 _limiter ??= new IbkrRequestLimiter(_options.MaxRequestsPerSecond);
         await _limiter.WaitAsync(ct);
         var resp = await _http.SendAsync(req, ct);
-        if ((int)resp.StatusCode == 429) _limiter.NoteTooMany();
+        var tooMany = (int)resp.StatusCode == 429;
+        if (tooMany) _limiter.NoteTooMany();
+        _limiter.NoteKind(IbkrRequestLimiter.KindOf(req.RequestUri), tooMany);
         return resp;
     }
     // strikes keys already re-primed once this TTL — bounds the re-prime to ONE
