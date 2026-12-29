@@ -73,11 +73,15 @@ def main(argv: list[str] | None = None) -> int:
         def one_try(n: int) -> dict:
             # The run has first call on the IBKR session for the length of one try: the intraday bar
             # harvest stands aside while the claim holds (29 Dec 2026: it sent ~2,100 requests during a run).
-            if a.push:
-                P.claim(base, token, PROCESS, L.BUDGET_S // 60 + 5)
+            held = P.claim(base, token, PROCESS, L.BUDGET_S // 60 + 5) if a.push else None
+            if held is False:
+                print("  session claim NOT written: the bar harvest will not stand aside for this try")
             try:
-                return L.run(base, token, force=a.force or n > 1, full_chains=full, on_group=early if n == 1 else None,
-                             dark_tries=L.RETRY_DARK_TRIES)
+                art = L.run(base, token, force=a.force or n > 1, full_chains=full, on_group=early if n == 1 else None,
+                            dark_tries=L.RETRY_DARK_TRIES)
+                if art.get("status") != "skipped":
+                    art["session_claim"] = "held" if held else "not written" if held is False else "not asked for (no --push)"
+                return art
             finally:
                 if a.push:
                     P.release(base, token, PROCESS)

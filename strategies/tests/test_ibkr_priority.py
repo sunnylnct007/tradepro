@@ -25,18 +25,49 @@ def test_a_claim_longer_than_the_limit_is_not_believed():
     assert P.active(_claim(P.MAX_MINUTES + 1), NOW) is None          # a run that died cannot hold the session all day
 
 
-def test_claim_and_release_write_the_setting_and_never_raise(monkeypatch):
+class _Resp:
+    def __init__(self, code):
+        self.status_code = code
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+
+def test_the_first_claim_creates_the_setting_because_put_only_updates_one_that_exists(monkeypatch):
+    """29 Dec 2026: every claim was lost. PUT answered 404 for the new key and the error was swallowed."""
+    import requests
+    store, calls = {}, []
+
+    def put(url, json=None, **kw):
+        calls.append("PUT")
+        if P.KEY not in store:
+            return _Resp(404)
+        store[P.KEY] = json
+        return _Resp(200)
+
+    def post(url, json=None, **kw):
+        calls.append("POST")
+        assert json["key"] == P.KEY and url.endswith("/api/settings-kv/")
+        store[P.KEY] = json["value"]
+        return _Resp(200)
+
+    monkeypatch.setattr(requests, "put", put)
+    monkeypatch.setattr(requests, "post", post)
+    assert P.claim("http://b", "t", "spread-candidates-live", 30, NOW) and calls == ["PUT", "POST"]
+    assert P.active(store[P.KEY], NOW)["holder"] == "spread-candidates-live"
+    assert P.active(store[P.KEY], NOW + timedelta(minutes=31)) is None
+    assert P.release("http://b", "t", "spread-candidates-live") and calls[2:] == ["PUT"]
+    assert P.active(store[P.KEY], NOW) is None
+
+
+def test_a_claim_that_cannot_be_written_says_so_and_never_raises(monkeypatch):
+    import requests
     from tradepro_strategies import income_spreads as I
-    wrote = []
-    monkeypatch.setattr(I, "_kv_put", lambda base, token, key, value: wrote.append((key, value)))
-    assert P.claim("b", "t", "spread-candidates-live", 30, NOW) and P.active(wrote[0][1], NOW)
-    assert P.active(wrote[0][1], NOW + timedelta(minutes=31)) is None
-    P.release("b", "t", "spread-candidates-live")
-    assert wrote[1][0] == P.KEY and P.active(wrote[1][1], NOW) is None
 
     def boom(*a, **k):
         raise RuntimeError("api down")
-    monkeypatch.setattr(I, "_kv_put", boom)
+    monkeypatch.setattr(requests, "put", boom)
     monkeypatch.setattr(I, "_kv_get", boom)
-    assert P.claim("b", "t", "x", 30, NOW) is False and P.held("b", "t", NOW) is None
-    P.release("b", "t", "x")
+    assert P.claim("b", "t", "x", 30, NOW) is False and P.release("b", "t", "x") is False
+    assert P.held("b", "t", NOW) is None

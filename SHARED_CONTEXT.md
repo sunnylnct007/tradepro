@@ -384,6 +384,10 @@ Owner approved 29 Dec: pause new studies and features until the price feed is re
   bar harvest checks before its first symbol and every 10 after and stands aside (logged ok, with "stood
   aside after N of M" in the summary); the next cycle fetches the rest. The nightly daily harvest ignores it.
   The Mac's harvest only obeys once the Mac deploy checkout has this code.
+- **The claim was never written at first.** The settings store's PUT only updates a key that exists; the new
+  key answered 404 and `claim` swallowed it. Found by writing one by hand during the 19:30 UTC run, not by a
+  test. The key was created in production at 19:40 UTC; `ibkr_priority._put` now creates it on a 404, and each
+  run's artifact carries `session_claim` (held / not written).
 - Not verified in a real run yet.
 
 ### 2026-12-29 — LIVE SPREAD RUN: 50 OF 90 NAMES HAD NO SHARE PRICE BECAUSE EACH WAS ASKED FOR ONCE

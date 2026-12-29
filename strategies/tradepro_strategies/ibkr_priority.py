@@ -32,25 +32,39 @@ def active(value, now: datetime) -> dict | None:
     return {"holder": str(value["holder"]), "until_utc": until.isoformat(timespec="seconds")}
 
 
+def _put(base: str, token: str, value: dict) -> None:
+    """Write the claim. The settings store only updates a key that exists (PUT answers 404 for a
+    new one: on 29 Dec the first claims were all lost that way), so the first write creates it."""
+    import requests
+    h = {"Authorization": f"Bearer {token}"} if token else {}
+    r = requests.put(f"{base.rstrip('/')}/api/settings-kv/{KEY}", json=value, headers=h, timeout=15)
+    if r.status_code == 404:
+        r = requests.post(f"{base.rstrip('/')}/api/settings-kv/", headers=h, timeout=15,
+                          json={"key": KEY, "value": value, "valueType": "json", "category": "Operations",
+                                "label": "IBKR session: who has first call",
+                                "description": "Set by the live spread run for the length of one try; the intraday bar harvest "
+                                               "stands aside while it holds. Always carries an end time."})
+    r.raise_for_status()
+
+
 def claim(base: str, token: str, holder: str, minutes: int, now: datetime | None = None) -> bool:
     """Claim the session until now + minutes. False when it could not be written: the run goes on."""
-    from .income_spreads import _kv_put
     now = now or datetime.now(timezone.utc)
     try:
-        _kv_put(base, token, KEY, {"holder": holder, "set_utc": now.isoformat(timespec="seconds"),
-                                   "until_utc": (now + timedelta(minutes=min(minutes, MAX_MINUTES))).isoformat(timespec="seconds")})
+        _put(base, token, {"holder": holder, "set_utc": now.isoformat(timespec="seconds"),
+                           "until_utc": (now + timedelta(minutes=min(minutes, MAX_MINUTES))).isoformat(timespec="seconds")})
         return True
     except Exception:  # noqa: BLE001 — without the claim the run is no worse off than before
         return False
 
 
-def release(base: str, token: str, holder: str) -> None:
-    from .income_spreads import _kv_put
+def release(base: str, token: str, holder: str) -> bool:
     try:
-        _kv_put(base, token, KEY, {"holder": None, "until_utc": None, "released_by": holder,
-                                   "set_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        _put(base, token, {"holder": None, "until_utc": None, "released_by": holder,
+                           "set_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        return True
     except Exception:  # noqa: BLE001 — the claim ends by itself at its end time
-        pass
+        return False
 
 
 def held(base: str, token: str, now: datetime | None = None) -> dict | None:
