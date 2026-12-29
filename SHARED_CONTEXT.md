@@ -356,6 +356,15 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 29 Dec 2026 (late) — GATED_DIP_PAPER_V1 registered (file only, nothing built)
+
+- `strategies/GATED_DIP_PAPER_V1.md` is amendment 1 to SWING_MOMENTUM_REGIME_PIT_V1, committed as received
+  before any forward trade. It replaces the 22 Dec draft, which never reached main.
+- Confirmed for §8: the pullback lane's last confirmed fill (22 Dec) was a SELL. It has sent no buy since
+  early November.
+- Not started: step 1 (gate columns), the SPY 200-day check, the panic score test. The 29 Dec decision to put
+  feed reliability first still stands until the owner says which goes first.
+
 ### 29 Dec 2026 (late) — paper book gaps: a held name keeps its daily bars; a name not bought says why
 
 - **A held share left the harvest.** One US share in the IBKR paper account left the harvest list on 17 Nov
