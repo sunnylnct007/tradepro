@@ -388,7 +388,18 @@ Owner approved 29 Dec: pause new studies and features until the price feed is re
   key answered 404 and `claim` swallowed it. Found by writing one by hand during the 19:30 UTC run, not by a
   test. The key was created in production at 19:40 UTC; `ibkr_priority._put` now creates it on a 404, and each
   run's artifact carries `session_claim` (held / not written).
-- Not verified in a real run yet.
+- **First real run, 14:30 New York on 29 Dec.** Try 1 (no claim, harvests running): 0 of 90, all rate
+  limited, published as "scan failed ... trying again in 5 minutes". Try 2 (claim held, the Fargate harvest
+  stood aside three cycles running): no "too many requests" at all, but the feed went dark mid-run, 3 waits,
+  20 of 90 priced, 5 spreads pass; the list carried the warning. The API still sent 5,012 requests to IBKR in
+  that 20 minutes against the run's own 21 snapshot requests: the paper spread book's 14:45 run had started
+  inside it.
+- **Taking turns**: `ibkr_priority.wait_until_free`. The paper spread book waits up to 20 minutes for the
+  spread run, then claims the session itself (35 minutes, released in `finally`); a spread-run try waits up to
+  30 minutes for the paper book. Whoever's wait runs out goes ahead and says so.
+- **Who is sending**: `/api/ibkr/request-counts` now has `byKind`: requests and 429 replies per IBKR route
+  (snapshot, history, unsubscribe, secdef ...) since the API started.
+- Still open: why the feed goes dark. Not verified over a clean session yet.
 
 ### 2026-12-29 — LIVE SPREAD RUN: 50 OF 90 NAMES HAD NO SHARE PRICE BECAUSE EACH WAS ASKED FOR ONCE
 

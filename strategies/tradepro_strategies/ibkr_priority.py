@@ -74,3 +74,21 @@ def held(base: str, token: str, now: datetime | None = None) -> dict | None:
         return active(_kv_get(base, token, KEY), now or datetime.now(timezone.utc))
     except Exception:  # noqa: BLE001 — an unreadable claim never stops a harvest
         return None
+
+
+def wait_until_free(base: str, token: str, me: str, *, max_wait_s: float, sleep=None, clock=None, every_s: float = 30) -> dict | None:
+    """Wait while ANOTHER job holds the session (29 Dec 2026: the paper spread book's 14:45 New York
+    run started in the middle of the 14:30 spread run, and both read the same login at once).
+    → None when the session is free, or the claim still in force when the wait ran out: the caller
+    goes ahead then, and says so. A claim of one's own never blocks."""
+    import time
+    sleep = sleep or time.sleep
+    clock = clock or (lambda: datetime.now(timezone.utc))
+    start = clock()
+    while True:
+        c = held(base, token, clock())
+        if c is None or c["holder"] == me:
+            return None
+        if (clock() - start).total_seconds() + every_s > max_wait_s:
+            return c
+        sleep(every_s)

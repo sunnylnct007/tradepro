@@ -73,6 +73,10 @@ def main(argv: list[str] | None = None) -> int:
         def one_try(n: int) -> dict:
             # The run has first call on the IBKR session for the length of one try: the intraday bar
             # harvest stands aside while the claim holds (29 Dec 2026: it sent ~2,100 requests during a run).
+            # Another job with the session (the paper spread book) finishes first, up to 30 minutes.
+            busy = P.wait_until_free(base, token, PROCESS, max_wait_s=30 * 60) if a.push else None
+            if busy:
+                print(f"  {busy['holder']} still has the IBKR session until {busy['until_utc'][11:16]} UTC: going ahead beside it")
             held = P.claim(base, token, PROCESS, L.BUDGET_S // 60 + 5) if a.push else None
             if held is False:
                 print("  session claim NOT written: the bar harvest will not stand aside for this try")

@@ -587,6 +587,30 @@ def rank_late(api: Api, session: str) -> tuple[int, str]:
                f"left UNRANKED {len(no_reading)}: {', '.join(no_reading) or 'none'}")
 
 
+TURN_WAIT_S = 20 * 60          # the slot is 45 minutes long: a 20-minute wait still leaves the run inside it
+CLAIM_MINUTES = 35
+
+
+def run_in_turn(api, base: str, token: str, now: datetime, *, force_slot: bool, push: bool, wait=None, clock=None) -> tuple[int, str]:
+    """The session's run, after any live spread run that has the IBKR session (29 Dec 2026: this
+    run started 15 minutes into the 14:30 New York spread run and both read one login at once).
+    Outside the slot nothing waits and nothing is claimed. The claim makes the bar harvest and the
+    spread run's retries wait for this run in turn."""
+    from .. import ibkr_priority as P
+    sess = session_now(now)
+    in_slot = bool(sess.get("open")) and (force_slot or B.in_run_slot(now, datetime.fromisoformat(sess["close_utc"])))
+    if not push or not in_slot:
+        return run(api, now, force_slot=force_slot)
+    busy = (wait or P.wait_until_free)(base, token, "paper-spread-book", max_wait_s=TURN_WAIT_S)
+    if busy:
+        print(f"paper spread book: {busy['holder']} still has the IBKR session until {busy['until_utc'][11:16]} UTC: going ahead beside it")
+    P.claim(base, token, "paper-spread-book", CLAIM_MINUTES)
+    try:
+        return run(api, (clock or (lambda: datetime.now(timezone.utc)))(), force_slot=force_slot)
+    finally:
+        P.release(base, token, "paper-spread-book")
+
+
 def marks_grade(line: str, graded) -> tuple[str, str | None]:
     """The run's status from its own summary line: ok only when at least 90% of the open spreads
     were marked (28 Dec 2026: logged ok with 6 of 64 marks missing, which is still clean; a day
@@ -617,8 +641,10 @@ def main(argv: list[str] | None = None) -> int:
     if a.rank_late:
         rc, line = rank_late(api, a.rank_late)
         a.publish = True
+    elif a.publish:
+        rc, line = 0, "board only"
     else:
-        rc, line = (0, "board only") if a.publish else run(api, now, force_slot=a.force_slot)
+        rc, line = run_in_turn(api, base, token, now, force_slot=a.force_slot, push=a.push)
     print("paper spread book: " + line)
     acted = a.publish or line[:4].isdigit()
     if acted:
