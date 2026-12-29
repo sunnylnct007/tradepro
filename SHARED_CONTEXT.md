@@ -356,6 +356,20 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-29 — LIVE SPREAD RUN: 50 OF 90 NAMES HAD NO SHARE PRICE BECAUSE EACH WAS ASKED FOR ONCE
+
+- The 10:00 New York run priced 40 of 90 names; 50 said "IBKR served no in-session price for the share", scattered
+  through the list (not one whole batch). Forty minutes later the same names answered with a last price.
+- Cause: `Reader.read_spots` asked each batch once. The API repeats a cold share once after 1.5 s; when that is
+  still empty the name was dropped for the run. Options already had a repeat; shares did not.
+- Fix: names with no live price are asked again alone, up to 3 times, 3 s apart, stopping as soon as a repeat
+  brings nothing new (so a dark feed costs one extra request). `read.share_price_repeats` counts them. The
+  start probe stays a single ask: it has its own waits. A prior close is still not a live price.
+- Also: `desk_verdicts(symbols=...)` rows that cannot be judged because the daily bars stopped now carry
+  `how_to_fix` naming `data_reload`. Names from the owner's IBKR screens and the day's movers are not on the
+  nightly load unless they are in his stored lists; their bars stopped at the 9 Nov cut.
+- Not verified in a real run yet. The reload guard refuses ranges over 10 days while the US session is open.
+
 ### 2026-12-28 (evening) — THE 13:00 NEW YORK SPREAD RUN PUBLISHED A DARK FEED AS A LIVE LIST
 
 Owner: "TradePro only got usable quotes on 17 names and had none for 78, so that needs fixing."

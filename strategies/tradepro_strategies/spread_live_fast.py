@@ -217,11 +217,13 @@ class Reader:
 
     def __init__(self, get: Callable, post: Callable, session: str, *, sleep: Callable, clock: Callable,
                  rate_wait_s: float, cold_retry_s: float, budget_s: float,
-                 dark_wait_s: float = 120, dark_tries: int = 3, reset: Callable | None = None):
+                 dark_wait_s: float = 120, dark_tries: int = 3, reset: Callable | None = None,
+                 spot_repeats: int = 3):
         self.get, self.post, self.session = get, post, session
         self.sleep, self.clock = sleep, clock
         self.rate_wait_s, self.cold_retry_s, self.budget_s = rate_wait_s, cold_retry_s, budget_s
         self.dark_wait_s, self.dark_tries, self.reset = dark_wait_s, dark_tries, reset
+        self.spot_repeats = spot_repeats
         self.dark: str | None = None                    # set when IBKR stops serving prices mid-run and stays so
         self.contracts: dict[str, list[dict]] = {}
         self.spots: dict[str, float] = {}
@@ -231,7 +233,8 @@ class Reader:
         self.rows: dict[str, list[dict]] = {}
         self.times: dict[str, str] = {}
         self.stats: dict[str, Any] = {"snapshot_requests": 0, "contracts_asked": 0, "too_many_requests": 0,
-                                      "contract_lookups": 0, "cold_repeats": 0, "rate_waits": 0, "dark_waits": 0}
+                                      "contract_lookups": 0, "cold_repeats": 0, "rate_waits": 0, "dark_waits": 0,
+                                      "share_price_repeats": 0}
         self._waited = False
         self.stopped: str | None = None
 
@@ -274,8 +277,9 @@ class Reader:
         self.stopped = f"not read: IBKR answered 'too many requests' twice, {int(self.rate_wait_s) // 60} minutes apart"
         return {"error": "too many requests"}
 
-    def read_spots(self, names: list[str]) -> None:
-        """Step 1: share prices in batched snapshots. A name with no stored ID cannot be asked."""
+    def read_spots(self, names: list[str], repeats: int | None = None) -> None:
+        """Step 1: share prices in batched snapshots. A name with no stored ID cannot be asked.
+        `repeats` overrides how often an empty answer is asked again (the start probe waits its own way)."""
         ask = []
         for s in names:
             if s in self.spots or s in self.fail:
@@ -284,20 +288,35 @@ class Reader:
                 self.fail[s] = ("contract_id_missing", f"{ID_MISSING}: no option contract is stored for this name; on tonight's list to resolve")
             else:
                 ask.append(s)
-        for i in range(0, len(ask), BATCH):
-            if self.stopped:
+        def ask_once(wanted: list[str]) -> None:
+            for i in range(0, len(wanted), BATCH):
+                if self.stopped:
+                    break
+                group = wanted[i:i + BATCH]
+                by = {self.underlying(s): s for s in group}
+                j = self._ask({"stocks": list(by), "options": []})
+                self.stats["contracts_asked"] += len(by)
+                for r in j.get("stocks") or []:
+                    s = by.get(int(r.get("conId") or 0))
+                    if s is None:
+                        continue
+                    self.spot_source[s] = r.get("spotSource") or self.spot_source.get(s)
+                    if r.get("spot") and r.get("spotSource") in LIVE_SOURCES:
+                        self.spots[s] = float(r["spot"])
+
+        ask_once(ask)
+        # IBKR often answers the first request for a share with no price (29 Dec: 50 of 90 names).
+        # Ask again for those names only, while a repeat still brings new prices.
+        for _ in range(self.spot_repeats if repeats is None else repeats):
+            missing = [s for s in ask if s not in self.spots]
+            if not missing or self.stopped:
                 break
-            group = ask[i:i + BATCH]
-            by = {self.underlying(s): s for s in group}
-            j = self._ask({"stocks": list(by), "options": []})
-            self.stats["contracts_asked"] += len(by)
-            for r in j.get("stocks") or []:
-                s = by.get(int(r.get("conId") or 0))
-                if s is None:
-                    continue
-                self.spot_source[s] = r.get("spotSource")
-                if r.get("spot") and r.get("spotSource") in LIVE_SOURCES:
-                    self.spots[s] = float(r["spot"])
+            before = len(self.spots)
+            self.sleep(self.cold_retry_s)
+            self.stats["share_price_repeats"] += 1
+            ask_once(missing)
+            if len(self.spots) == before:
+                break
         for s in ask:
             if s not in self.spots and s not in self.fail:
                 self.fail[s] = (("rate_limited", self.stopped) if self.stopped else
