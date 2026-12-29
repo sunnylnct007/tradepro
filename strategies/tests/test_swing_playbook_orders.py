@@ -191,3 +191,16 @@ def test_both_lanes_run_as_the_swing_family_and_the_tick_names_registered_strate
         assert name in paper_session._SWING_FAMILY and name in S.available()
         assert S.build(name, strategy_id=sid, params={"broker": "ibkr"}).strategy_id == sid
     assert len({sid for _, sid, *_ in C.LANES}) == len(C.LANES) == 3
+
+
+def test_a_name_not_bought_says_the_lane_is_full_not_that_the_clock_ran_out():
+    # 29 Dec 2026: three listed names had no paper buy and each said "the buying
+    # window has closed". Both lanes held 5 of 5; that was the reason.
+    from tradepro_strategies.paper.strategies.relative_drop import why_not_ordered
+    full = why_not_ordered("EEE", ["AAA", "BBB", "CCC", "DDD", "FFF"], 5, None, False, True)
+    assert "holds 5 of its 5 positions" in full and "AAA, BBB" in full and "window" not in full
+    assert "2 names in this sector" in why_not_ordered("EEE", ["AAA"], 3, 2, True, True)
+    assert "buying window" in why_not_ordered("EEE", ["AAA"], 5, None, False, True)
+    assert why_not_ordered("EEE", ["AAA"], 5, None, False, False) == "not ordered yet (5 open at most)"
+    # a held name is never told the lane is full on its own account
+    assert "buying window" in why_not_ordered("AAA", ["AAA", "B", "C", "D", "E"], 5, None, False, True)

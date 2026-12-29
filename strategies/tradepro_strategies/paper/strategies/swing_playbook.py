@@ -35,7 +35,7 @@ from ...signals.relative_drop import RelativeDropSignals
 from ..registry import register_strategy
 from ..strategy import OrderSide
 from .momentum_rotation import MomentumRotationStrategy, pick_order_to_show
-from .relative_drop import DEAD, RelativeDropStrategy, own_net, sessions
+from .relative_drop import DEAD, RelativeDropStrategy, own_net, sessions, why_not_ordered
 
 _log = logging.getLogger(__name__)
 FEED = "swing_playbook"                     # the nightly log's publish
@@ -210,6 +210,7 @@ class SwingPlaybookStrategy(RelativeDropStrategy):
         def side(o: dict) -> str:
             return str(o.get("side") or "").upper()
 
+        net = own_net(mine)
         buys = []
         for s in t["picks"]:
             o = pick_order_to_show([x for x in mine if sym_of(x) == s and side(x) == "BUY"
@@ -220,11 +221,10 @@ class SwingPlaybookStrategy(RelativeDropStrategy):
                          "target": r.get("sell_half_at") or r.get("target"),
                          "order": ({"state": o.get("state"), "qty": o.get("qty"), "filled": o.get("filledQty"),
                                     "price": o.get("avgFillPrice"), "reason": o.get("cancelledReason")} if o else None),
-                         "note": None if o else ("not ordered: the buying window (open to 11:00 New York) has closed"
-                                                 if (now.hour, now.minute) >= self.ENTRY_UNTIL else
-                                                 "not ordered yet (3 open at most, 2 in one sector)"
-                                                 if self.MAX_PER_SECTOR else "not ordered yet")})
-        net, held = own_net(mine), []
+                         "note": None if o else why_not_ordered(
+                             s, sorted(net), self.MAX_CONCURRENT, self.MAX_PER_SECTOR,
+                             self._sector_full(s, set(net)), (now.hour, now.minute) >= self.ENTRY_UNTIL)})
+        held = []
         for s, q in sorted(net.items()):
             b = next((x for x in reversed(mine) if sym_of(x) == s and side(x) == "BUY" and x.get("avgFillPrice")), {})
             lg = t["open"].get(s) or t["closed"].get(s) or {}

@@ -130,3 +130,32 @@ def test_each_nightly_step_is_logged_with_its_time(monkeypatch):
     assert seen[0][0] == ("harvest-daily", "desk-market", "ok") and seen[0][1]["summary"] == "took 2 min 5 s"
     assert seen[1][0][2] == "fail" and seen[1][1]["error"] == "exited 1"
     assert hd.step_minutes({"tradepro-a": 600, "tradepro-b": 3000, "c": 60}, n=2) == "b 50 min, a 10 min"
+
+
+def test_a_held_us_share_stays_in_the_daily_harvest(monkeypatch):
+    # WST: off the harvest list 17 Nov 2026, still held, bars stopped, no lane
+    # could judge its exit. Dollar shares only; London funds, options and
+    # closed (zero) rows stay out.
+    import requests
+    rows = [{"ticker": "HELD", "currency": "USD", "assetClass": "STK", "isOption": False, "quantity": 8},
+            {"ticker": "LONDONFUND", "currency": "GBP", "assetClass": "STK", "isOption": False, "quantity": 600},
+            {"ticker": "GONE", "currency": "USD", "assetClass": "STK", "isOption": False, "quantity": 0},
+            {"ticker": "OPT", "currency": "USD", "assetClass": "OPT", "isOption": True, "quantity": 1}]
+
+    class R:
+        def json(self):
+            return {"positions": rows}
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R())
+    assert HD.held_us_symbols("http://api.test", "t") == {"HELD"}
+
+    from tradepro_strategies import trade_fit_run, universe
+    from tradepro_strategies.cli import push_to_api
+    monkeypatch.setattr(universe, "harvest_symbols", lambda *a, **k: ["SPY"])
+    monkeypatch.setattr(push_to_api, "load_credentials", lambda: ("http://api.test", "t"))
+    monkeypatch.setattr(trade_fit_run, "_kv", lambda *a, **k: {})
+    assert HD.scope() == ["SPY", "HELD"]
+
+    def boom(*a, **k):
+        raise OSError("down")
+    monkeypatch.setattr(requests, "get", boom)
+    assert HD.scope() == ["SPY"]            # positions unreadable: the harvest still runs

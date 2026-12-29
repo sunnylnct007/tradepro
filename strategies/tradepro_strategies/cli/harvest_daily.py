@@ -110,9 +110,36 @@ def scope() -> list[str]:
         for x in extra_symbols(_kv(base, tok, "trade_fit")) if base else []:
             if x not in syms and _instrument_ok(x)[0]:
                 syms.append(x)
+        for x in sorted(held_us_symbols(base, tok)) if base else []:
+            if x not in syms and _instrument_ok(x)[0]:
+                syms.append(x)
     except Exception:  # noqa: BLE001 — the harvest never fails on the extras
         pass
     return syms
+
+
+def held_us_symbols(base: str, token: str) -> set[str]:
+    """US shares the IBKR paper account holds. A held name must keep its daily
+    bars whatever list it is on: WST left the harvest list on 17 Nov 2026 while
+    the paper account still held 8 shares, its daily bars stopped that day, and
+    the lane that owned it refused (rightly) to judge an exit on closes six
+    weeks old. So nothing was managing it until 29 Dec. Dollar lines only: the
+    London funds are read by the overseas step, and asking for their tickers
+    here would fetch a different instrument. Scope only, not a position decision."""
+    import requests
+    out: set[str] = set()
+    try:
+        # fresh-exempt: scope only, not a position decision
+        p = requests.get(f"{base.rstrip('/')}/api/integrations/ibkr/positions",
+                         headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=20).json()
+        for r in p.get("positions") or []:
+            s = str(r.get("ticker") or "").upper()
+            if (s and not r.get("isOption") and str(r.get("assetClass") or "STK").upper() == "STK"
+                    and str(r.get("currency") or "").upper() == "USD" and float(r.get("quantity") or 0) != 0):
+                out.add(s)
+    except Exception as exc:  # noqa: BLE001
+        print(f"harvest_daily: paper positions unreadable ({str(exc)[:80]}); held names not added tonight", flush=True)
+    return out
 
 
 def harvest_argv(symbols: list[str], today: date | None = None, *, api_base: str | None = None,

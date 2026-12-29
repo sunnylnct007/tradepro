@@ -356,6 +356,22 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 29 Dec 2026 (late) — paper book gaps: a held name keeps its daily bars; a name not bought says why
+
+- **A held share left the harvest.** One US share in the IBKR paper account left the harvest list on 17 Nov
+  while still held. Its daily bars stopped that day. The wind-down lane that owns it (`momentum_pullback_ibkr`)
+  still asked about it every 15 minutes and answered "stored closes end 2026-11-17 … not trading on it", so
+  no exit was judged for six weeks. The 5-minute harvest already adds held names; the daily one did not.
+  `harvest_daily.scope()` now adds every US dollar share the paper account holds (`held_us_symbols`).
+  London funds stay with the overseas step.
+- **"The buying window has closed" hid a full lane.** The desk-verdict lane and the trend lane each hold 5 of
+  their 5 positions (`MAX_CONCURRENT = 5`). Listed names with no order said only that the window had closed.
+  `why_not_ordered` (in `paper/strategies/relative_drop.py`, used by all three order boards) now says
+  "the lane holds 5 of its 5 positions (…); it buys again when one is sold". No rule changed.
+- **Assumed fills.** The paper ledger's "assumed" fills are `fillOrigin = position-reconcile` rows: written
+  when the broker's position moved and no execution was seen. They run from July to mid-December and are
+  left out of money results on purpose. Nothing changed here.
+
 ### 2026-12-29 (evening) — LIVE SPREAD RUN: THREE RUN TIMES, RETRIES, ONE RULE FOR "OK", DARK-SPELL LOG
 
 Owner approved 29 Dec: pause new studies and features until the price feed is reliable.
