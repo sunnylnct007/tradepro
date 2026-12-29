@@ -68,10 +68,21 @@ def main(argv: list[str] | None = None) -> int:
         full = a.full_chains or full_chains_setting(base, token)
         # Try 1 is the scheduled run. A retry runs past the slot (never outside the session) and
         # publishes nothing early: a part-read retry must not replace a fuller list.
-        art, g, tries = L.run_with_retries(
-            lambda n: L.run(base, token, force=a.force or n > 1, full_chains=full, on_group=early if n == 1 else None,
-                            dark_tries=L.RETRY_DARK_TRIES),
-            publish)
+        from .. import ibkr_priority as P
+
+        def one_try(n: int) -> dict:
+            # The run has first call on the IBKR session for the length of one try: the intraday bar
+            # harvest stands aside while the claim holds (29 Dec 2026: it sent ~2,100 requests during a run).
+            if a.push:
+                P.claim(base, token, PROCESS, L.BUDGET_S // 60 + 5)
+            try:
+                return L.run(base, token, force=a.force or n > 1, full_chains=full, on_group=early if n == 1 else None,
+                             dark_tries=L.RETRY_DARK_TRIES)
+            finally:
+                if a.push:
+                    P.release(base, token, PROCESS)
+
+        art, g, tries = L.run_with_retries(one_try, publish)
         line = "spread candidates live: " + str(art.get("headline"))
         print(line)
         if art["status"] == "skipped":

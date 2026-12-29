@@ -376,6 +376,14 @@ Owner approved 29 Dec: pause new studies and features until the price feed is re
 - **Dark-spell log**: MCP `ibkr_feed_dark_spells(days)` reads the health check's run log and lists each spell
   (bounds are 15 minutes wide). 21 to 29 Dec: 18 spells, all inside the US session, 5 to 76 minutes each.
   The cause is still not established.
+- **The 13:00 New York run on 29 Dec priced 16 of 90**: 74 names "rate_limited". About 2,100 requests went
+  to IBKR during its 22 minutes, nearly all from the two 5-minute harvests (Fargate 248 names and the Mac 289,
+  each every 10 minutes); IBKR answered "too many requests" 30 times. Share prices all came back that run.
+- **First call on the session**: `ibkr_priority` (settings `ibkr_session_priority`, always with an end time,
+  never believed past 45 minutes). The live run claims it for each try and releases it after. The intraday
+  bar harvest checks before its first symbol and every 10 after and stands aside (logged ok, with "stood
+  aside after N of M" in the summary); the next cycle fetches the rest. The nightly daily harvest ignores it.
+  The Mac's harvest only obeys once the Mac deploy checkout has this code.
 - Not verified in a real run yet.
 
 ### 2026-12-29 — LIVE SPREAD RUN: 50 OF 90 NAMES HAD NO SHARE PRICE BECAUSE EACH WAS ASKED FOR ONCE
