@@ -355,7 +355,7 @@ def run(base: str, token: str, now: datetime | None = None, *, force: bool = Fal
                 reader.spots.pop(PROBE, None)
                 reader.fail.pop(PROBE, None)
                 reader.stopped, reader._waited = None, False
-                reader.read_spots([PROBE])
+                reader.read_spots([PROBE], repeats=0)
                 if PROBE not in reader.spots:
                     raise NoRow(*reader.fail.get(PROBE, ("no_live_price", "IBKR served no in-session price")))
             else:

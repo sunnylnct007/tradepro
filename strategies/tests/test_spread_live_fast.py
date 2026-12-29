@@ -382,3 +382,50 @@ def test_a_one_sided_quote_is_still_a_read():
     api = _api(quote=lambda conid, n: {"conId": conid, "bid": None, "ask": 0.05, "last": None})
     art = _run_fast(api, sleep=lambda s: None)
     assert art["read"]["names_priced"] == 1 and "AAA" in art["trade_list"]["live"]["rows"]
+
+
+# ── a share price that comes back empty is asked for again (29 Dec 2026) ──
+
+
+def _reader(post, repeats=3):
+    sleeps = []
+    r = F.Reader(lambda path, **kw: {}, post, OPEN, sleep=sleeps.append, clock=lambda: NOW,
+                 rate_wait_s=600, cold_retry_s=3, budget_s=1500, spot_repeats=repeats)
+    r.contracts = {"AAA": [{"underlying_conid": 1}], "BBB": [{"underlying_conid": 2}], "CCC": [{"underlying_conid": 3}]}
+    return r, sleeps
+
+
+def test_a_share_with_no_price_on_the_first_answer_is_asked_again_alone():
+    asked = []
+
+    def post(path, body):
+        asked.append(list(body["stocks"]))
+        late = len(asked) == 1                         # the first answer carries a price for AAA only
+        return {"stocks": [{"conId": c, "spot": None if late and c != 1 else 100.0 + c,
+                            "spotSource": None if late and c != 1 else "last"} for c in body["stocks"]]}
+
+    r, sleeps = _reader(post)
+    r.read_spots(["AAA", "BBB", "CCC"])
+    assert asked == [[1, 2, 3], [2, 3]]                # the repeat names only what was missing
+    assert r.spots == {"AAA": 101.0, "BBB": 102.0, "CCC": 103.0} and not r.fail
+    assert r.stats["share_price_repeats"] == 1 and sleeps == [3]
+
+
+def test_repeats_stop_when_one_brings_nothing_new_and_the_name_says_why():
+    asked = []
+
+    def post(path, body):
+        asked.append(list(body["stocks"]))
+        return {"stocks": [{"conId": c, "spot": 101.0 if c == 1 else None, "spotSource": "last" if c == 1 else None}
+                           for c in body["stocks"]]}
+
+    r, _ = _reader(post)
+    r.read_spots(["AAA", "BBB"])
+    assert asked == [[1, 2], [2]]                      # one repeat brought nothing: no third request
+    assert r.fail["BBB"] == ("no_live_price", "IBKR served no in-session price for the share")
+
+
+def test_a_prior_close_is_still_not_a_live_price_after_the_repeats():
+    r, _ = _reader(lambda path, body: {"stocks": [{"conId": c, "spot": 99.0, "spotSource": "prior_close"} for c in body["stocks"]]})
+    r.read_spots(["AAA"])
+    assert not r.spots and "prior close" in r.fail["AAA"][1]

@@ -779,7 +779,12 @@ def desk_verdicts(symbols: str = "") -> dict:
     if extra:
         try:
             live = _d.scan(_api_base(), _resolve_api_token(), symbols=extra, with_record=False)
-            rows += [{**r, "judged": "on demand, not on the nightly list"} for r in live["rows"]]
+            rows += [{**r, "judged": "on demand, not on the nightly list",
+                      **({"how_to_fix": "this name is not on the nightly bar load, so its history stopped. Load it with "
+                                        f"data_reload(resolution='1d', from_date=<the last stored date>, to_date=<the last session>, symbols='{r.get('symbol')}') "
+                                        "and ask again; to keep it current every night the owner adds it to his stored lists"}
+                         if r.get("verdict") == _d.UNKNOWN and "missing" in str(r.get("reason")) else {})}
+                     for r in live["rows"]]
         except Exception as e:  # noqa: BLE001 — no answer is never a BUY
             rows += [{"symbol": s, "verdict": _d.UNKNOWN, "label": _d.LABEL, "reason": f"could not be judged on demand: {str(e)[:120]}"} for s in extra]
             note = "some names could not be judged on demand"
