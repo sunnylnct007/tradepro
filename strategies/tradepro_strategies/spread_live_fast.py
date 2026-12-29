@@ -193,6 +193,12 @@ def two_sided(q: dict | None) -> bool:
         return False
 
 
+def has_price(q: dict | None) -> bool:
+    """Any price at all on the quote: a bid, an ask or a last. A reply with none of the three
+    on any contract is not a quiet market: it is IBKR serving nothing."""
+    return bool(q) and any(q.get(k) is not None for k in ("bid", "ask", "last"))
+
+
 def cold_names(names: list[str], legs: dict[str, list[dict]], quotes: dict[int, dict]) -> list[str]:
     """Names with a side on which no leg came back two-sided: a cold first answer, asked once more."""
     out = []
@@ -210,10 +216,13 @@ class Reader:
     everything else is pure and above."""
 
     def __init__(self, get: Callable, post: Callable, session: str, *, sleep: Callable, clock: Callable,
-                 rate_wait_s: float, cold_retry_s: float, budget_s: float):
+                 rate_wait_s: float, cold_retry_s: float, budget_s: float,
+                 dark_wait_s: float = 120, dark_tries: int = 3, reset: Callable | None = None):
         self.get, self.post, self.session = get, post, session
         self.sleep, self.clock = sleep, clock
         self.rate_wait_s, self.cold_retry_s, self.budget_s = rate_wait_s, cold_retry_s, budget_s
+        self.dark_wait_s, self.dark_tries, self.reset = dark_wait_s, dark_tries, reset
+        self.dark: str | None = None                    # set when IBKR stops serving prices mid-run and stays so
         self.contracts: dict[str, list[dict]] = {}
         self.spots: dict[str, float] = {}
         self.spot_source: dict[str, str | None] = {}
@@ -222,7 +231,7 @@ class Reader:
         self.rows: dict[str, list[dict]] = {}
         self.times: dict[str, str] = {}
         self.stats: dict[str, Any] = {"snapshot_requests": 0, "contracts_asked": 0, "too_many_requests": 0,
-                                      "contract_lookups": 0, "cold_repeats": 0, "rate_waits": 0}
+                                      "contract_lookups": 0, "cold_repeats": 0, "rate_waits": 0, "dark_waits": 0}
         self._waited = False
         self.stopped: str | None = None
 
@@ -333,9 +342,49 @@ class Reader:
                     kind = "contract_id_missing" if whys and all(ID_MISSING in w for w in whys) else "no_legs_chosen"
                     self.fail[s] = (kind, "; ".join(whys) or "no legs chosen")
 
+    def _share_price_served(self, sym: str) -> bool:
+        """One share price, asked now: is IBKR serving in-session prices at all?"""
+        u = self.underlying(sym)
+        if u is None:
+            return True                                  # nothing to ask with: not evidence of a dark feed
+        j = self._ask({"stocks": [u], "options": []})
+        return any(r.get("spot") and r.get("spotSource") in LIVE_SOURCES for r in j.get("stocks") or [])
+
+    def _wait_out_dark(self, group: list[str], conids: list[int], started) -> dict[int, dict]:
+        """A whole request came back with no bid, ask or last on any contract AND the share
+        price is gone too: the feed is dark (28 Dec 2026: it went dark four minutes into the
+        13:00 New York run and 80 names were published as read, each "no put quoted on both
+        sides"). Wait and ask again, with one sign-out and sign-in, inside the run's time
+        limit. Returns the quotes once prices are back, else {} with `self.dark` set."""
+        at = self.clock().isoformat(timespec="minutes")[11:16]
+        for n in range(self.dark_tries):
+            if (self.clock() - started).total_seconds() > self.budget_s or self.stopped:
+                break
+            if n == 1 and self.reset is not None:
+                try:
+                    self.reset()
+                except Exception:  # noqa: BLE001 — a failed reset never stops the waiting
+                    pass
+            self.stats["dark_waits"] += 1
+            self.sleep(self.dark_wait_s)
+            if self.stopped or not self._share_price_served(group[0]):
+                continue
+            j = self._ask({"stocks": [], "options": conids})
+            self.stats["contracts_asked"] += len(conids)
+            quotes = {int(q["conId"]): q for q in j.get("options") or [] if q.get("conId") is not None}
+            if any(has_price(q) for q in quotes.values()):
+                return quotes
+        self.dark = (f"IBKR stopped serving prices during the run, at {at} UTC: no share price and no bid, ask or last "
+                     f"on any option; asked again {self.stats['dark_waits']} times, {int(self.dark_wait_s) // 60} minutes apart")
+        return {}
+
     def read_options(self, names: list[str], started) -> None:
         """Step 3: the chosen legs, at most 50 contracts a request, with one repeat for a cold answer."""
         for group in batches(names, self.legs):
+            if self.dark:
+                for s in group:
+                    self.fail.setdefault(s, ("no_live_prices", "not read: " + self.dark))
+                continue
             late = (self.clock() - started).total_seconds() > self.budget_s
             if self.stopped or late:
                 for s in group:
@@ -356,11 +405,22 @@ class Reader:
                 for q in j2.get("options") or []:
                     if q.get("conId") is not None and (two_sided(q) or int(q["conId"]) not in quotes):
                         quotes[int(q["conId"])] = q
+            if not self.stopped and conids and not any(has_price(q) for q in quotes.values()) \
+                    and not self._share_price_served(group[0]):
+                quotes = self._wait_out_dark(group, conids, started)
+                if self.dark:
+                    for s in group:
+                        self.fail[s] = ("no_live_prices", "not read: " + self.dark)
+                    continue
             at = self.clock().isoformat(timespec="seconds")
             for s in group:
                 rows = rows_from_quotes(s, self.legs[s], quotes, self.spots[s], self.session)
-                if rows:
+                # A name is read only when IBKR put a price on at least one of its legs. Rows of
+                # empty quotes are not a read: they made 80 unread names count as priced.
+                if rows and any(has_price(quotes.get(int(c["conid"]))) for c in self.legs[s]):
                     self.rows[s], self.times[s] = rows, at
+                elif rows:
+                    self.fail[s] = ("no_live_chain", "IBKR served no bid, ask or last for any of the chosen legs")
                 else:
                     self.fail[s] = (("rate_limited", self.stopped) if self.stopped else
                                     ("no_live_chain", "IBKR served no quote for the chosen legs"

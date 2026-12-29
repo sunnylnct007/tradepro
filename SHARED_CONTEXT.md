@@ -356,6 +356,33 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 2026-12-28 (evening) — THE 13:00 NEW YORK SPREAD RUN PUBLISHED A DARK FEED AS A LIVE LIST
+
+Owner: "TradePro only got usable quotes on 17 names and had none for 78, so that needs fixing."
+
+- **What happened.** The IBKR health probe was ok at 18:00:53 UTC and dark from 18:30 (auth valid,
+  no price served). The live spread run started at 18:00, read share prices, then every option
+  request came back with no bid, ask or last. The run counted 80 names as priced, published
+  status `live` with 80 rows "no put with both a bid and an ask", rebuilt the trade list with 78
+  names as "quote missing", and logged itself **ok**. At 18:37 the API served no price for SPY
+  shares either. One sign-out and sign-in at 18:37 did not bring prices back within six minutes.
+  The option capture had stored two-sided quotes at 16:06 to 16:10 UTC, so the feed was good then.
+- **Cause of the dark feed: not established.** It is the same state as 14 Dec (paper feed dark
+  while the live login is in use elsewhere); nothing in TradePro's request counts explains it
+  (market data lines 0 of 80 in use).
+- **Fixed in the fast read** (`spread_live_fast.Reader`, `spread_candidates_live.run`):
+  - a name is read only when IBKR puts a bid, ask or last on at least one chosen leg; rows of
+    empty quotes no longer count as priced and no longer reach the trade list as this session's;
+  - a whole request with no price on any contract, with the share price gone too, is a dark
+    feed: wait 2 minutes and ask again, up to 3 times inside the 25-minute limit, with the run's
+    one sign-out and sign-in;
+  - still dark and nothing priced: the run publishes `no live prices` (as it does when the feed
+    is dark at the start), with no trade list rebuilt on empty quotes;
+  - dark after some names were priced: those are kept, the rest read `no_live_prices` with the
+    time, `feed_went_dark` names them, and the run logs **warn**, not ok.
+- **Not fixed here.** No run is made later in the session once prices return: the last slot is
+  13:00 New York. The retry times in ONE_SIGNAL_V1 (not built) would cover it.
+
 ### 2026-12-28 — INCOME LEDGER CHECKED AGAINST IBKR ON EVERY MONITOR RUN
 
 Owner, 28 Dec: "The income ledger is out of date." One income spread closed on 23 Dec was still
