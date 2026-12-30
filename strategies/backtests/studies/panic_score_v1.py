@@ -162,7 +162,7 @@ def main() -> int:
 
     bpos, priced, dip = breadth_counts(u_pit, sectors, pit_days)
     t = scored(sw, sectors, regimes, FundReadings(load_funds(), last), bpos, priced, dip, spy_above)
-    own = [int(dip[f][bpos[d.to_datetime64()]]) for f, d in zip(t.fund, t.date) if f]
+    own = [int(dip[f][bpos[d.to_datetime64()]]) for f, d in zip(t.fund, t.date) if isinstance(f, str)]
     assert min(own) >= 1, "a trade's own signal is missing from its sector's dip count"
 
     known = t[t.score.notna()].copy()
