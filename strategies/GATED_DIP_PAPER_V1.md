@@ -241,7 +241,15 @@ a sell.
   `PANIC_SCORE_V1_RESULT.md`. Owner, 30 Dec: "If it fails, record it and drop the score. Don't build anything
   on it." So the line in §5a "Whatever the result, store the score and its five parts on every new swing,
   pullback and washout trade" is not carried out, and step 3 of §10 is the 5-session exit only.
-- Not built: steps 3 and 4 of §10.
+- 30 Dec 2026, owner: panic score result accepted, the override of §5a confirmed, "Keep it closed: no
+  variations or re-weighting."
+- 30 Dec 2026, step 3 (the 5-session exit record only, no orders): every swing trade is also written to the
+  trade log as book `swing_5_session` with the same entry and a second exit, the live exits or the close of the
+  fifth session held, whichever comes first, sold at the next open (`shadow_books.capped_exit`). The fill
+  session counts as session 1, so a timed exit shows 5 sessions in the log. Forward from signals of 30 Dec
+  2026; earlier trades are history. The book carries the gate columns. `get_swing_exit_pairs` compares the two
+  exits on trades closed under both. The swing book itself is unchanged.
+- Not built: step 4 of §10 (paper orders). It waits for the check of the 91 stored rows after the nightly run.
 
 ## Panic score history test: implementation notes
 

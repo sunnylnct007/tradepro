@@ -356,6 +356,16 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 30 Dec 2026 (later) — GATED_DIP_PAPER_V1 step 3: the 5-session exit record
+
+- Owner accepted the panic score FAIL and closed it: no variations, no re-weighting, score not stored.
+- Step 3 built as the 5-session exit record only, no orders. New trade-log book `swing_5_session`: the swing
+  book's own entries with the live exits or the close of the fifth session held, sold at the next open.
+  Forward from 30 Dec 2026. New MCP tool `get_swing_exit_pairs(forward)` compares the two exits in pairs.
+- Step 4 (paper orders, `gated_dip_ibkr`) is NOT started: the owner wants the 91 stored swing rows and the
+  gate on/off split confirmed after the nightly run first.
+- 29 Jan review list item 12: one provider for sector fund volume before any rule reads it. No work now.
+
 ### 30 Dec 2026 — panic score history test: FAIL, score dropped
 
 - GATED_DIP_PAPER_V1 §10 item 2, run once as registered (notes committed first, 6e8836d4). **FAIL, 3 of 5.**

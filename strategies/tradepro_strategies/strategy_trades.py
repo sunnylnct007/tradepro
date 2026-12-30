@@ -198,7 +198,7 @@ def labels(sym: str, session: str | None, ctx: Context) -> dict:
 
 
 #: Books whose trades carry the entry gate of GATED_DIP_PAPER_V1 (step 1: the swing book).
-GATED_BOOKS = ("swing",)
+GATED_BOOKS = ("swing", "swing_5_session")
 GATE_LABEL = {True: "on", False: "off", None: "not set"}
 
 
@@ -356,6 +356,7 @@ def books_spec() -> dict:
     from . import swing_playbook_feed as PF
     playbook = PF.SPEC.removesuffix(".md")
     return {"swing": (SB.VERSION, SB.DAILY_BOOKS["swing"]["start"], None, "long", None),
+            SB.FIVE_SESSION_BOOK: (SB.FIVE_SESSION_VERSION, SB.FIVE_SESSION_START, None, "long", None),
             "pullback": (SB.VERSION, SB.DAILY_BOOKS["pullback"]["start"], None, "long", None),
             "relative_drop": (RD.VERSION, RD.START, f"{RD.HOLD} sessions held", "long", None),
             "rule7_breakout": (INTRADAY_VERSION, IS.RECORD_START, None, "long", intraday_trades),
@@ -436,6 +437,31 @@ def summary(rows: list[dict], by: str = "spy_state") -> dict:
         out[book] = {"all": cell(mine), "open": sum(r.get("status") == "open" for r in mine),
                      "by": {v: cell([r for r in mine if _value(r, by) == v])
                             for v in sorted({_value(r, by) for r in mine})}}
+    return out
+
+
+def pairs(live: list[dict], second: list[dict]) -> dict:
+    """The same trades under two exits (GATED_DIP_PAPER_V1 §5b), matched on symbol and signal
+    date. Only pairs closed under BOTH exits are compared; under MIN_CELL it is a count only.
+    `diff_pct` is the second exit's result minus the live exit's."""
+    key = lambda r: (r["symbol"], str(r["signal_date"])[:10])   # noqa: E731
+    b = {key(r): r for r in second}
+    both = [(r, b[key(r)]) for r in live if key(r) in b]
+    done = [(x, y) for x, y in both if x.get("status") == "closed" and y.get("status") == "closed"
+            and x.get("pct") is not None and y.get("pct") is not None]
+    out = {"matched": len(both), "closed_under_both": len(done),
+           "signal_dates": len({str(x["signal_date"])[:10] for x, _ in done}),
+           "second_closed_live_still_open": sum(x.get("status") == "open" and y.get("status") == "closed" for x, y in both),
+           "same_exit": sum(x.get("exit_at") == y.get("exit_at") for x, y in done),
+           "live_only": len(live) - len(both), "second_only": len(second) - len(both)}
+    if len(done) >= MIN_CELL:
+        lv, sc = np.array([float(x["pct"]) for x, _ in done]), np.array([float(y["pct"]) for _, y in done])
+        d = sc - lv
+        out.update(live_avg_pct=round(float(lv.mean()), 3), second_avg_pct=round(float(sc.mean()), 3),
+                   diff_pct=round(float(d.mean()), 3), second_better_pct=round(float((d > 0).mean() * 100), 1),
+                   second_worse_pct=round(float((d < 0).mean() * 100), 1))
+    else:
+        out["note"] = f"under {MIN_CELL} pairs closed under both exits: count only"
     return out
 
 

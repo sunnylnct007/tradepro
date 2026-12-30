@@ -2320,13 +2320,13 @@ def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", 
     stock_trend, earnings_near), or `by="gate_on"`: the entry gate of
     GATED_DIP_PAPER_V1 (SPY trending with medium or high volatility at the
     session BEFORE the signal; `gate_date` on each row is that session), cells
-    on / off / not set, filled for the swing book only. A cell under 30 closed trades shows a count
+    on / off / not set, filled for the swing and swing_5_session books only. A cell under 30 closed trades shows a count
     only; signal dates are shown beside trades because one day's trades are
     close to one event. `forward` true (default) is trades signalled after the
     rule was frozen AND the log started (22 Dec 2026); false is history; the two
     are never added together. `filters` is "label=value,label=value". A strong
     cell is a lead to name at the monthly review, not proof; a book that fails
-    overall is not rescued by its best cell. Books: swing, pullback,
+    overall is not rescued by its best cell. Books: swing, swing_5_session (the swing trades with a 5-session limit, see get_swing_exit_pairs), pullback,
     relative_drop, rule7_breakout (both sides) and rule2_gap_short (intraday,
     labelled from the session before), downtrend_short (FAILED ITS BACKTEST;
     recorded as the one bearish daily book), rotation, rotation_defensive,
@@ -2364,6 +2364,46 @@ def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", 
             "summary": ST.summary(got, by), "books": books,
             "revisions": d.get("revisions") or [],
             "rows": got[-n:] if n else [], "rows_shown": min(n, len(got)), "rows_total": len(got),
+            "placed_orders": 0}
+
+
+def get_swing_exit_pairs(forward: bool = True) -> dict:
+    """The swing book's trades under two exits, in pairs (GATED_DIP_PAPER_V1 section
+    5b). Each swing trade is recorded twice with the same entry: book `swing` with
+    the live exits (20-day mean, 8% stop, 20 sessions) and book `swing_5_session`
+    with those exits or the close of the fifth session held, whichever comes
+    first, sold at the next open. `pairs` compares trades closed under BOTH exits:
+    each exit's average, the difference (5-session minus live) and how often the
+    5-session exit was better; under 30 pairs it is a count only. `by_gate` gives
+    the same split by the entry gate (on / off / not set). `forward` true
+    (default) is trades signalled from 30 Dec 2026, when this record started;
+    false is history, replayed on trades already seen, and the two are never
+    added together. The live rule keeps its 20 sessions until the verdict. A
+    record only: no orders."""
+    from .. import shadow_books as SB
+    from .. import strategy_trades as ST
+    got = {}
+    try:
+        for book in ("swing", SB.FIVE_SESSION_BOOK):
+            got[book] = (_get("/api/strategy-trades", params={"book": book, "limit": 20000}).get("rows")) or []
+    except ApiUnreachable as e:
+        return _unreachable_envelope("get_swing_exit_pairs", e)
+    except Exception as e:  # noqa: BLE001
+        return _err("get_swing_exit_pairs", str(e))
+    second = [r for r in got[SB.FIVE_SESSION_BOOK] if bool(r.get("forward")) == bool(forward)]
+    keys = {(r["symbol"], str(r["signal_date"])[:10]) for r in second}
+    live = [r for r in got["swing"] if (r["symbol"], str(r["signal_date"])[:10]) in keys]
+    p = ST.pairs(live, second)
+    gate = lambda r: ST.GATE_LABEL.get(r.get("gate_on"), "not set")   # noqa: E731
+    return {"_source": f"{_api_base()}/api/strategy-trades", "fetched_at": _now_iso(), "ok": True,
+            "headline": (f"{p['closed_under_both']} {'forward' if forward else 'history'} swing trade(s) closed under both exits"
+                         + (f": 5-session {p['second_avg_pct']:+.2f}% against live {p['live_avg_pct']:+.2f}%"
+                            if "diff_pct" in p else "; " + p["note"]) if second else
+                         "the 5-session record holds no such trades yet (first written by the nightly run)"),
+            "set": "forward" if forward else "history", "record_start": SB.FIVE_SESSION_START,
+            "limit_sessions": SB.FIVE_SESSION_LIMIT, "min_cell": ST.MIN_CELL, "pairs": p,
+            "by_gate": {g: ST.pairs([r for r in live if gate(r) == g], [r for r in second if gate(r) == g])
+                        for g in sorted({gate(r) for r in second})},
             "placed_orders": 0}
 
 
