@@ -236,6 +236,11 @@ a sell.
   uses the series its own study used (TECHNICAL_SCAN_V1: adjusted close; SECTOR_WASHOUT_V1: the bar store's
   close), so neither frozen rule was built on the wrong series and neither is changed. Both now state their
   series (`spy_series`), and relative drop also shows its SPY close and average.
+- 30 Dec 2026, panic score history test (§10 item 2): **FAIL, 3 of 5 marks.** P1 +1.16 pts with t 1.83
+  against 2.5; P5 −0.16 pts (oversold and volume add nothing). P2, P3 and P4 pass. Record:
+  `PANIC_SCORE_V1_RESULT.md`. Owner, 30 Dec: "If it fails, record it and drop the score. Don't build anything
+  on it." So the line in §5a "Whatever the result, store the score and its five parts on every new swing,
+  pullback and washout trade" is not carried out, and step 3 of §10 is the 5-session exit only.
 - Not built: steps 3 and 4 of §10.
 
 ## Panic score history test: implementation notes
