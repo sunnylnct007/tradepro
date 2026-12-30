@@ -356,6 +356,18 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 30 Dec 2026 — panic score history test: FAIL, score dropped
+
+- GATED_DIP_PAPER_V1 §10 item 2, run once as registered (notes committed first, 6e8836d4). **FAIL, 3 of 5.**
+  Score 4 or 5: +1.16 pts excess, t 1.83 against a bar of 2.5 (1,964 trades on 226 dates). Oversold and
+  volume add nothing (P5 −0.16 pts). Record: `strategies/PANIC_SCORE_V1_RESULT.md`.
+- Owner: record it, drop the score, build nothing on it. The score is NOT stored on new trades. Step 3 is
+  now the 5-session exit only and waits for the owner's word. `panic_score.py` is study support; nothing
+  live imports it.
+- Data fault found: sector fund volume in the bar store mixes Yahoo and IBKR rows (steps of 0.5 to 2 times
+  at the joins, mostly 2025–26). Do not read fund volume from the store in any rule until it is one source.
+- Trade list review list (29 Jan): item 11 added, estimated earnings dates treated as confirmed.
+
 ### 30 Dec 2026 — GATED_DIP_PAPER_V1 step 1 (gate columns) and the SPY 200-day check
 
 - Swing rows in the trade log now carry `gate_date` and `gate_on` (SPY trending with medium or high volatility

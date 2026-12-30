@@ -236,4 +236,53 @@ a sell.
   uses the series its own study used (TECHNICAL_SCAN_V1: adjusted close; SECTOR_WASHOUT_V1: the bar store's
   close), so neither frozen rule was built on the wrong series and neither is changed. Both now state their
   series (`spy_series`), and relative drop also shows its SPY close and average.
-- Not built: steps 2 to 4 of §10.
+- 30 Dec 2026, panic score history test (§10 item 2): **FAIL, 3 of 5 marks.** P1 +1.16 pts with t 1.83
+  against 2.5; P5 −0.16 pts (oversold and volume add nothing). P2, P3 and P4 pass. Record:
+  `PANIC_SCORE_V1_RESULT.md`. Owner, 30 Dec: "If it fails, record it and drop the score. Don't build anything
+  on it." So the line in §5a "Whatever the result, store the score and its five parts on every new swing,
+  pullback and washout trade" is not carried out, and step 3 of §10 is the 5-session exit only.
+- Not built: steps 3 and 4 of §10.
+
+## Panic score history test: implementation notes
+
+Written 30 Dec 2026 and committed before any score or result was computed. They fix the choices §5a leaves
+open. No threshold in §5a is changed.
+
+1. **Trades.** The 19 Dec study's own trades, produced by calling its harness
+   (`swing_momentum_regime_pit_v1.run_universe` on members on the day): entry and exit at the close, 0.05% a
+   side, excess over the same stock on other days above its 200-day for the same hold. Gate on and gate off
+   together. The run must reproduce 2,176 gate-on and 5,376 gate-off trades or it stops.
+2. **Sector.** The name's GICS sector fund (`sector_rs.GICS_SECTOR_ETF`), the 11 sector funds. SMH is not
+   used. A name with no sector fund has an unknown score.
+3. **Fund series.** Close and volume for the 11 funds come from one Yahoo download (split-adjusted, not
+   dividend-adjusted), as in SECTOR_WASHOUT_V1. Reason, found before any result: the bar store's fund volume
+   mixes Yahoo and IBKR rows, and the 20-session median steps by 0.5 to 2 times where the source changes in
+   2025 and 2026, which would create or hide volume readings. Reported beside the result, not graded: how
+   many trades change score when the bar store's fund series is used instead.
+4. **Index point.** SPY's volatility third is "high" in `regime_conditioning_v1.build_regimes` on the signal
+   session itself (the gate reads the session before; the score reads the signal session, as §5a says).
+5. **Sector point.** Fund close below the mean of its last 50 closes (`sector_washout.FUND_MA`), signal
+   session included.
+6. **Breadth point.** In the name's sector on the signal session: at least 3 (`sector_washout.MIN_BREADTH`)
+   members on the day for which `mean_reversion.entry_signal` is true, and at least 5
+   (`sector_washout.MIN_PRICED`) members on the day with `mean_reversion.MIN_BARS` bars. The traded name
+   counts. A name already in a trade still counts if it meets the dip rule. Fewer than 5 priced: the point is
+   not earned (the score is still known).
+7. **Oversold point.** Wilder RSI(2) of the fund's closes below 10: `core_candidates.rsi` and
+   `core_candidates.DIP_RSI`.
+8. **Volume point.** Fund volume divided by the mean of its last 20 sessions' volume, the session included
+   (as CONTEXT_MODEL_V1's `vol_ratio`), at least 1.5 on the signal session or the session before.
+9. **Unknown.** Any input missing (no sector fund, fewer than 50 fund closes or 20 fund volumes, no SPY label
+   on the signal session) makes the score unknown. Those trades are left out and counted. Communication
+   Services names before XLC has 50 sessions (it listed in June 2018) are unknown for that reason.
+10. **Statistics.** The 19 Dec study's own functions: the mean is over trades, t is clustered by signal date
+    (`stat`), and a difference between two groups uses the clustered standard errors of both (`diff`).
+11. **P3.** Halves split at 1 Jan 2021 on the signal date. **P4.** Each year's share of the summed excess of
+    score 4 or 5 trades; a total at or below zero fails. **P5.** Among trades with the index, sector and
+    breadth points all earned: mean excess with at least one of oversold or volume, minus mean excess with
+    neither, above zero passes. Its t is reported and is not part of the pass mark.
+12. **Overlap with sector washout.** The share of trades at each score whose sector and signal date meet the
+    live washout rule's conditions (`signals.sector_washout`: fund below its 50-day, fund 10-session return
+    at or below −5%, the breadth test, SPY above its 200-day), ignoring its one-basket-a-sector cool-down.
+13. **No look-ahead.** Every reading uses bars up to the signal session only. A test changes a later bar and
+    checks that no earlier score changes.
