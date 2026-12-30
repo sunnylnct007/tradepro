@@ -239,7 +239,7 @@ def test_a_board_that_cannot_be_read_leaves_its_books_unwritten_and_named():
 
 
 def test_every_book_of_the_spec_built_so_far_is_in_the_writer():
-    assert set(ST.books_spec()) == {"swing", "pullback", "relative_drop", "rule7_breakout", "rule2_gap_short",
+    assert set(ST.books_spec()) == {"swing", "swing_5_session", "pullback", "relative_drop", "rule7_breakout", "rule2_gap_short",
                                     "downtrend_short", "rotation", "rotation_defensive", "playbook_fast",
                                     "playbook_trend", "desk_verdict"}
     assert ST.books_spec()["downtrend_short"][3] == "short" and ST.books_spec()["rule2_gap_short"][3] == "short"

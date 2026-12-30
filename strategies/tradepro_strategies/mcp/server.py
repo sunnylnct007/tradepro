@@ -1237,6 +1237,18 @@ def build_server(read_only: bool = False, **fastmcp_kwargs):
         return _json(t.get_strategy_trades(book, date_from, date_to, forward, by, filters, rows))
 
     @mcp.tool()
+    @instrumented("get_swing_exit_pairs")
+    def get_swing_exit_pairs(forward: bool = True) -> str:
+        """The swing book's trades under two exits, in pairs: the live exits (20-day
+        mean, 8% stop, 20 sessions) against the same exits with a 5-session limit
+        (GATED_DIP_PAPER_V1 section 5b). Same entries. Gives each exit's average
+        on trades closed under both, the difference, how often the 5-session exit
+        was better, and the same by entry gate. Under 30 pairs: count only.
+        forward=true is trades signalled from 30 Dec 2026; false is history; never
+        added together. A record only, no orders."""
+        return _json(t.get_swing_exit_pairs(forward))
+
+    @mcp.tool()
     @instrumented("get_paper_spread_book")
     def get_paper_spread_book() -> str:
         """The paper put-spread book: spreads the frozen put-spread rule would

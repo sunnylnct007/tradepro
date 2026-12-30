@@ -40,6 +40,12 @@ DAILY_BOOKS = {
                  "min_n": 50, "pass_mean": 0.77, "pass_win": None,
                  "backtest": {"avg_pct": 1.53, "win_pct": 47.0, "note": "5,815 trades, MOMENTUM_GATES_V2"}},
 }
+#: GATED_DIP_PAPER_V1 §5b: a second exit recorded on every swing trade. The live exits, or the
+#: close of the fifth session held (the fill session is the first), whichever comes first, sold
+#: at the next open. A record only; the live rule keeps its 20 sessions.
+FIVE_SESSION_BOOK, FIVE_SESSION_VERSION = "swing_5_session", "GATED_DIP_PAPER_V1"
+FIVE_SESSION_LIMIT, FIVE_SESSION_START = 5, "2026-12-30"
+FIVE_SESSION_WHY = f"{FIVE_SESSION_LIMIT} sessions held"
 ROTATION_START = "2026-11-13"
 ROTATION_MIN_DECISIONS, ROTATION_MAX_BEHIND = 6, 3.0
 INTRADAY_MIN_N, INTRADAY_PASS_MEAN = 50, 0.15
@@ -196,6 +202,35 @@ def replay(rule, sym: str, dates: list[str], o: list[float], c: list[float], sta
     return closed, still_open, dropped
 
 
+def capped_exit(rule, trade: dict, dates: list[str], o: list[float], c: list[float],
+                limit: int = FIVE_SESSION_LIMIT) -> tuple[str, dict | None]:
+    """The same entry as `trade` (one of `replay`'s, closed or open) with a second exit: the
+    rule's own exit, or the close of session `limit` (the fill session is session 1), whichever
+    comes first, sold at the next open. Returns ("closed" | "open" | "dropped", row). The entry
+    is never re-decided here, so the two records hold the same trades."""
+    n, k, fill = len(c), dates.index(trade["entry_date"]), trade["entry"]
+    base = {x: trade.get(x) for x in ("symbol", "kind", "signal_date", "entry_date", "entry", "market", "volatility")}
+    exit_j, why = None, None
+    for j in range(k, min(n, k + limit)):
+        go, why = rule.exit_decision(c, j, fill_price=fill, bars_held=j - k)
+        if go:
+            exit_j = j
+            break
+        if j - k + 1 >= limit:
+            exit_j, why = j, FIVE_SESSION_WHY
+    if exit_j is None or exit_j + 1 >= n:
+        pct = c[-1] / fill - 1 - COST
+        return "open", {**base, "mark": round(c[-1], 2), "mark_date": dates[-1],
+                        "exit_signalled": why if exit_j is not None else None,
+                        "pct": round(pct * 100, 3), "usd": round(NOTIONAL * pct, 2)}
+    px = o[exit_j + 1]
+    if not px or px <= 0 or abs(px / c[exit_j] - 1) > MAX_DAY_MOVE:
+        return "dropped", None
+    pct = px / fill - 1 - COST
+    return "closed", {**base, "exit_date": dates[exit_j + 1], "exit": round(px, 2), "exit_why": why,
+                      "sessions": exit_j + 1 - k, "pct": round(pct * 100, 3), "usd": round(NOTIONAL * pct, 2)}
+
+
 def _no_sector_symbols() -> set[str]:
     """The repo's own split (momentum_rotation.load_universe): a harvested name
     with no sector label is an ETF or fund — and, honestly, also a non-S&P stock
@@ -213,6 +248,7 @@ def daily_books(symbols: list[str] | None = None, sink: dict | None = None) -> d
     tags = spy_tags(spy["close"])
     last_session = str(spy.index[-1].date())
     acc = {k: {"closed": [], "open": [], "dropped": []} for k in DAILY_BOOKS}
+    five = {"closed": [], "open": []}
     missing, poisoned, stale = [], [], []
     no_sector = _no_sector_symbols()
     for s in syms:
@@ -233,6 +269,11 @@ def daily_books(symbols: list[str] | None = None, sink: dict | None = None) -> d
             acc[key]["closed"] += cl
             acc[key]["open"] += op
             acc[key]["dropped"] += dr
+            if key == "swing":
+                for t in cl + op:
+                    status, row = capped_exit(spec["rule"], t, d, o, c)
+                    if row:
+                        five[status].append(row)
     books = {}
     for key, spec in DAILY_BOOKS.items():
         cl = sorted(acc[key]["closed"], key=lambda r: (r["exit_date"], r["symbol"]))
@@ -260,6 +301,9 @@ def daily_books(symbols: list[str] | None = None, sink: dict | None = None) -> d
             "entered_last_session": [r for r in acc[key]["open"] + cl if r["entry_date"] == last_session],
             "dropped": acc[key]["dropped"],
         }
+    if sink is not None:                         # the 5-session exit: trade log only, no board, no verdict here
+        sink[FIVE_SESSION_BOOK] = {"closed": sorted(five["closed"], key=lambda r: (r["exit_date"], r["symbol"])),
+                                   "open": five["open"]}
     return {"last_session": last_session, "universe_n": len(syms), "missing": missing,
             "poisoned": poisoned, "stale": stale, "books": books}
 
