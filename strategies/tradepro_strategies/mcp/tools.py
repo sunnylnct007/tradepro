@@ -2317,7 +2317,10 @@ def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", 
     (EVALUATION_CONDITIONS_V2). No orders. `summary` gives, per book, the whole
     record and one cell per value of the label `by` (market_trend, volatility,
     day_type, sector_selloff, spy_state, spy_vol_third, sector_trend, atr_third,
-    stock_trend, earnings_near). A cell under 30 closed trades shows a count
+    stock_trend, earnings_near), or `by="gate_on"`: the entry gate of
+    GATED_DIP_PAPER_V1 (SPY trending with medium or high volatility at the
+    session BEFORE the signal; `gate_date` on each row is that session), cells
+    on / off / not set, filled for the swing book only. A cell under 30 closed trades shows a count
     only; signal dates are shown beside trades because one day's trades are
     close to one event. `forward` true (default) is trades signalled after the
     rule was frozen AND the log started (22 Dec 2026); false is history; the two
@@ -2330,8 +2333,8 @@ def get_strategy_trades(book: str = "", date_from: str = "", date_to: str = "", 
     playbook_fast, playbook_trend, desk_verdict. Not yet written:
     sector_washout (no basket has opened) and put-spread results (none closed)."""
     from .. import strategy_trades as ST
-    if by not in ST.TEXT_LABELS:
-        return _err("get_strategy_trades", f"`by` must be one of {', '.join(ST.TEXT_LABELS)}")
+    if by not in ST.TEXT_LABELS + ("gate_on",):
+        return _err("get_strategy_trades", f"`by` must be one of {', '.join(ST.TEXT_LABELS + ('gate_on',))}")
     params: dict = {"forward": "true" if forward else "false", "limit": 20000}
     if book.strip():
         params["book"] = book.strip()

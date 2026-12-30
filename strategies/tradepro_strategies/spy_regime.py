@@ -61,6 +61,18 @@ def state_at(c, h, l, i) -> tuple[str, str] | None:
     return vol, ("range" if a < 20 else ("trend" if a >= 25 else "neutral"))
 
 
+#: GATED_DIP_PAPER_V1 §3: the entry gate is on when SPY is trending (ADX 25 or
+#: more) with medium or high volatility. The one definition; nothing copies it.
+GATE_TREND, GATE_VOLS = "trend", ("med", "high")
+
+
+def gate_on(state: tuple[str, str] | None) -> bool | None:
+    """True / False for a labelled session; None when the state could not be computed."""
+    if state is None:
+        return None
+    return state[1] == GATE_TREND and state[0] in GATE_VOLS
+
+
 def today(spy) -> dict:
     """`spy`: a daily frame with close/high/low, oldest first."""
     if spy is None or len(spy) < 252 * TRAILING_YEARS + 1:

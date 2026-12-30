@@ -356,6 +356,16 @@ the bucket is not yet a faithful mirror of canonical.
 
 ## Update log
 
+### 30 Dec 2026 — GATED_DIP_PAPER_V1 step 1 (gate columns) and the SPY 200-day check
+
+- Swing rows in the trade log now carry `gate_date` and `gate_on` (SPY trending with medium or high volatility
+  at the session BEFORE the signal). `strategy_trades.gate`, `spy_regime.gate_on`. The store fills an empty
+  gate once (`StrategyTradeEndpoints`); after that it is frozen like the other labels.
+  `get_strategy_trades(by="gate_on")`.
+- SPY 200-day: `relative_drop` uses dividend-adjusted closes, `sector_washout` split-only closes. Each matches
+  its study. No rule changed; both feeds now say which series they read (`spy_series`).
+- Steps 2 to 4 (panic score test, recording, paper orders) are NOT built. Build only the step the owner names.
+
 ### 29 Dec 2026 (late) — GATED_DIP_PAPER_V1 registered (file only, nothing built)
 
 - `strategies/GATED_DIP_PAPER_V1.md` is amendment 1 to SWING_MOMENTUM_REGIME_PIT_V1, committed as received

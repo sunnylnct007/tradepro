@@ -226,3 +226,14 @@ a sell.
 ## Build record
 
 - 29 Dec 2026: this file committed as received. Nothing built yet.
+- 30 Dec 2026, step 1: the swing book's rows carry `gate_date` (the session before the signal) and `gate_on`
+  (`spy_regime.gate_on`, the one definition). Rows stored before this are filled once; a stored gate is never
+  changed, and a later replay that disagrees is logged as a revision. `get_strategy_trades(by="gate_on")` reads
+  the record as on / off / not set. Other books' gate columns stay empty.
+- 30 Dec 2026, SPY 200-day check: cause confirmed. `relative_drop` reads closes adjusted for splits and
+  dividends; `sector_washout` (and the swing playbook) read closes adjusted for splits only. On the 29 Dec
+  close SPY was 736.27: below the split-only average 737.77, above the dividend-adjusted one 735.96. Each book
+  uses the series its own study used (TECHNICAL_SCAN_V1: adjusted close; SECTOR_WASHOUT_V1: the bar store's
+  close), so neither frozen rule was built on the wrong series and neither is changed. Both now state their
+  series (`spy_series`), and relative drop also shows its SPY close and average.
+- Not built: steps 2 to 4 of §10.

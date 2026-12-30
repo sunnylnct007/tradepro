@@ -42,6 +42,11 @@ MAX_NAMES = 5
 DV_WINDOW = 60
 MIN_BARS = SW.MIN_BARS
 MARKET_MA = 200
+#: Which SPY closes the 200-day test reads (30 Dec 2026): the golden bar store's
+#: closes, adjusted for splits and not for dividends, as the study read them.
+#: relative_drop reads dividend-adjusted closes, as ITS study did; see there.
+SPY_SERIES = ("closes adjusted for splits, not dividends, as in this rule's study; an average on "
+              "dividend-adjusted closes (relative drop) sits about 0.25% lower and can disagree near the line")
 COST = 0.0005          # a side, the study's cost model
 
 
@@ -166,7 +171,7 @@ class Engine:
         ok = np.isfinite(c) and np.isfinite(m)
         return {"spy_close": round(c, 2) if np.isfinite(c) else None,
                 "spy_200d_average": round(m, 2) if np.isfinite(m) else None,
-                "above": bool(ok and c > m), "below": bool(ok and c < m)}
+                "above": bool(ok and c > m), "below": bool(ok and c < m), "spy_series": SPY_SERIES}
 
     def facts(self, f: str, t: int, v: Variant = TESTED) -> dict:
         c, m50, r10 = float(self.funds[f][t]), float(self.m50[f][t]), float(self.r10[f][t])

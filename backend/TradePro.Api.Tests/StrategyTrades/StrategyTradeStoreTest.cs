@@ -102,4 +102,19 @@ public sealed class StrategyTradeStoreTest
         Assert.Equal(0, back.Missing);
         Assert.False(conn.QuerySingle<bool>("SELECT missing_in_replay FROM strategy_trade WHERE symbol = 'AAA';"));
     }
+
+    [Fact]
+    public async Task A_gate_is_filled_once_into_a_stored_row_and_is_frozen_after_that()
+    {
+        const string on = ",\"gate_date\":\"2026-12-21\",\"gate_on\":true";
+        const string off = ",\"gate_date\":\"2026-12-21\",\"gate_on\":false";
+        await Store(Row("AAA", "closed", tail: Closed));                       // stored before the gate existed
+        var fill = await Store(Row("AAA", "closed", tail: Closed + on));
+        using var conn = _fx.Db.OpenConnection();
+        Assert.Equal(0, fill.Revisions);                                       // a first value is not a disagreement
+        Assert.True(conn.ExecuteScalar<bool>("SELECT gate_on FROM strategy_trade WHERE symbol = 'AAA';"));
+        var later = await Store(Row("AAA", "closed", tail: Closed + off));
+        Assert.Equal(1, later.Revisions);                                      // a different gate later is logged
+        Assert.True(conn.ExecuteScalar<bool>("SELECT gate_on FROM strategy_trade WHERE symbol = 'AAA';"));   // and not applied
+    }
 }
