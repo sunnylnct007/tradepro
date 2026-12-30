@@ -32,6 +32,9 @@ public static class StrategyTradeEndpoints
         "earnings_near", "gate_date", "gate_on", "forward",
     };
 
+    /// <summary>The entry gate: filled once when nothing is stored, frozen after that.</summary>
+    public static readonly string[] Gate = { "gate_date", "gate_on" };
+
     /// <summary>Follow the replay while the trade is open; fixed once it is closed.</summary>
     public static readonly string[] Result =
     {
@@ -52,7 +55,7 @@ public static class StrategyTradeEndpoints
     {
         await using var conn = await db.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
-        var p = new { book, rv = ruleVersion, rows = rowsJson, frozen = Frozen, result = Result };
+        var p = new { book, rv = ruleVersion, rows = rowsJson, frozen = Frozen, result = Result, gate = Gate };
 
         var revisions = await conn.ExecuteAsync(@"
             WITH inc AS (
@@ -68,7 +71,21 @@ public static class StrategyTradeEndpoints
             WHERE t.book = @book AND t.rule_version = @rv
               AND (k.key = ANY(@frozen) OR (t.status = 'closed' AND k.key = ANY(@result)))
               AND (tj.j -> k.key) IS DISTINCT FROM (ij.j -> k.key)
+              -- A gate column with nothing stored is filled below, once. That is a first
+              -- value, not a disagreement; a different value later is a revision as usual.
+              AND NOT (k.key = ANY(@gate) AND t.gate_on IS NULL AND t.gate_date IS NULL)
             ON CONFLICT (trade_id, field, replay_value) DO NOTHING;", p, tx);
+
+        // GATED_DIP_PAPER_V1 step 1: rows stored before the gate was computed carry no
+        // gate. Fill it once, only where nothing is stored; a stored gate is never changed.
+        await conn.ExecuteAsync(@"
+            WITH inc AS (
+                SELECT * FROM jsonb_populate_recordset(NULL::strategy_trade, @rows::jsonb)
+            )
+            UPDATE strategy_trade t SET gate_date = i.gate_date, gate_on = i.gate_on, updated_utc = NOW()
+            FROM inc i
+            WHERE t.book = @book AND t.rule_version = @rv AND i.symbol = t.symbol AND i.entry_at = t.entry_at
+              AND t.gate_on IS NULL AND t.gate_date IS NULL AND i.gate_on IS NOT NULL;", p, tx);
 
         var updated = await conn.ExecuteAsync(@"
             WITH inc AS (

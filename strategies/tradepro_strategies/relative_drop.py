@@ -40,6 +40,17 @@ def verdict(rec: dict) -> str:
     return "below the mark — keep recording"
 
 
+#: Which SPY closes the 200-day test reads, said on the feed (30 Dec 2026). The
+#: study (TECHNICAL_SCAN_V1) used closes adjusted for splits AND dividends, so
+#: this book does. Past closes are scaled down by later dividends, which puts
+#: this average about 0.25% under the one on unadjusted closes: on the 29 Dec
+#: 2026 close SPY 736.27 was ABOVE this average (735.96) and BELOW the
+#: unadjusted one (737.77) that sector_washout reads, as ITS study did. Both
+#: are right by their own study; neither rule is changed.
+SPY_SERIES = ("closes adjusted for splits and dividends, as in this rule's study; an average on unadjusted "
+              "closes (sector washout, swing playbook) sits about 0.25% higher and can disagree near the line")
+
+
 def run(frames: dict[str, pd.DataFrame], spy: pd.Series, start: str = START, sink: dict | None = None) -> dict:
     """`frames`: adjusted open/close (and raw_close) per stock; `spy`: adjusted close."""
     cal = spy.index
@@ -93,6 +104,9 @@ def run(frames: dict[str, pd.DataFrame], spy: pd.Series, start: str = START, sin
             "market_condition_met": active,
             "state": ("SPY is below its 200-day average: the rule is active" if active else
                       "SPY is above its 200-day average: no new signals by rule"),
+            "spy_close": round(float(spy.iloc[-1]), 2),
+            "spy_200d_average": round(float(sma.iloc[-1]), 2) if pd.notna(sma.iloc[-1]) else None,
+            "spy_series": SPY_SERIES,
             "record": rec, "verdict": verdict(rec), "open_summary": stat(open_),
             "buy_at_next_open_on_paper": sorted(waiting, key=lambda r: r["behind_spy_pct"]),
             "open": sorted(open_, key=lambda r: (r["entry_date"], r["symbol"])),

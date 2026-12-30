@@ -197,6 +197,25 @@ def labels(sym: str, session: str | None, ctx: Context) -> dict:
     return out
 
 
+#: Books whose trades carry the entry gate of GATED_DIP_PAPER_V1 (step 1: the swing book).
+GATED_BOOKS = ("swing",)
+GATE_LABEL = {True: "on", False: "off", None: "not set"}
+
+
+def gate(signal_date: str, ctx: Context) -> dict:
+    """The entry gate for a signal: SPY's state at the SESSION BEFORE the signal (the study's
+    note 5), from bars up to that session only. The signal day's own bar cannot reach it.
+    Unknown (no SPY bars, too little history) stays empty: never a guess."""
+    from .spy_regime import gate_on, state_at
+    day = prior_session(ctx, signal_date)
+    spy = cut(ctx.ohlc("SPY"), day) if day else None
+    if spy is None or not {"high", "low", "close"} <= set(spy.columns):
+        return {"gate_date": None, "gate_on": None}
+    c, h, l = (list(map(float, spy[k])) for k in ("close", "high", "low"))
+    on = gate_on(state_at(c, h, l, len(c) - 1))
+    return {"gate_date": day if on is not None else None, "gate_on": on}
+
+
 # ── rows ───────────────────────────────────────────────────────────────
 
 
@@ -246,7 +265,8 @@ def rows_for(book: str, rule_version: str, rule_start: str, closed: list[dict], 
                    "entry": r.get("entry"), "exit": None, "exit_at": None, "exit_why": None, "sessions": None,
                    "pct": pct, "excess_pct": None, "mark": None, "mark_date": None,
                    **labels(sym, r["label_session"] if "label_session" in r else sig, ctx),
-                   "gate_date": None, "gate_on": None, "forward": sig >= forward_from}
+                   **(gate(sig, ctx) if book in GATED_BOOKS else {"gate_date": None, "gate_on": None}),
+                   "forward": sig >= forward_from}
             if status == "closed":
                 row.update(exit=r.get("exit"), sessions=sessions,
                            exit_at=r["exit_at"] if "exit_at" in r else _at(r.get("exit_date")),
@@ -402,6 +422,11 @@ def cell(rows: list[dict]) -> dict:
     return out
 
 
+def _value(row: dict, by: str) -> str:
+    """A row's cell name. The gate is a yes/no column, read as on / off / not set."""
+    return GATE_LABEL.get(row.get(by), "not set") if by == "gate_on" else str(row.get(by))
+
+
 def summary(rows: list[dict], by: str = "spy_state") -> dict:
     """Per book: the whole record and one cell per value of the label `by`. The caller passes
     forward rows OR history rows; the two are never added together."""
@@ -409,8 +434,8 @@ def summary(rows: list[dict], by: str = "spy_state") -> dict:
     for book in sorted({r["book"] for r in rows}):
         mine = [r for r in rows if r["book"] == book]
         out[book] = {"all": cell(mine), "open": sum(r.get("status") == "open" for r in mine),
-                     "by": {str(v): cell([r for r in mine if r.get(by) == v])
-                            for v in sorted({str(r.get(by)) for r in mine})}}
+                     "by": {v: cell([r for r in mine if _value(r, by) == v])
+                            for v in sorted({_value(r, by) for r in mine})}}
     return out
 
 

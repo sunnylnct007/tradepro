@@ -243,3 +243,49 @@ def test_every_book_of_the_spec_built_so_far_is_in_the_writer():
                                     "downtrend_short", "rotation", "rotation_defensive", "playbook_fast",
                                     "playbook_trend", "desk_verdict"}
     assert ST.books_spec()["downtrend_short"][3] == "short" and ST.books_spec()["rule2_gap_short"][3] == "short"
+
+
+# ── GATED_DIP_PAPER_V1 step 1: the gate columns ────────────────────────
+def test_the_swing_gate_is_spys_state_at_the_session_before_the_signal():
+    from tradepro_strategies import spy_regime as SR
+    closed, open_ = _trades(3)
+    rows = ST.rows_for("swing", SB.VERSION, "2026-09-09", closed, open_, ctx())
+    spy = FRAMES["SPY"]
+    c, h, l = (list(map(float, spy[k])) for k in ("close", "high", "low"))
+    for r in rows:
+        i = list(spy.index).index(pd.Timestamp(r["signal_date"])) - 1
+        assert r["gate_date"] == str(spy.index[i].date()) and r["gate_date"] < r["signal_date"]
+        assert r["gate_on"] == SR.gate_on(SR.state_at(c, h, l, i)) and r["gate_on"] is not None
+    # only the swing book carries it
+    assert {(r["gate_date"], r["gate_on"]) for r in ST.rows_for("pullback", SB.VERSION, "2026-09-09", closed, open_, ctx())} == {(None, None)}
+
+
+def test_the_gate_cannot_see_the_signal_days_bar_or_any_later_one():
+    closed, _ = _trades(1)
+    sig = pd.Timestamp(closed[0]["signal_date"])
+    before = ST.rows_for("swing", SB.VERSION, "2026-09-09", closed, [], ctx())[0]
+    moved = {k: v.copy() for k, v in FRAMES.items()}
+    later = moved["SPY"].index >= sig                                # the signal day and everything after
+    moved["SPY"].loc[later, ["open", "high", "low", "close"]] *= 3.0
+    after = ST.rows_for("swing", SB.VERSION, "2026-09-09", closed, [], ctx(moved))[0]
+    assert (after["gate_date"], after["gate_on"]) == (before["gate_date"], before["gate_on"])
+
+
+def test_the_gate_is_empty_not_guessed_when_spy_cannot_say():
+    closed, _ = _trades(1)
+    thin = {**FRAMES, "SPY": FRAMES["SPY"].iloc[700:]}               # under two years of SPY before the signal
+    row = ST.rows_for("swing", SB.VERSION, "2026-09-09", closed, [], ctx(thin))[0]
+    assert (row["gate_date"], row["gate_on"]) == (None, None)
+
+
+def test_gate_on_means_trending_with_medium_or_high_volatility():
+    from tradepro_strategies.spy_regime import gate_on
+    assert gate_on(("med", "trend")) and gate_on(("high", "trend"))
+    assert gate_on(("low", "trend")) is False and gate_on(("high", "range")) is False and gate_on(("med", "neutral")) is False
+    assert gate_on(None) is None
+
+
+def test_the_record_can_be_read_by_gate():
+    rows = [{"book": "swing", "status": "closed", "pct": 1.0, "signal_date": "2026-12-22", "gate_on": g}
+            for g in (True, True, False, None)]
+    assert {k: v["closed"] for k, v in ST.summary(rows, "gate_on")["swing"]["by"].items()} == {"on": 2, "off": 1, "not set": 1}

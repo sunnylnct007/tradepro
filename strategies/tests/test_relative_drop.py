@@ -82,3 +82,17 @@ def test_it_cannot_place_an_order():
     mods = {getattr(n, "module", None) or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
     mods |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     assert not any(k in m for m in mods for k in ("oms", "broker", "paper", "requests"))
+
+
+def test_each_book_says_which_spy_closes_its_200_day_test_reads():
+    # 29 Dec 2026: SPY 736.27 was below the unadjusted average (737.77) and above the
+    # dividend-adjusted one (735.96). Each book follows its own study and says so.
+    from tradepro_strategies import relative_drop as RD
+    from tradepro_strategies.signals import sector_washout as W
+    assert "dividends" in RD.SPY_SERIES and "not dividends" in W.SPY_SERIES and RD.SPY_SERIES != W.SPY_SERIES
+    idx = pd.bdate_range("2024-01-01", periods=420)
+    spy = pd.Series(np.linspace(100, 140, 420), index=idx)
+    f = pd.DataFrame({"open": spy.values, "close": spy.values, "volume": 1e6}, index=idx)
+    out = RD.run({"AAA": f}, spy, start=str(idx[300].date()))
+    assert out["spy_series"] == RD.SPY_SERIES and out["spy_close"] == 140.0
+    assert out["spy_200d_average"] == round(float(spy.rolling(200).mean().iloc[-1]), 2)
